@@ -171,3 +171,11 @@ test('mcRankProducts: products sharing most words first; nothing shared gives th
   assert.deepEqual(M.mcRankProducts('xyz', list).map(p => p.id), ['c', 'b', 'a']);
   assert.deepEqual(M.mcRankProducts('', list).map(p => p.id), ['c', 'b', 'a']);
 });
+
+test('mcDeferRender: a late picture load must not rebuild the list while a quantity or note is being typed', () => {
+  assert.equal(M.mcDeferRender('mc-ist-3'), true);
+  assert.equal(M.mcDeferRender('mc-note-0'), true);
+  assert.equal(M.mcDeferRender('mc-pick-q'), false);
+  assert.equal(M.mcDeferRender(''), false);
+  assert.equal(M.mcDeferRender(undefined), false);
+});

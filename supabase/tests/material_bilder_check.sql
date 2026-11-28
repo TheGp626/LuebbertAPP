@@ -28,4 +28,9 @@ begin
   delete from public.products where id = v_p;
   select count(*) into n from public.material_pictures where item_name_norm = 'loungetisch "acryl"';
   if n <> 0 then raise exception 'check failed: the link survived its product'; end if;
+
+  -- readable by everyone who is logged in (migration material_bilder_alle_lesen)
+  if (select qual from pg_policies where schemaname = 'public' and tablename = 'material_pictures' and policyname = 'rls_material_pictures_select') <> 'true' then
+    raise exception 'check failed: material_pictures is not readable by everyone who is logged in';
+  end if;
 end $$;

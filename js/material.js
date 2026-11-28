@@ -24,6 +24,8 @@ function mcPictureFor(item, links, products) {
   var linked = links && links[norm] ? byId(links[norm]) : null;
   return linked || list.find(function(p) { return mcNormName(p.name) === norm; }) || null;
 }
+// True while a quantity or note field is focused: a rebuild of the list would drop what is typed there
+function mcDeferRender(activeId) { return /^mc-(ist|note)-\d+$/.test(String(activeId || '')); }
 // Picker order: products sharing the most words with the item name first; nothing shared (or no query) → all, by name
 function mcRankProducts(query, products) {
   var words = mcNormName(query).split(/[^a-z0-9äöüß]+/).filter(function(w) { return w.length >= 2; });
@@ -466,7 +468,11 @@ async function _mcLoadPictures() {
       return { id: p.id, name: p.name, images: (p.product_images || []).slice().sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); }) };
     });
     _mcPics = { links: links, info: info, products: products };
-    if (_mc) _mcRender();
+    var typing = document.activeElement && document.activeElement.id;
+    if (_mc && mcDeferRender(typing)) {
+      // redraw once the field is left (its change event has saved the value by then)
+      document.activeElement.addEventListener('blur', function() { if (_mc) _mcRender(); }, { once: true });
+    } else if (_mc) _mcRender();
   } catch (e) { console.warn('Material: Bilder', e); } // no pictures, the list works as before
 }
 function _mcSafe(u) { return typeof produktSafeUrl === 'function' ? produktSafeUrl(u) : u; }
@@ -692,7 +698,7 @@ async function mcLoadShortages(jobNo, date, eventName, phase) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mcRankProducts: mcRankProducts, mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
+  module.exports = { mcDeferRender: mcDeferRender, mcRankProducts: mcRankProducts, mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
     mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel };
