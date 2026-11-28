@@ -282,13 +282,6 @@ function optPaintTheme() {
   });
 }
 
-function cycleTheme() {
-  var idx = (THEMES.indexOf(currentTheme) + 1) % THEMES.length;
-  currentTheme = THEMES[idx];
-  localStorage.setItem('theme', currentTheme);
-  applyTheme(currentTheme);
-  optPaintTheme();
-}
 
 // ── EASTER EGG: MONSTER MODE ──
 var titleTapCount = 0;
@@ -625,12 +618,6 @@ function settingsApply() {
   }
 }
 
-// Kept for callers of the old "Schließen" button
-function saveSettingsModal() {
-  settingsApply();
-  closeSettingsModal(); 
-  showToast('Einstellungen gespeichert');
-}
 
 function renderSettingsDepts() {
   var l = document.getElementById('settings-dept-list'); if (!l) return;

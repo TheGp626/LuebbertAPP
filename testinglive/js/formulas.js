@@ -160,14 +160,6 @@ var STUNDEN_DEPT_WAGES_DEFAULT = {
 
 // ── HELPER FUNCTIONS ──
 
-// netto-arbeitsstunden aus start/end/pause
-function calcNetHours(startMins, endMins, pauseMins) {
-  if (startMins === null || endMins === null) return 0;
-  var effEnd = (endMins < startMins) ? endMins + 1440 : endMins;
-  if (effEnd <= startMins) return 0;
-  var netMins = effEnd - startMins - (pauseMins || 0);
-  return Math.max(0, netMins / 60);
-}
 
 // schicht in tag/nacht/sonntag/feiertag aufteilen (für zenjob/rockit)
 // customRate: optional override rate (€/h) for registered employees.

@@ -80,9 +80,6 @@ var _navCurrent = { tabs: [], more: [] };
 
 function navIcon(name) { return typeof uiIcon === 'function' ? uiIcon(name) : ''; }
 
-function navWide() {
-  return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
-}
 
 function navCurrentView(mod) {
   if (mod === 'ordner') return typeof ordnerView !== 'undefined' ? ordnerView : 'ordner';
@@ -163,9 +160,6 @@ function navSection(tabId, sectionId) {
   if (s) navOpen(s);
 }
 
-// Kept for older callers (the drawer is gone)
-function openMoreSheet() { navGo('ich'); }
-function closeMoreSheet() {}
 
 if (typeof window !== 'undefined' && window.matchMedia) {
   var _navMq = window.matchMedia('(min-width: 1024px)');

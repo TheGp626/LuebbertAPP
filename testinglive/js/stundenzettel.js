@@ -1008,15 +1008,6 @@ function updateShiftLockState(key) {
   if (!isNaN(dayIdx)) updateBubble(dayIdx);
 }
 
-function redrawSigModalFromState() {
-  var key = sigModalState.key; if (!key) return;
-  var pad = initSigModalCanvas();
-  var data = (key === 'prot') ? (typeof protState !== 'undefined' ? protState.signature : null) : shiftSigData[key];
-  if (data) {
-    var img = new Image(); img.onload = function () { pad.ctx.drawImage(img, 0, 0, pad.w, pad.h); };
-    img.src = data;
-  }
-}
 function clearShiftSig(d, s) {
   if (isShiftLocked(d, s)) { showToast('🔒 Bereits abgezeichnet – nur AL/PL können das ändern.'); return; }
   var key = d + '-' + s; shiftSigData[key] = null; redrawShiftSig(key);
