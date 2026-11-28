@@ -163,3 +163,11 @@ test('mcPictureFor: no link and no exact match gives null (no guessing)', () => 
 test('mcPictureFor: a link to a product that is gone gives null', () => {
   assert.equal(M.mcPictureFor({ name: 'Sessel' }, { sessel: 'deleted' }, prods), null);
 });
+
+test('mcRankProducts: products sharing most words first; nothing shared gives the whole list by name', () => {
+  const list = [{ id: 'a', name: 'Sitzhocker gelb' }, { id: 'b', name: 'Loungetisch Acryl' }, { id: 'c', name: 'Loungechair Ron creme' }];
+  assert.deepEqual(M.mcRankProducts('loungetisch "acryl" groß', list).map(p => p.id), ['b']);
+  assert.deepEqual(M.mcRankProducts('lounge ron', list).map(p => p.id), ['c', 'b']);
+  assert.deepEqual(M.mcRankProducts('xyz', list).map(p => p.id), ['c', 'b', 'a']);
+  assert.deepEqual(M.mcRankProducts('', list).map(p => p.id), ['c', 'b', 'a']);
+});
