@@ -140,3 +140,26 @@ test('job items: a revised Bestätigung keeps ticks on their position; repeated 
   // 'Stuhl Clara' is the same key as in the first Bestätigung although a new position came first
   assert.equal(it[1].key, M.mcJobItems(job)[0].key);
 });
+
+test('mcNormName: case, outer and inner whitespace do not matter', () => {
+  assert.equal(M.mcNormName('  Loungetisch   "Acryl" '), 'loungetisch "acryl"');
+  assert.equal(M.mcNormName(null), '');
+});
+
+const prods = [
+  { id: 'p1', name: 'Stehtisch "Berlin"', images: [{ image_url: 'a.jpg' }] },
+  { id: 'p2', name: 'Loungetisch Acryl', images: [{ image_url: 'b.jpg' }] },
+];
+test('mcPictureFor: a stored link wins over an exact name match', () => {
+  const links = { 'stehtisch "berlin"': 'p2' };
+  assert.equal(M.mcPictureFor({ name: 'Stehtisch "Berlin"' }, links, prods).id, 'p2');
+});
+test('mcPictureFor: without a link an exact normalized name match is used', () => {
+  assert.equal(M.mcPictureFor({ name: ' stehtisch  "BERLIN" ' }, {}, prods).id, 'p1');
+});
+test('mcPictureFor: no link and no exact match gives null (no guessing)', () => {
+  assert.equal(M.mcPictureFor({ name: 'Loungetisch "acryl" groß' }, {}, prods), null);
+});
+test('mcPictureFor: a link to a product that is gone gives null', () => {
+  assert.equal(M.mcPictureFor({ name: 'Sessel' }, { sessel: 'deleted' }, prods), null);
+});

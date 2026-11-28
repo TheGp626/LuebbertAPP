@@ -15,6 +15,15 @@ function mcPhaseOf(actionOrPhase) {
   return /abbau|teardown/i.test(String(actionOrPhase || '')) ? 'abbau' : 'aufbau';
 }
 
+// Pictures: key of an item name (same rule as material_pictures.item_name_norm in the database)
+function mcNormName(name) { return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().toLowerCase(); }
+// Product whose picture belongs to an item: the stored link first, else a product with exactly the same name; never a guess
+function mcPictureFor(item, links, products) {
+  var norm = mcNormName(item && item.name), list = products || [];
+  var byId = function(id) { return list.find(function(p) { return p.id === id; }) || null; };
+  var linked = links && links[norm] ? byId(links[norm]) : null;
+  return linked || list.find(function(p) { return mcNormName(p.name) === norm; }) || null;
+}
 function mcJobKey(jobNo) { return 'job:' + jobNo; }
 function mcPlanKey(date, eventKey) { return 'plan:' + date + '|' + String(eventKey || '').trim().toLowerCase().slice(0, 200); }
 function mcIsJobNo(v) { return /^\d{2}-\d{4}\.\d{2}$/.test(String(v || '')); }
@@ -575,7 +584,7 @@ async function mcLoadShortages(jobNo, date, eventName, phase) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
+  module.exports = { mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
     mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel };
