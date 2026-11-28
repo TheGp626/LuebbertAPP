@@ -15,6 +15,26 @@ function mcPhaseOf(actionOrPhase) {
   return /abbau|teardown/i.test(String(actionOrPhase || '')) ? 'abbau' : 'aufbau';
 }
 
+// Pictures: key of an item name (same rule as material_pictures.item_name_norm in the database)
+function mcNormName(name) { return String(name == null ? '' : name).replace(/\s+/g, ' ').trim().toLowerCase(); }
+// Product whose picture belongs to an item: the stored link first, else a product with exactly the same name; never a guess
+function mcPictureFor(item, links, products) {
+  var norm = mcNormName(item && item.name), list = products || [];
+  var byId = function(id) { return list.find(function(p) { return p.id === id; }) || null; };
+  var linked = links && links[norm] ? byId(links[norm]) : null;
+  return linked || list.find(function(p) { return mcNormName(p.name) === norm; }) || null;
+}
+// Picker order: products sharing the most words with the item name first; nothing shared (or no query) → all, by name
+function mcRankProducts(query, products) {
+  var words = mcNormName(query).split(/[^a-z0-9äöüß]+/).filter(function(w) { return w.length >= 2; });
+  var byName = function(a, b) { return String(a.name).localeCompare(String(b.name), 'de'); };
+  var scored = (products || []).map(function(p) {
+    var n = mcNormName(p.name);
+    return { p: p, score: words.filter(function(w) { return n.indexOf(w) !== -1; }).length };
+  }).filter(function(x) { return x.score > 0; });
+  if (!scored.length) return (products || []).slice().sort(byName);
+  return scored.sort(function(a, b) { return b.score - a.score || byName(a.p, b.p); }).map(function(x) { return x.p; });
+}
 function mcJobKey(jobNo) { return 'job:' + jobNo; }
 function mcPlanKey(date, eventKey) { return 'plan:' + date + '|' + String(eventKey || '').trim().toLowerCase().slice(0, 200); }
 function mcIsJobNo(v) { return /^\d{2}-\d{4}\.\d{2}$/.test(String(v || '')); }
@@ -330,6 +350,7 @@ async function openMaterialCheck(opts) {
   };
   _mcSubscribe();
   _mcRender();
+  _mcLoadPictures(); // pictures are optional: the list is already there
   _mcFlush();
 }
 
@@ -409,6 +430,7 @@ function _mcRender() {
         (l.note || _mc.openNote[it.key] ? '<input type="text" class="meta-input mc-note" id="mc-note-' + idx + '" maxlength="500" placeholder="Bemerkung, z. B. 2 mit Kratzern" value="' + _mcEsc(l.note) + '"' +
           (write ? ' onchange="mcNote(' + idx + ', this.value)"' : ' disabled') + '>' : (write ? '<button type="button" class="ord-textbtn mc-note-btn" onclick="mcOpenNote(' + idx + ')">+ Bemerkung</button>' : '')) +
       '</div>' +
+      _mcPicHtml(it, idx, write) +
       '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + _mcEsc('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
         (write ? ' onchange="mcSetQty(' + idx + ', this.value)"' : ' disabled') + '>' +
     '</div>';
@@ -424,6 +446,101 @@ function _mcRender() {
     (write ? '' : '<div class="ui-sub">Nur lesen.</div>') +
     '<div class="mc-list">' + body + '</div>';
   if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
+}
+
+// ── Pictures (Daniel, 27.11.): a thumbnail per position from the Produkte catalog; people who tick link a position to a product once ──
+var _mcPics = null; // { links: {itemNameNorm: productId}, info: {itemNameNorm: {by, at}}, products: [{id, name, images: [{image_url, media_type}]}] }
+var _mcPickIdx = null;
+async function _mcLoadPictures() {
+  if (_mcPics || typeof supabaseClient === 'undefined') return;
+  try {
+    var res = await Promise.all([
+      supabaseClient.from('material_pictures').select('item_name_norm, product_id, linked_by, linked_at'),
+      supabaseClient.from('products').select('id, name, product_images(image_url, media_type, sort_order)').order('name')
+    ]);
+    if (res[0].error) throw res[0].error;
+    if (res[1].error) throw res[1].error;
+    var links = {}, info = {};
+    (res[0].data || []).forEach(function(l) { links[l.item_name_norm] = l.product_id; info[l.item_name_norm] = { by: l.linked_by, at: l.linked_at }; });
+    var products = (res[1].data || []).map(function(p) {
+      return { id: p.id, name: p.name, images: (p.product_images || []).slice().sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); }) };
+    });
+    _mcPics = { links: links, info: info, products: products };
+    if (_mc) _mcRender();
+  } catch (e) { console.warn('Material: Bilder', e); } // no pictures, the list works as before
+}
+function _mcSafe(u) { return typeof produktSafeUrl === 'function' ? produktSafeUrl(u) : u; }
+// First picture (not video) of a product as a safe URL, or ''
+function _mcThumb(prod) {
+  var img = prod && (prod.images || []).find(function(i) { return i.media_type !== 'video' && _mcSafe(i.image_url); });
+  return img ? _mcSafe(img.image_url) : '';
+}
+function _mcProductFor(it) { return _mcPics ? mcPictureFor(it, _mcPics.links, _mcPics.products) : null; }
+function _mcPicHtml(it, idx, write) {
+  if (!_mcPics) return '';
+  var prod = _mcProductFor(it), url = _mcThumb(prod);
+  if (url) {
+    return '<div class="mc-pic"><button type="button" class="mc-pic-btn" onclick="mcShowPicture(' + idx + ')" aria-label="' + _mcEsc('Bild von ' + it.name) + '">' +
+      '<img src="' + _mcEsc(url) + '" alt="" loading="lazy"></button>' +
+      (write ? '<button type="button" class="ord-textbtn mc-pic-edit" onclick="mcPickPicture(' + idx + ')">ändern</button>' : '') + '</div>';
+  }
+  return write ? '<div class="mc-pic"><button type="button" class="ord-textbtn mc-pic-add" onclick="mcPickPicture(' + idx + ')">Bild</button></div>' : '';
+}
+function mcShowPicture(idx) {
+  var prod = _mc && _mcProductFor(_mc.items[idx]);
+  if (!prod || typeof openLightbox !== 'function') return;
+  var list = (prod.images || []).filter(function(i) { return _mcSafe(i.image_url); }).map(function(i) { return { url: _mcSafe(i.image_url), type: i.media_type || 'image' }; });
+  openLightbox(list, 0);
+}
+function mcPickPicture(idx) {
+  if (!_mc || !_mcPics || !_mcCanWrite() || typeof pinSheetOpen !== 'function') return;
+  _mcPickIdx = idx;
+  var it = _mc.items[idx], norm = mcNormName(it.name), info = _mcPics.info[norm], linked = _mcPics.links[norm];
+  var who = info && info.by ? _mcUserName(info.by) : '', at = info && info.at ? new Date(info.at).toLocaleDateString('de-DE') : '';
+  pinSheetOpen({ title: 'Bild wählen', body: '<p class="ui-sub" style="margin:0 0 8px;">' + _mcEsc(it.name) + '</p>' +
+    (linked ? '<p class="ui-sub" style="margin:0 0 8px;">Verknüpft' + (who || at ? ' von ' + _mcEsc([who, at].filter(Boolean).join(', ')) : '') +
+      '. <button type="button" class="ord-textbtn" onclick="mcUnlinkPicture(' + idx + ')">Verknüpfung entfernen</button></p>' : '') +
+    '<input type="search" class="meta-input" id="mc-pick-q" value="' + _mcEsc(it.name) + '" oninput="_mcPickRender()" aria-label="Produkt suchen">' +
+    '<div class="mc-pick-list" id="mc-pick-list"></div>' });
+  _mcPickRender();
+}
+function _mcPickRender() {
+  var box = document.getElementById('mc-pick-list'), q = document.getElementById('mc-pick-q');
+  if (!box || !_mcPics) return;
+  var list = mcRankProducts(q ? q.value : '', _mcPics.products).slice(0, 40);
+  box.innerHTML = list.map(function(p) {
+    var url = _mcThumb(p);
+    return '<button type="button" class="mc-pick-row" onclick="mcLinkPicture(' + _mcPickIdx + ', \'' + _mcEsc(p.id) + '\')">' +
+      (url ? '<img src="' + _mcEsc(url) + '" alt="" loading="lazy">' : '<span class="mc-pick-none"></span>') + '<span>' + _mcEsc(p.name) + '</span></button>';
+  }).join('') || '<div class="ui-sub">Keine Produkte.</div>';
+}
+async function mcLinkPicture(idx, productId) {
+  if (!_mc || !_mcPics) return;
+  var norm = mcNormName(_mc.items[idx].name), uid = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+  try {
+    var r = await supabaseClient.from('material_pictures').upsert({ item_name_norm: norm, product_id: productId, linked_by: uid, linked_at: new Date().toISOString() }, { onConflict: 'item_name_norm' }).select('item_name_norm');
+    if (r.error || !r.data || !r.data.length) throw r.error || new Error('nicht gespeichert');
+  } catch (e) {
+    console.error('Material: Bild verknüpfen', e);
+    showToast('Nicht gespeichert. Prüf deine Verbindung.', 'danger');
+    return;
+  }
+  _mcPics.links[norm] = productId; _mcPics.info[norm] = { by: uid, at: new Date().toISOString() };
+  closePinSheet(); _mcRender();
+}
+async function mcUnlinkPicture(idx) {
+  if (!_mc || !_mcPics) return;
+  var norm = mcNormName(_mc.items[idx].name);
+  try {
+    var r = await supabaseClient.from('material_pictures').delete().eq('item_name_norm', norm).select('item_name_norm');
+    if (r.error) throw r.error;
+  } catch (e) {
+    console.error('Material: Verknüpfung entfernen', e);
+    showToast('Nicht gespeichert. Prüf deine Verbindung.', 'danger');
+    return;
+  }
+  delete _mcPics.links[norm]; delete _mcPics.info[norm];
+  closePinSheet(); _mcRender();
 }
 
 function mcSetPhase(p) { if (_mc) { _mc.phase = p; _mcRender(); } }
@@ -575,7 +692,7 @@ async function mcLoadShortages(jobNo, date, eventName, phase) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
+  module.exports = { mcRankProducts: mcRankProducts, mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
     mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel };
