@@ -8,3 +8,5 @@ graphify-out/memory/
 graphify-out/.graphify_build.json
 graphify-out/.graphify_partition_cache.json
 graphify-out/.graphify_root
+# graphify: dated snapshot folders are rebuilt locally, not committed
+graphify-out/20*/
