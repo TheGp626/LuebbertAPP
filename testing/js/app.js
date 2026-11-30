@@ -300,6 +300,8 @@ function titleTap() {
       showToast('Monster Mode deaktiviert');
     }
     if (typeof calcTotal === 'function') calcTotal();
+    if (typeof renderHome === 'function') renderHome(); // „Dein Monat“ on Heute
+    if (typeof renderMeine === 'function' && document.getElementById('meine-body')) renderMeine();
     if (document.getElementById('page-history') && document.getElementById('page-history').classList.contains('active')) {
       renderHistory();
     }
@@ -341,6 +343,12 @@ function formatEuros(euros) {
     return '≈ ' + cans + ' <img src="icons/monsta_can.png" class="monster-icon" alt="Monster Can">';
   }
   return '≈ ' + euros.toFixed(2).replace('.', ',') + ' €';
+}
+
+// Rounded pay for Heute / Meine Stunden: "≈ 412 €", in Monster Mode the cans
+function payLabel(euros) {
+  if (monsterMode && euros > 0) return formatEuros(euros);
+  return '≈ ' + Math.round(euros || 0).toLocaleString('de-DE') + ' €';
 }
 
 // ── INIT ──
