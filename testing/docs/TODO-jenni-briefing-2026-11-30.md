@@ -58,7 +58,7 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
 - [x] **B10 Prüfen: "Geänderte Stunden springen bei der Buchhaltung auf offen".** `js/protokoll.js:1990` setzt auf `offen` nur bei `paidChange`. Fälle prüfen: Person ersetzt, Zeiten, Pause, Rolle, Person entfernt. Test ergänzen.
   ✅ 30.11.: Rollenwechsel setzt gebuchte Schicht auch auf offen (Protokoll + Dashboard). Person entfernt: gebuchte Schicht bleibt, AL bekommt Fehlermeldung (wie bisher).
 - [x] **B11 Ruhezeiten für Push (20–8 Uhr).** Briefing: "gelten weiter". In den Edge Functions (`_shared/push.ts`) nicht gefunden, nur Treffer in `js/wochenplan.js`. Klären und ggf. zentral in `pushTo` einbauen (Personalmeldungen wie No-Show sofort sind eventuell ausgenommen: mit Jenni klären).
-  ✅ 30.11.: gilt für alle Benachrichtigungen (Patryk). `pushTo` legt Pushes von 20–8 Uhr in `push_queue` (Migration `20261219`, testing eingespielt), `send-reminders` schickt sie im 9-Uhr-Lauf. Ausnahme nur der Admin-Testpush. Migration auf testing und live. ⚠ Noch NICHT aktiv: dafür müssen send-reminders, notify-plan-change, notify-folder, poll-plan-inbox (und notify-attendance, auf beiden Projekten nicht deployt) neu deployt werden; der Repo-Stand dieser Funktionen enthält seit 17.–23.11. weitere, nie deployte Änderungen. testing hat kein send-reminders (Warteschlange würde dort nie geleert).
+  ✅ 30.11.: gilt für alle Benachrichtigungen (Patryk). `pushTo` legt Pushes von 20–8 Uhr in `push_queue` (Migration `20261219`, testing eingespielt), `send-reminders` schickt sie im 9-Uhr-Lauf. Ausnahme nur der Admin-Testpush. Migration auf testing und live. ⚠ Noch NICHT aktiv: dafür müssen send-reminders, notify-plan-change, notify-folder, poll-plan-inbox neu deployt werden (notify-attendance seit 30.11. auf testing und live, ohne Warteschlange); der Repo-Stand dieser Funktionen enthält seit 17.–23.11. weitere, nie deployte Änderungen. testing hat kein send-reminders (Warteschlange würde dort nie geleert).
 
 Bereits fertig (nur auf testing/live-Stand prüfen): Zeiterfassung übers Protokoll (`js/protokoll.js:2151-2172`), Sperre und "nachgetragen" mit Freigabe (`20261209`), Anwesenheit/No-Shows (`20261210`, `notify-attendance`), Protokoll-Verlauf und "nach Versand geändert" (`20261211`), interne Bewertungen (`20261212`), Agentursätze und Abgaben 32,7 %/22 % (`20261208`), Personalbuchung Testversion (`js/planer.js`, `js/planen.js`).
 
@@ -107,6 +107,10 @@ Reihenfolge-Empfehlung: C1 → C2 → Rest, weil Abrechnung, Nachtregel und Balk
 - Eigenes Meeting mit Daniel (App zeigen, schmackhaft machen). Mittwoch-Termin mit Jenni. Jenni spricht mit Sonja über die Zusatzanstellung.
 - Karenzzeit 24 h für Änderungen: Patryk empfiehlt weglassen ("Änderungen wirken sofort, der Verlauf zeigt alles"), noch nicht bestätigt.
 - Offene Frage im Briefing: Testmails an Jenni, welchen Inhalt?
+
+## Abgleich 30.11. abends
+- Migrationen: live und testing haben jetzt alle Dateien aus `supabase/migrations/`. testing fehlte `20261130_gast_ohne_interne_dokumente` (eingespielt). testing hat zusätzlich `20261128_plan_symbols` und `20261129_job_floorplans` ohne Datei im Repo und ohne Tabellen.
+- Branches: alle Claude-Branches sind in `redesign` bzw. `main`. Ausnahme `ccr-2736de75` (Admin ohne Passwort, 23.11.): steckt in `redesign`/testing, aber nicht in der Live-App (main-Wurzel); DB-Teil ist live, alter Passwort-Weg geht weiter. Live-App nur auf ausdrückliche Bitte.
 
 ## Annahmen und Grenzen dieser Liste
 - Alle "nicht gebaut" Aussagen kommen aus grep/Lesen; vor dem Bauen kurz im Code gegenprüfen.
