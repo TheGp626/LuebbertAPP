@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
   const { data: auth } = jwt ? await db.auth.getUser(jwt) : { data: null };
   const callerId = auth?.user?.id;
   if (!callerId) return json({ error: 'forbidden' }, 403);
-  const { data: users, error: uErr } = await db.from('app_users').select('*') // '*': paused_until only after migration pausiert.in('id', [callerId, input.user_id]);
+  const { data: users, error: uErr } = await db.from('app_users').select('*').in('id', [callerId, input.user_id]); // '*': paused_until only after migration pausiert
   if (uErr) { console.error('ask-shift: load users failed', uErr); return json({ error: 'db_error' }, 500); }
   // deno-lint-ignore no-explicit-any
   const caller = (users || []).find((u: any) => u.id === callerId), target = (users || []).find((u: any) => u.id === input.user_id);
