@@ -29,7 +29,9 @@ export function mayAsk(u) {
 }
 // Who may be asked (Jenni, 29.11.2026): only people unlocked for Verfügbarkeit (or everyone with „Verfügbarkeit für alle“),
 // same rule as public.availability_people()
-export function mayBeAsked(u, forAll) {
+// „pausiert“ (paused_until, migration pausiert): not asked up to and including that day; today = 'YYYY-MM-DD'
+export function mayBeAsked(u, forAll, today) {
+  if (u && u.paused_until && today && u.paused_until >= today) return false;
   return !!u && u.is_active !== false && u.role !== 'Gast' && (!!u.availability_enabled || !!forAll);
 }
 export const MAX_ASKS_PER_HOUR = 40;

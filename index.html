@@ -929,6 +929,10 @@
               <span style="font-size:14px;">Verfügbarkeit eintragen <span style="color:var(--text3); font-size:12px;">(Tage blocken im Wochenplan)</span></span>
             </label>
           </div>
+          <div class="field" id="edit-worker-paused-field" style="display:none;">
+            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;" for="edit-worker-paused">Pausiert bis <span style="font-size:12px;">(leer = nicht pausiert; bis dahin nicht in „hat Zeit“, wird nicht gefragt, bleibt gespeichert)</span></label>
+            <input type="date" id="edit-worker-paused" class="meta-input">
+          </div>
           <div class="field" id="edit-worker-minor-field" style="display:none;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
               <input type="checkbox" id="edit-worker-minor" onchange="mitMinorToggle()">
@@ -999,7 +1003,7 @@
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=19"></script>
-  <script src="js/mitarbeiter.js?v=5"></script>
+  <script src="js/mitarbeiter.js?v=6"></script>
   <script src="js/stundenzettel.js?v=43"></script>
   <script src="js/protokoll.js?v=78"></script>
   <script src="js/erinnerung.js?v=15"></script>
@@ -1017,7 +1021,7 @@
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=4"></script>
   <script src="js/heute.js?v=10"></script>
-  <script src="js/dashboard.js?v=76"></script>
+  <script src="js/dashboard.js?v=77"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=3"></script>
   <script src="js/produkte.js?v=22"></script>

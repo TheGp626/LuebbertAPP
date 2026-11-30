@@ -95,3 +95,11 @@ test('Lange kein Einsatz: Midijob and Rechnung count, Fest not', () => {
   ];
   assert.deepEqual(M.mitInactiveWorkers(w, {}, '2026-11-19', 2).map(x => x.id).sort(), ['a', 'b']);
 });
+
+test('Lange kein Einsatz: „pausiert“ up to the return day keeps someone off the list', () => {
+  const w = [
+    { id: 'a', full_name: 'Max Muster', role: 'MA', employment_type: 'Minijob', created_at: '2026-01-01T00:00:00Z', paused_until: '2026-11-19' },
+    { id: 'b', full_name: 'Lena Beispiel', role: 'MA', employment_type: 'Minijob', created_at: '2026-01-01T00:00:00Z', paused_until: '2026-11-18' },
+  ];
+  assert.deepEqual(M.mitInactiveWorkers(w, {}, '2026-11-19', 2).map(x => x.id), ['b']);
+});

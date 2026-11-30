@@ -49,10 +49,13 @@ function mitLastActivity(shifts, planRows, today) {
 
 // Active people paid per Einsatz (every type but Fest and Praktikum, never Gast) whose last activity, or creation day if they never
 // worked, lies before today − months. „Behalten“ (keep_until in the future) keeps someone off the list. Longest ago first.
+// „pausiert“ up to and including paused_until (migration pausiert)
+function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
+
 function mitInactiveWorkers(workers, last, today, months) {
   var limit = mitAddMonths(today, months);
   return (workers || []).filter(function(w) {
-    return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today);
+    return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today) && !mitPaused(w, today);
   }).map(function(w) {
     var l = last[w.id] || null;
     return { id: w.id, name: w.full_name || 'Unbekannt', last: l, since: l || (w.created_at || '').slice(0, 10) || null };
@@ -561,7 +564,19 @@ function mitMinorToggle() {
   type.title = on ? 'Unter 18: immer Minijob' : '';
 }
 
+// „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved
+var _mitPausedLoaded;
+function mitLoadPaused(worker) {
+  var f = document.getElementById('edit-worker-paused-field'), el = document.getElementById('edit-worker-paused');
+  _mitPausedLoaded = worker && 'paused_until' in worker ? (worker.paused_until || '') : undefined;
+  if (!f || !el) return;
+  f.style.display = _mitPausedLoaded === undefined ? 'none' : '';
+  el.value = _mitPausedLoaded || '';
+  el.min = localDateStr();
+}
+
 async function mitLoadEditExtras(worker) {
+  mitLoadPaused(worker);
   var field = document.getElementById('edit-worker-minor-field'), box = document.getElementById('edit-worker-minor');
   var photo = document.getElementById('edit-worker-photo-btn');
   _mitMinorLoaded = null;
@@ -591,6 +606,12 @@ function mitEditExtrasError() {
 }
 
 async function mitSaveEditExtras(workerId) {
+  var pel = document.getElementById('edit-worker-paused');
+  if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) {
+    var pr = await supabaseClient.from('app_users').update({ paused_until: pel.value || null }).eq('id', workerId).select('id');
+    if (pr.error) throw pr.error;
+    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ nicht gespeichert – keine Berechtigung');
+  }
   var box = document.getElementById('edit-worker-minor'), birthEl = document.getElementById('edit-worker-birth');
   var birth = (birthEl && birthEl.value) || null;
   if (_mitMinorLoaded === null || !box) return;

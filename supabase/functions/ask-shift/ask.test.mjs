@@ -36,4 +36,6 @@ test('mayBeAsked: only active, unlocked for Verfügbarkeit, never Gast', () => {
   assert.equal(mayBeAsked({ role: 'MA' }, true), true);
   assert.equal(mayBeAsked({ role: 'Gast' }, true), false);
   assert.equal(mayBeAsked(null), false);
+  assert.equal(mayBeAsked({ role: 'MA', availability_enabled: true, paused_until: '2026-12-31' }, false, '2026-12-01'), false);
+  assert.equal(mayBeAsked({ role: 'MA', availability_enabled: true, paused_until: '2026-11-30' }, false, '2026-12-01'), true);
 });
