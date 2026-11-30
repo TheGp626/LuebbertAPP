@@ -200,6 +200,13 @@ test('plCandidates: applicants first, then free people, blocked ones last; nobod
   assert.equal(c[3].level, 'nein');
 });
 
+test('plCandidates: someone paused up to and including the day is not offered, after that again', () => {
+  const r = row({ id: 'r1', people: [] });
+  const ids = paused => plain(ctx.plCandidates(r, [r], USERS, {}, {}, null, paused)).map(x => x.id);
+  assert.equal(ids({ 'u-mil': '2026-11-11' }).includes('u-mil'), false);
+  assert.equal(ids({ 'u-mil': '2026-11-10' }).includes('u-mil'), true);
+});
+
 test('plCandidates: "nur im Notfall" sits between free and busy; a declined applicant is not pushed forward', () => {
   const r = row({ id: 'r1' });
   const c = plain(ctx.plCandidates(r, [r], USERS, { 'u-kac|2026-11-11': 'notfall' }, { 'u-mil': 'abgelehnt', 'u-fe2': 'angenommen' }));

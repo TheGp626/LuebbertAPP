@@ -334,7 +334,7 @@ function plPyramidText(n) {
 // tracked: userId → true for people who keep their Verfügbarkeit (availability_people()), so a day without a block means "hat Zeit".
 // Order: people who said "Ich kann", people who have time according to their Verfügbarkeit, everyone we know nothing about,
 // "nur im Notfall", already planned that day, "geht nicht".
-function plCandidates(row, rows, users, avail, applied, tracked) {
+function plCandidates(row, rows, users, avail, applied, tracked, paused) {
   var on = {}, busy = {};
   ((row && row.people) || []).forEach(function(p) { if (p.user_id) on[p.user_id] = true; });
   (rows || []).forEach(function(r) {
@@ -342,7 +342,8 @@ function plCandidates(row, rows, users, avail, applied, tracked) {
     (r.people || []).forEach(function(p) { if (p.user_id) busy[p.user_id] = true; });
   });
   var list = (users || []).filter(function(u) {
-    return u.is_active !== false && PL_NO_CANDIDATE.indexOf(u.role) === -1 && !on[u.id];
+    // paused up to and including paused_until: not offered for days in that time
+    return u.is_active !== false && PL_NO_CANDIDATE.indexOf(u.role) === -1 && !on[u.id] && !(paused && paused[u.id] && paused[u.id] >= row.date);
   }).map(function(u) {
     var st = applied && applied[u.id];
     var level = (avail && avail[u.id + '|' + row.date]) || null;
@@ -631,7 +632,8 @@ async function plRender() {
       supabaseClient.from('plan_draft_shifts').select('kind').limit(1),
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),
       supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1), // migration planen_flow
-      supabaseClient.rpc('minors_among', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }) // unter 18: never placed at night
+      supabaseClient.rpc('minors_among', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }), // unter 18: never placed at night
+      supabaseClient.from('app_users').select('id, paused_until').not('paused_until', 'is', null) // „pausiert“: not offered
     ]);
   } catch (e) { res = [{ error: e }]; }
   if (seq !== plSeq || !plActive()) return;
@@ -649,10 +651,11 @@ async function plRender() {
     if (a.vorbehalt) vb['o|' + k + '|' + a.user_id] = a.vorbehalt;
   });
   ((res[6] && !res[6].error && res[6].data) || []).forEach(function(p) { tracked[p.id] = true; });
-  var minors = {};
+  var minors = {}, paused = {};
+  ((res[11] && !res[11].error && res[11].data) || []).forEach(function(r) { paused[r.id] = r.paused_until; });
   ((res[10] && !res[10].error && res[10].data) || []).forEach(function(r) { minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
-    tracked: tracked, minors: minors, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
+    tracked: tracked, minors: minors, paused: paused, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
     // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     var pi;
