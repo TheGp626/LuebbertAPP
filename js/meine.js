@@ -129,7 +129,7 @@ async function renderMeine() {
     var user = typeof flattenPrivate === 'function' ? flattenPrivate(res[2].data) : res[2].data;
     var sum = dashMonthSummary(all, [user], key, cutoff);
     var m = heuteMonthModel(sum.rows[0] || null, typeof mitDefaultLimit === 'function' ? mitDefaultLimit(user) : null, range, today);
-    if (m.pay != null) money = '<div class="meine-stat"><b>≈ ' + Math.round(m.pay).toLocaleString('de-DE') + ' €</b><span>Verdienst</span></div>';
+    if (m.pay != null) money = '<div class="meine-stat"><b>' + payLabel(m.pay) + '</b><span>Verdienst</span></div>';
     if (m.pct != null) money += '<div class="meine-limit"><div class="w-month-bar w-month-' + m.level + '"><i style="width:' + Math.min(100, m.pct) + '%"></i></div>' +
       '<div class="w-month-limit">' + (m.level === 'over' ? 'Über deiner Verdienstgrenze von ' + heuteEuro(m.limit) + ' – sag bitte im Büro Bescheid.'
         : m.pct + ' % von ' + heuteEuro(m.limit) + ', noch ' + heuteEuro(m.left) + ' frei') + '</div></div>';

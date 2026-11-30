@@ -184,7 +184,7 @@ async function renderHeuteMonth(seq) {
     '<span class="w-month-days">' + (m.daysLeft ? 'noch ' + m.daysLeft + (m.daysLeft === 1 ? ' Tag' : ' Tage') : 'letzter Tag') + '</span></div>' +
     '<div class="w-month-stats"><div><b class="w-num">' + String(m.hours).replace('.', ',') + '</b><span>Stunden</span></div>' +
     '<div><b class="w-num">' + m.shifts + '</b><span>' + (m.shifts === 1 ? 'Schicht' : 'Schichten') + '</span></div>' +
-    (m.pay != null ? '<div><b class="w-num">≈ ' + Math.round(m.pay).toLocaleString('de-DE') + ' €</b><span>Verdienst</span></div>' : '') + '</div>' + bar + '</div>';
+    (m.pay != null ? '<div><b class="w-num">' + payLabel(m.pay) + '</b><span>Verdienst</span></div>' : '') + '</div>' + bar + '</div>';
 }
 
 function heuteCount(res) { return res && !res.error && typeof res.count === 'number' ? res.count : 0; }
