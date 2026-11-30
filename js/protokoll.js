@@ -2010,8 +2010,9 @@ function protShiftChanges(oldShifts, personnel, users, shiftDate) {
     if (hhmm(o.end_time) !== next.end_time) patch.end_time = next.end_time;
     if ((parseInt(o.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     if (((o.shift_date || '').substring(0, 10) || null) !== next.shift_date) patch.shift_date = next.shift_date;
-    // Booked hours that change (person, times, break) must be checked again in Buchhaltung – same rule as the dashboard
-    var paidChange = 'user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch;
+    // Booked hours that change (person, times, break, role = another rate) must be checked again in Buchhaltung
+    // – same rule as the dashboard. A moved date alone keeps the status.
+    var paidChange = ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; });
     if (paidChange && o.status && o.status !== 'offen') patch.status = 'offen';
     if (Object.keys(patch).length) updates.push({ id: o.id, patch: patch });
   });

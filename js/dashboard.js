@@ -1856,7 +1856,7 @@ function dashShiftChanges(oldShifts, editedRows, users) {
     if ((old.end_time || '').substring(0, 5) !== (next.end_time || '')) patch.end_time = next.end_time;
     if ((parseInt(old.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     // Hours that were already booked for someone else / for other times are open again for the accounting
-    if (old.status && old.status !== 'offen' && ('user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch)) patch.status = 'offen';
+    if (old.status && old.status !== 'offen' && ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; })) patch.status = 'offen'; // same rule as the Protokoll
     if (Object.keys(patch).length) updates.push({ id: old.id, patch: patch });
   });
   (oldShifts || []).forEach(function(s) { if (!kept[s.id]) deletes.push(s.id); });

@@ -961,8 +961,8 @@ test('fetchAppUsers: no app_users query for MA/Gast; office roles select without
   assert.equal(sel, 'id, full_name, role, role_rates, hourly_rate_internal, is_fest, employment_type');
 });
 
-// Ledger (Review Focus #3), pins current behaviour: a booked shift gets status:'offen' only on paid changes
-// (user, start, end, pause); non-paid patches (position_role, shift_date) carry NO status.
+// Ledger (Review Focus #3): a booked shift gets status:'offen' on paid changes (user, start, end, pause, role since
+// Jennis Mail 29.11.: another role is another rate); a moved date alone carries NO status.
 const bookedShift = { id: 's1', user_id: 'u1', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'eingetragen' };
 const bookedRow = { pos: 'MA', userId: 'u1', name: 'A', start: '08:00', end: '16:00', pause: '30', shiftId: 's1' };
 
@@ -971,9 +971,9 @@ test('protShiftChanges: booked shift with nothing changed emits no update', () =
   assert.deepEqual(ch.updates, []);
 });
 
-test('protShiftChanges: booked shift with only non-paid change (position / date) is patched WITHOUT status', () => {
+test('protShiftChanges: booked shift with another role goes back to offen, a moved date alone is patched WITHOUT status', () => {
   let ch = plain(run('protShiftChanges')([bookedShift], [Object.assign({}, bookedRow, { pos: 'Fahrer' })], [], '2026-10-28'));
-  assert.deepEqual(ch.updates, [{ id: 's1', patch: { position_role: 'Fahrer Minijob' } }]);
+  assert.deepEqual(ch.updates, [{ id: 's1', patch: { position_role: 'Fahrer Minijob', status: 'offen' } }]);
   ch = plain(run('protShiftChanges')([bookedShift], [bookedRow], [], '2026-10-29'));
   assert.deepEqual(ch.updates, [{ id: 's1', patch: { shift_date: '2026-10-29' } }]);
 });
