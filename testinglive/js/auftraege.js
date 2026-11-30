@@ -429,7 +429,7 @@ async function ordLoadCtx() {
     supabaseClient.from('order_plan_links').select('job_no, phase, plan_date, plan_key'),
     supabaseClient.from('plan_shifts').select('id, week_id, date, key, venue, location, title, wann, open_slots, plan_assignments(user_id, name, role)').gte('date', ordPlanFrom),
     supabaseClient.from('availability').select('user_id, day, level').gte('day', today),
-    supabaseClient.from('app_users').select('id, full_name, role, is_active, availability_enabled, can_drive'),
+    supabaseClient.from('app_users').select('id, full_name, role, is_active, availability_enabled, can_drive, paused_until'),
     supabaseClient.from('plan_shift_interest').select('*'),
     supabaseClient.rpc('order_slots'), // accepted ids for everyone (security definer)
     typeof mitLoadPhotos === 'function' ? mitLoadPhotos() : null // Profilbilder (never throws)
@@ -546,7 +546,7 @@ function ordAvailable(jobs, today) {
   var low = (typeof mitLowFirst === 'function' && mitLowFirst()), share = function(p) { return low ? mitShareSort((_ordCtx.shares || {})[p.user_id]) : 0; };
   var people = function(date, fits, applied, night) {
     return (_ordCtx.users || []).filter(function(u) {
-      return u.availability_enabled && u.is_active !== false && u.role !== 'Gast' && _ordCtx.avail[u.id + '|' + date] !== 'nein' &&
+      return u.availability_enabled && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u) && _ordCtx.avail[u.id + '|' + date] !== 'nein' &&
         applied.indexOf(u.id) === -1 && !busy(u.id, date) && fits(u) && !ordMinorLocked(u.id, night);
     }).map(function(u) { return { user_id: u.id, notfall: _ordCtx.avail[u.id + '|' + date] === 'notfall' }; })
       .sort(function(a, b) { return (a.notfall - b.notfall) || share(a) - share(b) || ordName(a.user_id).localeCompare(ordName(b.user_id)); });
@@ -591,11 +591,13 @@ async function ordAsk(kind, a, b, userId, label, name) {
 }
 
 // Pick anyone (not only who marked themselves free) for an Auftrag phase, then ask
+// „pausiert“ people are never asked: same rule as ask-shift mayBeAsked (paused up to and including paused_until, from today)
+function ordPaused(u) { return !!(u && u.paused_until && u.paused_until >= localDateStr()); }
 var _ordAskFor = null;
 function ordAskPick(kind, a, b, label) {
   _ordAskFor = { kind: kind, a: a, b: b, label: label };
   var forAll = typeof appSetting === 'function' && appSetting('availability_for_all') === true; // same rule as ask-shift mayBeAsked
-  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast'; });
+  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u); });
   pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + ordEsc(label) + '</p>' +
     '<div class="ui-field"><span>Wen fragen?</span>' + uiComboHtml('ord-ask-name', '', 'Name tippen…', 'ordAskPicked', '', '_ordAskUsers') + '</div>' +
     '<p class="ui-sub">Die Person bekommt eine Push-Nachricht und meldet sich mit „Ich kann“ im Wochenplan.</p>' });
