@@ -540,6 +540,7 @@ test('protShortBreaks: under the legal minimum (over 6 h 30 min, over 9 h 45 min
   assert.deepEqual(plain(run('protShortBreaks')(rows)), ['Paul 0 min (mind. 30)', 'Peer 30 min (mind. 45)', 'Zoe 15 min (mind. 30)']);
   assert.equal(run('protPauseMin')({ start: '10:00', end: '18:00' }), 30);
   assert.equal(run('protPauseMin')({ start: '10:00', end: '' }), 0);
+  assert.equal(run('protPauseMin')({ start: '08:00', end: '08:00' }), 0); // typo, not 24 h
 });
 
 test('protClampPause: below the legal minimum goes back to it, longer stays', () => {
@@ -1406,4 +1407,17 @@ test('AppDev cost calculation ignores transports', () => {
   const st = { transports: [{ type: 'Hängerzug' }], personnel: [] };
   assert.equal(run('protCostState')(st, 'AppDev').transports.length, 0);
   assert.equal(run('protCostState')(st, 'Aufbau').transports.length, 1);
+});
+
+test('protShiftChanges: a booked shift of someone now krank is kept and reported, an open one is deleted', () => {
+  const old = [
+    { id: 's1', user_id: 'u1', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'eingetragen' },
+    { id: 's2', user_id: 'u2', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'offen' }
+  ];
+  const personnel = [
+    { pos: 'MA', userId: 'u1', name: 'A', start: '', end: '', pause: '0', att: 'krank', shiftId: 's1' },
+    { pos: 'MA', userId: 'u2', name: 'B', start: '', end: '', pause: '0', att: 'krank', shiftId: 's2' }
+  ];
+  const ch = plain(run('protShiftChanges')(old, personnel, [], '2026-10-28'));
+  assert.deepEqual([ch.deletes, ch.kept], [['s2'], ['s1']]);
 });

@@ -56,9 +56,11 @@ export async function flushPushQueue(db: any) {
   if (error) { if (!/push_queue/.test(error.message || '')) console.error('push: load queue failed', error); return { sent: 0 }; }
   let sent = 0;
   for (const q of data || []) {
+    // claim first: two overlapping 9-Uhr runs must not both send the same row
+    const { data: claimed } = await db.from('push_queue').update({ sent_at: new Date().toISOString() }).eq('id', q.id).is('sent_at', null).select('id');
+    if (!claimed || !claimed.length) continue;
     const r = await pushTo(db, q.user_id, { title: q.title, body: q.body, url: q.url }, { now: true });
-    if (r.failed && !r.ok) continue;
-    await db.from('push_queue').update({ sent_at: new Date().toISOString() }).eq('id', q.id);
+    if (r.failed && !r.ok) { await db.from('push_queue').update({ sent_at: null }).eq('id', q.id); continue; } // retry next run
     sent += r.ok;
   }
   await db.from('push_queue').delete().lt('sent_at', new Date(Date.now() - 30 * 86400000).toISOString());

@@ -61,7 +61,7 @@ function heuteTodaySummary(todayShifts, agency) {
     if (s.venue && venues.indexOf(s.venue) === -1) venues.push(s.venue);
     (s.plan_assignments || []).forEach(function(a) {
       if (ag.indexOf(a.role) !== -1) return;
-      var k = a.user_id || ('n:' + a.name);
+      var k = a.user_id || (a.name ? 'n:' + a.name : null);
       if (k) people[k] = true;
     });
   });

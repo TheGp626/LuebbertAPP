@@ -700,7 +700,7 @@ function planLocationEvent(location) {
 // Event name for "Protokoll starten". Equipment ("4 STB weiß"), room ("Saal Europa") and work-step ("Abbau")
 // titles are no event names → the location's event line; without one: the title, or the venue for equipment
 function planEventName(s) {
-  var t = (s.title || '').trim(), material = !t || /^\d/.test(t);
+  var t = (s.title || '').trim(), material = !t || /^\d+\s+\S/.test(t); // "4 STB weiß" is equipment, "50. Geburtstag" an event
   if (!material && !planStartsWithStep(t) && !PLAN_ROOM_LINE.test(t)) return t;
   return planLocationEvent(s.location) || (material ? s.venue : t);
 }

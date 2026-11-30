@@ -110,6 +110,7 @@ test('planShiftName: venue + event, never the first equipment line', () => {
   assert.equal(P.planShiftName({ venue: 'Estrel', title: '4 STB weiß', location: ['Sonnenallee 225', '12057 Berlin', 'Kunde AG'] }, ' · '), 'Estrel · Kunde AG');
   assert.equal(P.planShiftName({ venue: 'Messe Berlin', title: '4 Sitzhocker Hollis' }), 'Messe Berlin');
   assert.equal(P.planShiftName({ title: 'Gala' }), 'Gala');
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: '50. Geburtstag Müller' }), 'Estrel – 50. Geburtstag Müller'); // a number without quantity is no equipment
 });
 
 test('planShiftRow → planShiftFromDb round trip keeps planDiff stable', () => {

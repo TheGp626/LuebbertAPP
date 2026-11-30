@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { gmailConfigured, sendGmail } from '../_shared/gmail.ts';
 import { buildSubject, buildBody, attachmentName, safePdfBase64 } from './mail.mjs';
 import { loadSettings } from '../_shared/settings.ts';
+import { callerRole } from '../_shared/caller.ts';
 import { chooseRecipient, disabledReason, emailOf } from '../_shared/recipient.mjs';
 import { departmentFeedback, planDepartmentMails, buildDepartmentSubject, buildDepartmentBody, departmentRecipient } from './departments.mjs';
 
@@ -98,6 +99,9 @@ Deno.serve(async (req) => {
   const testRecipient = Deno.env.get('TEST_RECIPIENT') || '';
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // only logged-in staff (never the bare anon key, never Gast) may have the app mail a protocol with their PDF
+  const role = await callerRole(db, req);
+  if (!role || role === 'Gast') return json({ error: 'forbidden' }, 403);
   // photos only exists from migration jenni_runde_4 on: without it the protocol is loaded (and mailed) without photos
   const load = (withPhotos: boolean) => db
     .from('protocols')

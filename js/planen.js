@@ -368,7 +368,7 @@ function pnSheetPaint() {
     if (said === 'ja') return '<span class="ui-pill ui-pill-ok">Ja</span>';
     if (said) return '<span class="ui-pill">gefragt</span>';
     // Only people unlocked for Verfügbarkeit may be asked (ask-shift mayBeAsked, Jenni 29.11.2026)
-    return ask && decide && st.tracked && st.tracked[uid] ? '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + ask.kind + '\', \'' + jsAttrArg(ask.a) + '\', \'' + jsAttrArg(ask.b) + '\', \'' +
+    return ask && decide && st.tracked && st.tracked[uid] && !plMinorAtNight(row, uid) ? '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + ask.kind + '\', \'' + jsAttrArg(ask.a) + '\', \'' + jsAttrArg(ask.b) + '\', \'' +
       jsAttrArg(uid) + '\', \'' + jsAttrArg(askLabel) + '\', \'' + jsAttrArg(name) + '\')">Fragen</button>' : '';
   };
   var placeBtn = function(uid, label) { return can ? '<button type="button" class="ui-btn ui-btn-primary pn-small" onclick="plPlace(' + id + ', \'' + jsAttrArg(uid) + '\')">' + (label || 'Einplanen') + '</button>' : ''; };
