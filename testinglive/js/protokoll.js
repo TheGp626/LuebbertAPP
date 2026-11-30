@@ -782,6 +782,7 @@ function onProtDriverName(idx, val) {
 
 // ── PERSONNEL ──
 function addProtPersonnel() {
+  _protPauseSync = null;
   protState.personnel.push({ pos: 'MA', isTemp: false, userId: '', tempName: '', name: '', start: '', end: '', pause: '0', rating: null, isStar: false });
   protOpenRows['p' + (protState.personnel.length - 1)] = true;
   renderProtPersonnel();
@@ -956,6 +957,8 @@ function protApplyPlanPersonnel(rows) {
 }
 
 function updateProtRating(idx, field, val) {
+  // a comment written for another rating (e.g. ⭐) must not count as the reason for 👎
+  if (field === 'srating' && protState.personnel[idx].srating !== val) delete protState.personnel[idx].scomment;
   protState.personnel[idx][field] = val;
   if (field === 'srating' && !val) { delete protState.personnel[idx].srating; delete protState.personnel[idx].scomment; }
   renderProtPersonnel();
@@ -965,6 +968,7 @@ function updateProtRating(idx, field, val) {
 function removeProtPersonnel(idx) {
   // No server delete here: Senden replaces all shifts of the protocol, and abandoning the edit must keep them
   protState.personnel.splice(idx, 1);
+  _protPauseSync = null; // row indices shift
   protShiftOpenRows('p', idx);
   renderProtPersonnel();
   saveProtDraft();
@@ -1050,6 +1054,9 @@ function onProtPersonnelName(idx, val) {
   if (match) { row.fest = !!match.is_fest; row.type = match.employment_type || null; } // kept on the row for offline saves
   else { delete row.fest; row.type = null; }
   delete row.legacy; // another person: their own type applies
+  // Another person may be under 18 → stricter legal break; an extended pause stays
+  var pm = protPauseMin(row);
+  if (row.start && row.end && (parseInt(row.pause, 10) || 0) < pm) { row.pause = String(pm); setTimeout(renderProtPersonnelAfterPicker, 0); }
   // Update only this row; renderProtPersonnel() would rebuild all inputs and drop the keyboard
   var title = document.getElementById('prot-pname-' + idx);
   if (title) title.textContent = row.name || row.tempName || 'Ohne Name';
@@ -1214,7 +1221,10 @@ function updateProtPersonnel(idx, field, val) {
   if (field === 'att') {
     var row = protState.personnel[idx];
     if (protIsAbsent(row)) { row.start = ''; row.end = ''; row.pause = '0'; }
-    else if (!row.start && !row.end && idx > 0 && protState.personnel[0]) { row.start = protState.personnel[0].start || ''; row.end = protState.personnel[0].end || ''; }
+    else if (!row.start && !row.end && idx > 0 && protState.personnel[0]) {
+      row.start = protState.personnel[0].start || ''; row.end = protState.personnel[0].end || '';
+      row.pause = String(protPauseMin(row)); // the absence set it to 0
+    }
     if (!val) delete row.att;
     renderProtPersonnel();
     calcProtCosts();
@@ -1237,12 +1247,13 @@ function updateProtPersonnel(idx, field, val) {
     if (idx === 0 && field !== 'userId') {
       protState.personnel.forEach(function(p, i) {
         if (i === 0 || protIsAbsent(p)) return;
-        var pMin = protRowMin(p, p.start, p.end);
+        var pMin = protRowMin(p, p.start, p.end), before = p.start + '|' + p.end;
         if (!p.start || (field === 'start' && p.start === oldStart)) p.start = protState.personnel[0].start;
         if (!p.end || (field === 'end' && p.end === oldEnd)) p.end = protState.personnel[0].end;
         var pv = timeToMins(p.start), pb = timeToMins(p.end);
         var effPb = (pb !== null && pv !== null && pb < pv) ? pb + 1440 : pb;
-        if (pv !== null && pb !== null && effPb > pv) p.pause = protExtendedPause(p.pause, pMin, protPauseMin(p));
+        // only rows whose times followed the AL: a deliberately short pause on an untouched row stays
+        if (pv !== null && pb !== null && effPb > pv && before !== p.start + '|' + p.end) p.pause = protExtendedPause(p.pause, pMin, protPauseMin(p));
       });
       renderProtPersonnelAfterPicker();
     }
@@ -1755,7 +1766,8 @@ function protMinorWarnings(personnel) {
 function protPauseMin(p) {
   var s = timeToMins(p.start), e = timeToMins(p.end);
   if (s === null || e === null || isNaN(s) || isNaN(e)) return 0;
-  if (e <= s) e += 1440;
+  if (e === s) return 0; // 08:00–08:00 is a typo, not 24 h
+  if (e < s) e += 1440;
   return autoPause(e - s, protMinor(p.userId));
 }
 var PROT_SHORT_BREAK = 'Pause unter gesetzlichem Minimum';
@@ -2016,8 +2028,10 @@ function protShiftChanges(oldShifts, personnel, users, shiftDate) {
     if (paidChange && o.status && o.status !== 'offen') patch.status = 'offen';
     if (Object.keys(patch).length) updates.push({ id: o.id, patch: patch });
   });
-  old.forEach(function(s) { if (!used[s.id] && s.status === 'offen') deletes.push(s.id); });
-  return { updates: updates, inserts: inserts, deletes: deletes };
+  // A booked shift of someone removed or now absent stays (only Buchhaltung may delete it): reported as kept, not silent
+  var kept = [];
+  old.forEach(function(s) { if (!used[s.id]) (s.status === 'offen' ? deletes : kept).push(s.id); });
+  return { updates: updates, inserts: inserts, deletes: deletes, kept: kept };
 }
 
 // targetId: Supabase id to update (null = insert). Omitted → the protocol currently open in the form.
@@ -2200,6 +2214,8 @@ async function syncProtokollToSupabase(data, targetId, out) {
       var delMsg = protShiftDeleteError(ch.deletes.length, (shDel || []).length);
       if (delMsg) { var delErr = new Error(delMsg); delErr.userMessage = delMsg; throw delErr; }
     }
+    if (ch.kept && ch.kept.length && typeof showToast === 'function')
+      showToast(ch.kept.length + ' gebuchte Schicht(en) von entfernten oder abwesenden Personen bleiben stehen – bitte Buchhaltung Bescheid geben.', 'danger');
 
     // 5b. Anwesenheit: the whole list in one call (keeps the alert state of unchanged rows); then the push for Ausfälle.
     // Before migration 20261210 the function is missing: the protocol is saved without it

@@ -478,7 +478,7 @@ function renderRoleRatesList() {
     var auto = dashRoleRowAuto(r);
     if (auto !== null) r.rate_internal = auto;
     var opts = dashRoleOptions(r.role).map(function(o) {
-      return '<option value="' + o + '"' + (r.role === o ? ' selected' : '') + '>' + o + '</option>';
+      return '<option value="' + escapeHtml(o) + '"' + (r.role === o ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
     }).join('');
     return '<div style="display:flex;gap:5px;align-items:center;margin-bottom:4px;">' +
       '<select onchange="updateRoleRateRow(' + i + ',\'role\',this.value)" class="meta-input" style="flex:2;padding:5px 6px;font-size:12px;">' + opts + '</select>' +
@@ -1563,7 +1563,7 @@ function dashProgressStats(worker, shifts) {
     '<div class="ui-sub">' + prob.done + ' von mind. ' + prob.goal + ' Einsätzen</div></div>';
   // Verdienst im Kalenderjahr gegen 12 × Monatsgrenze (Minijob 7.596 € bei 633 €), Warnung ab 80 %
   var limit = parseFloat(worker.income_limit) || (typeof mitDefaultLimit === 'function' ? mitDefaultLimit(worker) : null);
-  var yearPay = limit ? dashWorkerMoney((shifts || []).filter(function(s) { return dashShiftDate(s).slice(0, 4) === String(year); }), worker).pay : null;
+  var yearPay = limit && (typeof mitType !== 'function' || mitType(worker) === 'Minijob') ? dashWorkerMoney((shifts || []).filter(function(s) { return dashShiftDate(s).slice(0, 4) === String(year); }), worker).pay : null;
   var yShare = yearPay !== null ? incomeLimitShare(yearPay, limit * 12) : null;
   if (yShare) out += '<div class="ui-stat cost-only"><span>Jahr ' + year + ' · Grenze ' + (limit * 12).toFixed(0) + ' €</span><b>' + yShare.pct + ' %</b>' +
     '<div class="ui-bar' + (yShare.over ? ' ui-bar-over' : yShare.pct >= 80 ? ' ui-bar-warn' : '') + '"><i style="width:' + Math.min(100, yShare.pct) + '%"></i></div></div>';
@@ -1660,6 +1660,8 @@ function openShiftEdit(shiftId) {
   document.getElementById('shift-edit-title').textContent = 'Schicht bearbeiten';
   const dateVal = shift.protocols?.date || shift.shift_date || '';
   document.getElementById('shift-edit-date').value  = dateVal;
+  // a protocol shift takes its day from the protocol: change the date there
+  document.getElementById('shift-edit-date').disabled = !!shift.protocols?.date;
   document.getElementById('shift-edit-ort').value   = shift.ort || '';
   var sp = splitPosition(shift.position_role || 'MA');
   var selRole = (sp.type || sp.legacy) ? sp.func : (shift.position_role || 'MA');
@@ -1667,7 +1669,6 @@ function openShiftEdit(shiftId) {
   document.getElementById('shift-edit-role').value  = selRole;
   document.getElementById('shift-edit-start').value = (shift.start_time || '').substring(0, 5);
   document.getElementById('shift-edit-end').value   = (shift.end_time   || '').substring(0, 5);
-  document.getElementById('shift-edit-note').value  = shift.note || '';
   document.getElementById('shift-edit-delete-row').style.display = 'block';
   document.getElementById('shift-edit-modal').classList.add('open');
 }
@@ -1696,12 +1697,12 @@ function openAddShift() {
   _shiftEditId = null;
   document.getElementById('shift-edit-title').textContent = 'Schicht hinzufügen';
   document.getElementById('shift-edit-date').value  = localDateStr();
+  document.getElementById('shift-edit-date').disabled = false;
   document.getElementById('shift-edit-ort').value   = '';
   dashShiftRoleOption(null);
   document.getElementById('shift-edit-role').value  = 'MA';
   document.getElementById('shift-edit-start').value = '';
   document.getElementById('shift-edit-end').value   = '';
-  document.getElementById('shift-edit-note').value  = '';
   document.getElementById('shift-edit-delete-row').style.display = 'none';
   document.getElementById('shift-edit-modal').classList.add('open');
 }

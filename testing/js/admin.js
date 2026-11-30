@@ -30,7 +30,8 @@ function _adminMins(t) {
 function adminShiftHours(s) {
   var v = _adminMins(s && s.start_time), b = _adminMins(s && s.end_time);
   if (v === null || b === null) return 0;
-  if (b <= v) b += 1440;
+  if (b === v) return 0; // no duration: no 3 h floor either (same as dashShiftNetMins)
+  if (b < v) b += 1440;
   return Math.max(180, b - v - (parseInt(s.pause_mins, 10) || 0)) / 60;
 }
 

@@ -630,7 +630,8 @@ async function plRender() {
       supabaseClient.rpc('availability_people'),
       supabaseClient.from('plan_draft_shifts').select('kind').limit(1),
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),
-      supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1) // migration planen_flow
+      supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1), // migration planen_flow
+      supabaseClient.rpc('minors_among', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }) // unter 18: never placed at night
     ]);
   } catch (e) { res = [{ error: e }]; }
   if (seq !== plSeq || !plActive()) return;
@@ -648,8 +649,10 @@ async function plRender() {
     if (a.vorbehalt) vb['o|' + k + '|' + a.user_id] = a.vorbehalt;
   });
   ((res[6] && !res[6].error && res[6].data) || []).forEach(function(p) { tracked[p.id] = true; });
+  var minors = {};
+  ((res[10] && !res[10].error && res[10].data) || []).forEach(function(r) { minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
-    tracked: tracked, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
+    tracked: tracked, minors: minors, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
     // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     var pi;
@@ -818,9 +821,15 @@ async function plSave(row, changes) {
   return true;
 }
 
+// Jugendarbeitsschutz: under 18 only 6–20 Uhr; rows without a time stay allowed (same text rule as Aufträge, mitNightForMinor)
+function plMinorAtNight(row, uid) {
+  return !!(plState && plState.minors && plState.minors[uid]) && !!(row && row.wann) && typeof mitNightForMinor === 'function' && mitNightForMinor(null, null, row.wann);
+}
+
 async function plPlace(id, userId) {
   var row = plRowById(id), u = wpUsers.find(function(x) { return x.id === userId; });
   if (!row || !u) return;
+  if (plMinorAtNight(row, u.id)) { showToast(plShortName(u, wpUsers) + ' ist unter 18 und darf nicht nachts eingeplant werden.', 'danger'); return; }
   var rp = plReplacing(row);
   if (rp) {
     if (await plReplaceWith(row, rp, { user_id: u.id, name: plShortName(u, wpUsers) })) await plMeldungSet(id, u.id, 'offen', 'angenommen');

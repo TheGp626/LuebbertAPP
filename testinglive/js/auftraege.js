@@ -277,7 +277,7 @@ function ordSlotHtml(x, phase) {
     (requests ? '<div class="ord-label">Meldungen' + (open.length ? ' · ' + open.length + ' neu' : '') + '</div><ul class="ord-reqs">' + requests + '</ul>'
       : needed > taken.length && ordCanDecide() ? '<div class="ord-slot-sub">Noch keine Meldungen.</div>' : '') +
     (needed > taken.length && ordCanDecide() && date >= localDateStr() ? '<button type="button" class="ord-textbtn" onclick="ordAskPick(\'order\', \'' + jobArg + '\', \'' + phase + '\', \'' +
-      jsAttrArg([ordDay(date) + (x.job[phase].start ? ' ' + x.job[phase].start.slice(11, 16) : ''), ordVenueLabel(x.title), ORD_PHASE[phase]].filter(Boolean).join(' · ')) + '\')">Jemanden fragen</button>' : '') +
+      jsAttrArg([ordDay(date) + (x.job[phase].start ? ' ' + x.job[phase].start.slice(11, 16) : ''), ordVenueLabel(x.title), ORD_PHASE[phase]].filter(Boolean).join(' · ')) + '\', ' + !!ordPhaseNight(x.job[phase]) + ')">Jemanden fragen</button>' : '') +
     (extra.length ? '<div class="ord-slot-sub">Angenommen über Auftrag: ' + extra.map(function(a) { return ordEsc(ordName(a.user_id)); }).join(', ') + ' – Daniel Bescheid geben, damit er sie einplant.</div>' : '') +
   '</section>';
 }
@@ -594,10 +594,10 @@ async function ordAsk(kind, a, b, userId, label, name) {
 // „pausiert“ people are never asked: same rule as ask-shift mayBeAsked (paused up to and including paused_until, from today)
 function ordPaused(u) { return !!(u && u.paused_until && u.paused_until >= localDateStr()); }
 var _ordAskFor = null;
-function ordAskPick(kind, a, b, label) {
+function ordAskPick(kind, a, b, label, night) {
   _ordAskFor = { kind: kind, a: a, b: b, label: label };
   var forAll = typeof appSetting === 'function' && appSetting('availability_for_all') === true; // same rule as ask-shift mayBeAsked
-  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u); });
+  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u) && !ordMinorLocked(u.id, night); });
   pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + ordEsc(label) + '</p>' +
     '<div class="ui-field"><span>Wen fragen?</span>' + uiComboHtml('ord-ask-name', '', 'Name tippen…', 'ordAskPicked', '', '_ordAskUsers') + '</div>' +
     '<p class="ui-sub">Die Person bekommt eine Push-Nachricht und meldet sich mit „Ich kann“ im Wochenplan.</p>' });
