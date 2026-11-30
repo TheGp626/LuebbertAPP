@@ -405,7 +405,7 @@ function pnSheetPaint() {
   }).join('');
 
   // Candidates, in three groups: they asked (Meldung), they have time, everyone else (searchable)
-  var cands = plCandidates(row, st.rows, wpUsers, st.avail, applied, st.tracked);
+  var cands = plCandidates(row, st.rows, wpUsers, st.avail, applied, st.tracked, st.paused);
   var meld = cands.filter(function(c) { return c.applied === 'offen'; });
   var free = cands.filter(function(c) { return !c.applied && c.free; });
   var rest = cands.filter(function(c) { return !(c.applied === 'offen') && !(!c.applied && c.free); });

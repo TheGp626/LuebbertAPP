@@ -423,7 +423,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 .pl-find input { flex: 1; min-width: 0; min-height: 44px; }
 .pl-role { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 13px; color: var(--text2); }
 .pl-role select { width: 96px; min-height: 44px; }
-.pl-cand[hidden], #pl-free-btn[hidden], #pl-nohit[hidden] { display: none; }
+.pl-cand[hidden], .pn-cand[hidden], #pl-free-btn[hidden], #pl-nohit[hidden] { display: none; } /* .pn-person sets display:flex */
 #pl-nohit { margin: 0 0 10px; }
 #pl-free-btn { white-space: normal; text-align: left; }
 
