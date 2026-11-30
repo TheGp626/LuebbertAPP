@@ -103,3 +103,11 @@ test('Lange kein Einsatz: „pausiert“ up to the return day keeps someone off 
   ];
   assert.deepEqual(M.mitInactiveWorkers(w, {}, '2026-11-19', 2).map(x => x.id), ['b']);
 });
+
+test('mitMinorQuota: under-18 share of active Hands, warning above 25 %', () => {
+  const w = [{ id: 'a', role: 'MA' }, { id: 'b', role: 'MA' }, { id: 'c', role: 'MA' }, { id: 'd', role: 'AL' },
+    { id: 'e', role: 'MA', employment_type: 'Fest' }, { id: 'f', role: 'MA', is_active: false }];
+  assert.deepEqual(M.mitMinorQuota(w, ['a']), { minors: 1, hands: 3, pct: 33, over: true });
+  assert.deepEqual(M.mitMinorQuota(w.concat([{ id: 'g', role: 'MA' }]), ['a']), { minors: 1, hands: 4, pct: 25, over: false });
+  assert.deepEqual(M.mitMinorQuota([], []), { minors: 0, hands: 0, pct: 0, over: false });
+});

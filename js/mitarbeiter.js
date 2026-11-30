@@ -52,6 +52,17 @@ function mitLastActivity(shifts, planRows, today) {
 // „pausiert“ up to and including paused_until (migration pausiert)
 function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
 
+// U18-Quote (Briefing 26.11.2026): share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
+// over 25 % the Personalteam is warned. → { minors, hands, pct, over }
+var MIT_MINOR_QUOTA = 25;
+function mitMinorQuota(workers, minorIds) {
+  var minor = {};
+  (minorIds || []).forEach(function(id) { minor[id] = true; });
+  var hands = (workers || []).filter(function(w) { return w.is_active !== false && w.role === 'MA' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1; });
+  var n = hands.filter(function(w) { return minor[w.id]; }).length, pct = hands.length ? Math.round(n / hands.length * 100) : 0;
+  return { minors: n, hands: hands.length, pct: pct, over: hands.length > 0 && n / hands.length > MIT_MINOR_QUOTA / 100 };
+}
+
 function mitInactiveWorkers(workers, last, today, months) {
   var limit = mitAddMonths(today, months);
   return (workers || []).filter(function(w) {
@@ -425,6 +436,7 @@ async function mitLoadAdminBoxes(allShifts) {
   var plan = ok(res[0]).map(function(a) { return { user_id: a.user_id, date: a.plan_shifts && a.plan_shifts.date }; });
   _mit.idle = mitInactiveWorkers(workers, mitLastActivity(allShifts, plan, today), today, months);
   _mit.unknown = mitUnknownNames(ok(res[1]), ok(res[2]));
+  _mit.quota = admin ? mitMinorQuota(workers, Object.keys(minorUserIds)) : null;
   _mit.minorIssues = admin ? mitMinorIssues(allShifts, Object.keys(minorUserIds), mitAddMonths(today, 2)) : [];
   mitRenderAdminBoxes();
 }
@@ -467,10 +479,13 @@ function mitRenderAdminBoxes() {
   }
   if ((el = document.getElementById('dash-minor-title'))) el.innerHTML = 'Unter 18: Einsätze prüfen' + mitCount(_mit.minorIssues.length);
   if ((el = document.getElementById('dash-minor-list'))) {
-    el.innerHTML = _mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
+    var q = _mit.quota || { hands: 0 };
+    var quota = q.hands ? '<div class="mit-item"><div class="ui-sub">U18-Anteil: ' + q.minors + ' von ' + q.hands + ' Hands (' + q.pct + ' %, Grenze ' + MIT_MINOR_QUOTA + ' %)</div>' +
+      (q.over ? '<span class="ui-pill ui-pill-danger">über ' + MIT_MINOR_QUOTA + ' %</span>' : '') + '</div>' : '';
+    el.innerHTML = quota + (_mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
       return dashPersonBtn(r.user_id, mitEsc(mitWorkerName(r.user_id)), mitEsc(mitDe(r.date) + ' · ' + r.start + '–' + r.end),
         '<span class="ui-pill ui-pill-danger">' + mitEsc(r.issues.join(', ')) + '</span>');
-    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>';
+    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>');
   }
 }
 
@@ -636,7 +651,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };
