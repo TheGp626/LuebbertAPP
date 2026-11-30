@@ -27,4 +27,9 @@ export function askPush(askerName, label) {
 export function mayAsk(u) {
   return !!u && u.is_active !== false && (u.role === 'Admin' || !!u.plan_interest_viewer);
 }
+// Who may be asked (Jenni, 29.11.2026): only people unlocked for Verfügbarkeit (or everyone with „Verfügbarkeit für alle“),
+// same rule as public.availability_people()
+export function mayBeAsked(u, forAll) {
+  return !!u && u.is_active !== false && u.role !== 'Gast' && (!!u.availability_enabled || !!forAll);
+}
 export const MAX_ASKS_PER_HOUR = 40;

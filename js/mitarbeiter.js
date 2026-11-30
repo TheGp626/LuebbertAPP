@@ -47,12 +47,12 @@ function mitLastActivity(shifts, planRows, today) {
   return last;
 }
 
-// Active people paid per Einsatz (every type but Fest, never Gast) whose last activity, or creation day if they never
+// Active people paid per Einsatz (every type but Fest and Praktikum, never Gast) whose last activity, or creation day if they never
 // worked, lies before today − months. „Behalten“ (keep_until in the future) keeps someone off the list. Longest ago first.
 function mitInactiveWorkers(workers, last, today, months) {
   var limit = mitAddMonths(today, months);
   return (workers || []).filter(function(w) {
-    return w.is_active !== false && w.role !== 'Gast' && mitType(w) !== 'Fest' && !(w.keep_until && w.keep_until >= today);
+    return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today);
   }).map(function(w) {
     var l = last[w.id] || null;
     return { id: w.id, name: w.full_name || 'Unbekannt', last: l, since: l || (w.created_at || '').slice(0, 10) || null };

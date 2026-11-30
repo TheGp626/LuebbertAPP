@@ -105,6 +105,13 @@ test('planGuessAction and planEventName', () => {
   assert.equal(P.planEventName({ title: '4 Sitzhocker Hollis', venue: 'Messe Berlin' }), 'Messe Berlin');
 });
 
+test('planShiftName: venue + event, never the first equipment line', () => {
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: 'Networking' }), 'Estrel – Networking');
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: '4 STB weiß', location: ['Sonnenallee 225', '12057 Berlin', 'Kunde AG'] }, ' · '), 'Estrel · Kunde AG');
+  assert.equal(P.planShiftName({ venue: 'Messe Berlin', title: '4 Sitzhocker Hollis' }), 'Messe Berlin');
+  assert.equal(P.planShiftName({ title: 'Gala' }), 'Gala');
+});
+
 test('planShiftRow → planShiftFromDb round trip keeps planDiff stable', () => {
   const s = { date: '2026-11-03', sort: 2, key: 'k', venue: 'Messe', location: ['Messedamm 22', '14055 Berlin'], title: 'Teambox',
     details: ['7 Barhocker'], wann: ['Aufbau: 8 Uhr', 'Abbau: 12 Uhr'], ap: 'Ilka', notes: ['BAR PL XXX'], color: null,

@@ -91,6 +91,7 @@ test('Lange kein Einsatz: Midijob and Rechnung count, Fest not', () => {
     { id: 'a', full_name: 'Max Muster', role: 'MA', employment_type: 'Midijob', created_at: '2026-01-01T00:00:00Z' },
     { id: 'b', full_name: 'Lena Beispiel', role: 'MA', employment_type: 'Rechnung', created_at: '2026-01-01T00:00:00Z' },
     { id: 'c', full_name: 'Tom Test', role: 'MA', employment_type: 'Fest', created_at: '2026-01-01T00:00:00Z' },
+    { id: 'd', full_name: 'Pia Prak', role: 'MA', employment_type: 'Praktikum', created_at: '2026-01-01T00:00:00Z' },
   ];
   assert.deepEqual(M.mitInactiveWorkers(w, {}, '2026-11-19', 2).map(x => x.id).sort(), ['a', 'b']);
 });

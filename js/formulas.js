@@ -73,13 +73,16 @@ function agencyRate(desc) {
 // ── EMPLOYMENT TYPE (Beschäftigungsart) ──
 // The type lives on the person (app_users.employment_type); a shift stores "<Funktion> <Typ>" (e.g. "MA Minijob")
 // as a snapshot. Old keys like "MA frei" / "AL fest" stay valid and keep the PROT_PERSONNEL_RATES table.
-var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest'];
+var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest', 'Praktikum'];
+// Types without pay per hour: no amount in Protokoll, Stundenzettel and Auswertung, only hours
+var UNPAID_TYPES = ['Fest', 'Praktikum'];
 var TYPED_FUNCTIONS = ['MA', 'AL', 'Fahrer'];
 var PERSONNEL_RATE_DEFAULTS = {
   Minijob:  { MA: 21.5, AL: 25, Fahrer: 30 },
   Midijob:  { MA: 21.5, AL: 25, Fahrer: 30 },
   Rechnung: { MA: 21.5, AL: 25, Fahrer: 30 },
-  Fest:     { MA: 0,    AL: 0,  Fahrer: 0 }
+  Fest:     { MA: 0,    AL: 0,  Fahrer: 0 },
+  Praktikum: { MA: 0,   AL: 0,  Fahrer: 0 } // not in Einstellungen (personnel_rates keeps four types): always 0
 };
 
 function positionKey(func, type) {
@@ -116,8 +119,17 @@ function personRoleRate(user, pos, field) {
   return hit ? parseFloat(hit[field]) : null;
 }
 
+// No pay per hour (Briefing 26.11.2026): the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
+// so old Minijob shifts of someone who became Fest keep their pay
+function isUnpaid(user, pos) {
+  var t = splitPosition(pos).type || (pos && splitPosition(pos).legacy === 'fest' ? 'Fest' : null) ||
+    (user && (user.employment_type || (user.is_fest ? 'Fest' : null)));
+  return UNPAID_TYPES.indexOf(t) !== -1;
+}
+
 // Pay per hour (Lohn Conni) for a shift in this position: the rate for that function, else the general Lohn; null = none
 function personPayRate(user, pos) {
+  if (isUnpaid(user, pos)) return null;
   return personRoleRate(user, pos, 'rate_conni') || (user && parseFloat(user.hourly_rate_conni) > 0 ? parseFloat(user.hourly_rate_conni) : null);
 }
 

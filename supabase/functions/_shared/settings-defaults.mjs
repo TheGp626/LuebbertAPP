@@ -12,6 +12,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   protocol_mail_enabled: true,
   mail_test_mode: true,
   billing_cutoff: 20,
+  availability_for_all: false,
   department_mail_enabled: true,
   department_mail_test_mode: true,
   // protocol area → department (lager | logistik | tischlerei | stoffe | floristik | '' = no mail)

@@ -4,7 +4,8 @@
 // ask_log keeps who was asked about what: the same person is asked once per shift, at most 40 asks per asker and hour.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { pushTo, vapidReady } from '../_shared/push.ts';
-import { askRef, askLabel, askPush, mayAsk, MAX_ASKS_PER_HOUR } from './ask.mjs';
+import { loadSettings } from '../_shared/settings.ts';
+import { askRef, askLabel, askPush, mayAsk, mayBeAsked, MAX_ASKS_PER_HOUR } from './ask.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -29,12 +30,12 @@ Deno.serve(async (req) => {
   const { data: auth } = jwt ? await db.auth.getUser(jwt) : { data: null };
   const callerId = auth?.user?.id;
   if (!callerId) return json({ error: 'forbidden' }, 403);
-  const { data: users, error: uErr } = await db.from('app_users').select('id, full_name, role, is_active, plan_interest_viewer').in('id', [callerId, input.user_id]);
+  const { data: users, error: uErr } = await db.from('app_users').select('id, full_name, role, is_active, plan_interest_viewer, availability_enabled').in('id', [callerId, input.user_id]);
   if (uErr) { console.error('ask-shift: load users failed', uErr); return json({ error: 'db_error' }, 500); }
   // deno-lint-ignore no-explicit-any
   const caller = (users || []).find((u: any) => u.id === callerId), target = (users || []).find((u: any) => u.id === input.user_id);
   if (!mayAsk(caller)) return json({ error: 'forbidden' }, 403);
-  if (!target || target.is_active === false || target.role === 'Gast') return json({ error: 'unknown_user' }, 400);
+  if (!mayBeAsked(target, (await loadSettings(db)).availability_for_all)) return json({ error: 'unknown_user' }, 400);
   if (!vapidReady()) return json({ error: 'vapid_not_configured' }, 500);
 
   const since = new Date(Date.now() - 3_600_000).toISOString();

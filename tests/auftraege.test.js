@@ -16,7 +16,7 @@ beforeEach(() => {
     setTimeout: () => 0,
   });
   ctx.window = ctx;
-  for (const f of ['utils.js', 'order-parser.js', 'order-slots.js', 'auftraege.js']) {
+  for (const f of ['utils.js', 'plan-parser.js', 'order-parser.js', 'order-slots.js', 'auftraege.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), ctx, { filename: f });
   }
 });

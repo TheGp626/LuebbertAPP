@@ -839,6 +839,21 @@ test('dashMonthSummary: per person shifts, open ones, hours and pay of one billi
   assert.deepEqual([out.total.shifts, out.total.open, out.total.mins, out.total.pay], [4, 2, 1320, 203]);
 });
 
+test('dashMonthSummary: Fest and Praktikum show hours, never an amount; older Minijob shifts keep their pay', () => {
+  ctx.__sh = [
+    { user_id: 'f', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Fest' },
+    { user_id: 'p', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Praktikum' },
+    { user_id: 'm', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Minijob' },
+  ];
+  ctx.__users = [
+    { id: 'f', full_name: 'Fe Fest', role: 'MA', employment_type: 'Fest', hourly_rate_conni: '20' },
+    { id: 'p', full_name: 'Pia Prak', role: 'MA', employment_type: 'Praktikum', hourly_rate_conni: '15' },
+    { id: 'm', full_name: 'Mo Wechsel', role: 'MA', employment_type: 'Fest', hourly_rate_conni: '15' },
+  ];
+  const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
+  assert.deepEqual(out.rows.map(r => [r.name, r.mins, r.pay]), [['Fe Fest', 240, null], ['Mo Wechsel', 240, 60], ['Pia Prak', 240, null]]);
+});
+
 test('dashMonthSummary: MA and AL hours with different pay', () => {
   ctx.__sh = [
     { user_id: 'a', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '14:00:00', pause_mins: 0, position_role: 'MA Midijob' },

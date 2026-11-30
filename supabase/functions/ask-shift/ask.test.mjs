@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askRef, askLabel, askPush, mayAsk } from './ask.mjs';
+import { askRef, askLabel, askPush, mayAsk, mayBeAsked } from './ask.mjs';
 
 test('askRef: plan entry or Auftrag phase, anything else refused', () => {
   assert.equal(askRef({ kind: 'shift', week_id: '11111111-2222-3333-4444-555555555555', shift_key: 'mo|estrel' }), 'shift:11111111-2222-3333-4444-555555555555|mo|estrel');
@@ -26,4 +26,14 @@ test('mayAsk: Admin or „Sieht Bewerbungen“, never inactive', () => {
   assert.equal(mayAsk({ role: 'PL' }), false);
   assert.equal(mayAsk({ role: 'Admin', is_active: false }), false);
   assert.equal(mayAsk(null), false);
+});
+
+test('mayBeAsked: only active, unlocked for Verfügbarkeit, never Gast', () => {
+  assert.equal(mayBeAsked({ role: 'MA', availability_enabled: true }), true);
+  assert.equal(mayBeAsked({ role: 'MA' }), false);
+  assert.equal(mayBeAsked({ role: 'MA', availability_enabled: true, is_active: false }), false);
+  assert.equal(mayBeAsked({ role: 'Gast', availability_enabled: true }), false);
+  assert.equal(mayBeAsked({ role: 'MA' }, true), true);
+  assert.equal(mayBeAsked({ role: 'Gast' }, true), false);
+  assert.equal(mayBeAsked(null), false);
 });

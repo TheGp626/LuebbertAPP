@@ -135,3 +135,9 @@ test('agency rates and employer charges come from app settings, defaults otherwi
     assert.equal(ctx.autoInternalRate(20, 'Midijob'), 24);
   } finally { vm.runInContext('delete appSetting', ctx); }
 });
+
+test('Praktikum: a typed position without rate', () => {
+  assert.equal(vm.runInContext("positionKey('MA', 'Praktikum')", ctx), 'MA Praktikum');
+  assert.equal(vm.runInContext("personnelRate('MA Praktikum')", ctx), 0);
+  assert.equal(vm.runInContext("personnelRate('AL Praktikum')", ctx), 0);
+});

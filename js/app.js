@@ -315,6 +315,8 @@ function ownPayRate(dept) {
 
 // Stammdaten first (Jenni, 25.11.2026); the wage typed in on this device only when the office has none on file
 function getDeptWage(dept) {
+  var u = typeof currentUser !== 'undefined' ? currentUser : null;
+  if (u && typeof isUnpaid === 'function' && isUnpaid(u, dept || '')) return 0; // Fest / Praktikum: hours only
   var own = ownPayRate(dept);
   if (own) return own;
   if (dept && deptWages[dept] > 0) return deptWages[dept];
