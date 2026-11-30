@@ -16,7 +16,7 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
 ## A. Schnelle Fixes (Jennis Mail 29.11.)
 
 - [x] **A1 Anfrage nur an aktivierte Mitarbeitende.**
-  ✅ 30.11.: Client (`ordAskPick`, Planen „Fragen“ nur bei `tracked`) und `ask-shift` (`mayBeAsked`, beachtet „Verfügbarkeit für alle“ und „pausiert“). Edge Function noch nicht deployt.
+  ✅ 30.11.: Client (`ordAskPick`, Planen „Fragen“ nur bei `tracked`) und `ask-shift` (`mayBeAsked`, beachtet „Verfügbarkeit für alle“ und „pausiert“). `ask-shift` am 30.11. auf testing und live deployt (ohne Ruhezeit-Warteschlange).
   `js/auftraege.js:596` (`ordAskPick`) filtert nur `is_active`/`Gast`. `js/auftraege.js:549` (Liste "Hätten Zeit") nutzt schon `availability_enabled`. Server: `supabase/functions/ask-shift/index.ts:41` prüft nur `is_active`.
   Tun: gleiche Regel (`availability_enabled`) im Client an beiden Stellen und serverseitig. Prüfen, ob `js/planen.js:362` / `plCandidates` (`js/planer.js:329`) eine eigene Anfrageliste haben.
   **Vorher klären:** meint Jenni `availability_enabled` oder "hat PIN" (`has_pin`)? Wahrscheinlich Ersteres. Test in `supabase/functions/ask-shift/ask.test.mjs` bzw. `tests/auftraege.test.js`.
@@ -50,15 +50,15 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
 - [ ] **B6 Position "Sprinterfahrer".** Zusätzlich zu Hand, Senior Hand, AL. Profilangaben Führerschein und Sprinter-Erfahrung, Filter "kann Sprinter fahren" (heute nur `can_drive`, `js/auftraege.js:536`).
   ⏳ 30.11.: nicht gebaut, braucht neue Platzrolle in Planer + SQL `fits_plan_slot`; Profilfelder mit Jenni klären.
 - [x] **B7 Festangestellte und Praktikant:innen ohne Stundensatz.** Typ "Fest" existiert (`js/formulas.js:76` `EMPLOYMENT_TYPES`); "Praktikum" fehlt. Prüfen, dass in Protokoll, Stundenzettel und Auswertung kein Betrag erscheint, nur Stunden.
-  ✅ 30.11.: Typ „Praktikum“ (Migration `20261216`, testing eingespielt). `isUnpaid`: Fest/Praktikum zeigen keinen Lohn in Monatsabschluss, Personenseite, Stundenzettel-PDF.
+  ✅ 30.11.: Typ „Praktikum“ (Migration `20261216`, testing + live). `isUnpaid`: Fest/Praktikum zeigen keinen Lohn in Monatsabschluss, Personenseite, Stundenzettel-PDF.
 - [x] **B8 Personalbestand: Status "pausiert" mit Rückkehrdatum** (heute `is_active` + `keep_until`). Inaktive bleiben für die Aufbewahrung erhalten.
-  ✅ 30.11.: `paused_until` (Migration `20261217`, testing eingespielt): Feld „Pausiert bis“, Liste „bis TT.MM.“, nicht in „hat Zeit“/fragbar/„Lange kein Einsatz“.
+  ✅ 30.11.: `paused_until` (Migration `20261217`, testing + live): Feld „Pausiert bis“, Liste „bis TT.MM.“, nicht in „hat Zeit“/fragbar/„Lange kein Einsatz“.
 - [x] **B9 Fremdpersonal: Lücken schließen.** "Gern wieder / nicht mehr" intern markieren; Externe dürfen nie in der Lohnauswertung für Conni auftauchen (prüfen: Monatsabschluss-PDF/CSV in `js/dashboard.js`). Zenjob-Bewertungslink ist da (`js/protokoll.js:975`).
   ✅ 30.11. geprüft: Monatsabschluss nimmt nur Schichten mit Konto (Externe raus); Fremdkräfte haben 👍/👎/⭐ (worker_ratings).
 - [x] **B10 Prüfen: "Geänderte Stunden springen bei der Buchhaltung auf offen".** `js/protokoll.js:1990` setzt auf `offen` nur bei `paidChange`. Fälle prüfen: Person ersetzt, Zeiten, Pause, Rolle, Person entfernt. Test ergänzen.
   ✅ 30.11.: Rollenwechsel setzt gebuchte Schicht auch auf offen (Protokoll + Dashboard). Person entfernt: gebuchte Schicht bleibt, AL bekommt Fehlermeldung (wie bisher).
 - [x] **B11 Ruhezeiten für Push (20–8 Uhr).** Briefing: "gelten weiter". In den Edge Functions (`_shared/push.ts`) nicht gefunden, nur Treffer in `js/wochenplan.js`. Klären und ggf. zentral in `pushTo` einbauen (Personalmeldungen wie No-Show sofort sind eventuell ausgenommen: mit Jenni klären).
-  ✅ 30.11.: gilt für alle Benachrichtigungen (Patryk). `pushTo` legt Pushes von 20–8 Uhr in `push_queue` (Migration `20261219`, testing eingespielt), `send-reminders` schickt sie im 9-Uhr-Lauf. Ausnahme nur der Admin-Testpush. Edge Functions noch nicht deployt.
+  ✅ 30.11.: gilt für alle Benachrichtigungen (Patryk). `pushTo` legt Pushes von 20–8 Uhr in `push_queue` (Migration `20261219`, testing eingespielt), `send-reminders` schickt sie im 9-Uhr-Lauf. Ausnahme nur der Admin-Testpush. Migration auf testing und live. ⚠ Noch NICHT aktiv: dafür müssen send-reminders, notify-plan-change, notify-folder, poll-plan-inbox (und notify-attendance, auf beiden Projekten nicht deployt) neu deployt werden; der Repo-Stand dieser Funktionen enthält seit 17.–23.11. weitere, nie deployte Änderungen. testing hat kein send-reminders (Warteschlange würde dort nie geleert).
 
 Bereits fertig (nur auf testing/live-Stand prüfen): Zeiterfassung übers Protokoll (`js/protokoll.js:2151-2172`), Sperre und "nachgetragen" mit Freigabe (`20261209`), Anwesenheit/No-Shows (`20261210`, `notify-attendance`), Protokoll-Verlauf und "nach Versand geändert" (`20261211`), interne Bewertungen (`20261212`), Agentursätze und Abgaben 32,7 %/22 % (`20261208`), Personalbuchung Testversion (`js/planer.js`, `js/planen.js`).
 
@@ -70,7 +70,7 @@ Reihenfolge-Empfehlung: C1 → C2 → Rest, weil Abrechnung, Nachtregel und Balk
 - [ ] **C2 Satz nach Rolle im Einsatz.** AL-Satz nur, wenn die Person im Protokoll als AL eingetragen ist; als AL ohne Führungsfunktion rechnet die App den Senior-Satz (20 € bzw. 25 € Freelancer). Ein AL pro Projekt. Festangestellte ohne Satz.
 - [ ] **C3 Mehrere Anstellungsarten pro Person** (z. B. Praktikum 0 € plus Minijob; Auswahl im Protokoll).
 - [x] **C4 Befristung und Austritt:** Feld "befristet bis", Erinnerung 3 Monate vorher, Status "inaktiv ab Datum".
-  ✅ 30.11.: „Befristet bis“ (Migration `20261218`, testing eingespielt), Kasten „Befristung endet“ 3 Monate vorher. „Inaktiv ab Datum“ offen.
+  ✅ 30.11.: „Befristet bis“ (Migration `20261218`, testing + live), Kasten „Befristung endet“ 3 Monate vorher. „Inaktiv ab Datum“ offen.
 - [ ] **C5 U18-Quote:** Warnung ans Personalteam bei Anteil unter 18 über 25 % der aktiven Hands, bei Neueinstellung und Statusänderung. U18-Sperre 6–20 Uhr, 12 h Ruhe, max. 8 h/Tag ist als Basis schon da (`20261123_unter_18`, `js/mitarbeiter.js`); 18. Geburtstag als Meldung.
   ⏳ 30.11.: U18-Anteil im Kasten „Unter 18“ mit Warnung über 25 % (nur Anzeige, keine Meldung). 18. Geburtstag als Meldung offen.
 - [ ] **C6 Inaktivität und automatische Abmeldung** (Patryks Vorschlag, Jenni hat zugestimmt): gelb ab 4 Wochen ohne Einsatz, Meldung an Person und Personalteam. Nach 2 Monaten automatisch inaktiv, Meldung an Personalteam und Conni. 1 Woche vorher Vorwarnung ans Personalteam. Wer zurückkehren will, startet den Bewerbungsprozess neu. `send-reminders` läuft täglich und passt als Ort; "letzter Einsatz" pro Person fehlt als Wert (`mitLastActivity` in `js/mitarbeiter.js:42` ist ein Anfang).
