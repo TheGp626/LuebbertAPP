@@ -24,8 +24,8 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
   ✅ 30.11.: `planShiftName` (plan-parser.js) in Aufträge, Planen, Meine Stunden.
   `[p.venue, p.title]` in `js/auftraege.js:482` und `:570`, `js/planen.js:362` und `:811`, `js/meine.js:48`. `title` ist oft die erste Material-Zeile.
   Tun: `planEventName(s)` (`js/plan-parser.js:703`, Fallback `venue`) verwenden. Prüfen, ob Draft-Rows in `planen.js` `location` haben. Tests ergänzen. Gespeicherte `ask_log.label` bleiben alt.
-- [ ] **A3 Icon "Personal" tauschen** (`js/nav.js`, `icon: 'chart'` etc. prüfen, welches Icon gemeint ist; Jenni schickt CI: Teal `#56ADC2`, Grau `#7D7F80`).
-  ⏳ Offen: „Personal“ hat kein eigenes Icon (Segment unter Büro, Icon `chart`). Jenni fragen, welches gemeint ist.
+- [~] **A3 Icon "Personal" tauschen** (`js/nav.js`, `icon: 'chart'` etc. prüfen, welches Icon gemeint ist; Jenni schickt CI: Teal `#56ADC2`, Grau `#7D7F80`).
+  ✖ Gestrichen (Patryk 30.11.).
 - [ ] **A4 Material-Bilder (Daniel) abschließen.** Code ist da (`js/material.js`, Migrationen `20261214`, `20261215`). Prüfen: Migration auf testing eingespielt, `publish.sh` gelaufen, Ablauf mit "Lounge-Tisch" durchspielen. Danach Jenni: "fertig, einmal pro Gegenstand verknüpfen".
   ⏳ 30.11.: Migration `20261215` auf testing eingespielt. publish.sh und Durchspielen mit „Lounge-Tisch“ fehlen noch.
 
@@ -57,8 +57,8 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
   ✅ 30.11. geprüft: Monatsabschluss nimmt nur Schichten mit Konto (Externe raus); Fremdkräfte haben 👍/👎/⭐ (worker_ratings).
 - [x] **B10 Prüfen: "Geänderte Stunden springen bei der Buchhaltung auf offen".** `js/protokoll.js:1990` setzt auf `offen` nur bei `paidChange`. Fälle prüfen: Person ersetzt, Zeiten, Pause, Rolle, Person entfernt. Test ergänzen.
   ✅ 30.11.: Rollenwechsel setzt gebuchte Schicht auch auf offen (Protokoll + Dashboard). Person entfernt: gebuchte Schicht bleibt, AL bekommt Fehlermeldung (wie bisher).
-- [ ] **B11 Ruhezeiten für Push (20–8 Uhr).** Briefing: "gelten weiter". In den Edge Functions (`_shared/push.ts`) nicht gefunden, nur Treffer in `js/wochenplan.js`. Klären und ggf. zentral in `pushTo` einbauen (Personalmeldungen wie No-Show sofort sind eventuell ausgenommen: mit Jenni klären).
-  ⏳ 30.11.: nicht gebaut, Ausnahmen (No-Show sofort?) erst mit Jenni klären.
+- [x] **B11 Ruhezeiten für Push (20–8 Uhr).** Briefing: "gelten weiter". In den Edge Functions (`_shared/push.ts`) nicht gefunden, nur Treffer in `js/wochenplan.js`. Klären und ggf. zentral in `pushTo` einbauen (Personalmeldungen wie No-Show sofort sind eventuell ausgenommen: mit Jenni klären).
+  ✅ 30.11.: gilt für alle Benachrichtigungen (Patryk). `pushTo` legt Pushes von 20–8 Uhr in `push_queue` (Migration `20261219`, testing eingespielt), `send-reminders` schickt sie im 9-Uhr-Lauf. Ausnahme nur der Admin-Testpush. Edge Functions noch nicht deployt.
 
 Bereits fertig (nur auf testing/live-Stand prüfen): Zeiterfassung übers Protokoll (`js/protokoll.js:2151-2172`), Sperre und "nachgetragen" mit Freigabe (`20261209`), Anwesenheit/No-Shows (`20261210`, `notify-attendance`), Protokoll-Verlauf und "nach Versand geändert" (`20261211`), interne Bewertungen (`20261212`), Agentursätze und Abgaben 32,7 %/22 % (`20261208`), Personalbuchung Testversion (`js/planer.js`, `js/planen.js`).
 
@@ -74,8 +74,8 @@ Reihenfolge-Empfehlung: C1 → C2 → Rest, weil Abrechnung, Nachtregel und Balk
 - [ ] **C5 U18-Quote:** Warnung ans Personalteam bei Anteil unter 18 über 25 % der aktiven Hands, bei Neueinstellung und Statusänderung. U18-Sperre 6–20 Uhr, 12 h Ruhe, max. 8 h/Tag ist als Basis schon da (`20261123_unter_18`, `js/mitarbeiter.js`); 18. Geburtstag als Meldung.
   ⏳ 30.11.: U18-Anteil im Kasten „Unter 18“ mit Warnung über 25 % (nur Anzeige, keine Meldung). 18. Geburtstag als Meldung offen.
 - [ ] **C6 Inaktivität und automatische Abmeldung** (Patryks Vorschlag, Jenni hat zugestimmt): gelb ab 4 Wochen ohne Einsatz, Meldung an Person und Personalteam. Nach 2 Monaten automatisch inaktiv, Meldung an Personalteam und Conni. 1 Woche vorher Vorwarnung ans Personalteam. Wer zurückkehren will, startet den Bewerbungsprozess neu. `send-reminders` läuft täglich und passt als Ort; "letzter Einsatz" pro Person fehlt als Wert (`mitLastActivity` in `js/mitarbeiter.js:42` ist ein Anfang).
-- [ ] **C7 Nachtregel:** Zähler Nachtabbauten pro Person und Kalenderjahr gegen Soll (Hand 6, Senior Hand 8, AL 10; U18 ausgenommen; anteilig im Eintrittsjahr). Nacht = Arbeitszeit zwischen 20 und 6 Uhr.
-  ⏳ 30.11.: Personenseite „Nachtabbauten JJJJ (20–6 Uhr): x von Soll“ (Hand 6, AL 10, anteilig, U18 ohne). Senior-Hand-Soll fehlt bis C1.
+- [ ] **C7 Nachtregel:** Zähler Nachtabbauten pro Person und Kalenderjahr gegen Soll (Hand 6, Senior Hand 8, AL 10; U18 ausgenommen; anteilig im Eintrittsjahr). Nacht = mehr als 2 h zwischen 22 und 6 Uhr (Patryk 30.11.: die bestehende Regel).
+  ⏳ 30.11.: Personenseite „Nachtabbauten JJJJ (22–6 Uhr, mehr als 2 h, wie die Rangliste): x von Soll“ (Hand 6, AL 10, anteilig, U18 ohne). Senior-Hand-Soll fehlt bis C1.
 - [ ] **C8 Hochphasen:** Zeiträume im Kalender (2027: 11.01.–05.02., 15.–21.02., 01.–19.03., 24.05.–30.06., 06.09.–22.10., 29.11.–19.12.), Zähler "Einsätze in dieser Hochphase" (Ziel mind. 2).
   ⏳ 30.11.: Hochphasen 2027 als Liste, Personenseite zeigt Einsatztage in laufender/nächster Phase (Ziel 2).
 - [ ] **C9 Fortschrittsbalken** (Person selbst + Personalteam): Verdienst Monat/Jahr (Minijob-Grenze 633 €/Monat, 7.596 €/Jahr, Warnung ab 80 %, Hinweis bei Midijobber deutlich darunter), Probezeit (Tage von max. 30, Einsätze von mind. 3), Nachtabbauten, Hochphase, "Weg zur nächsten Stufe" nur nach Freischaltung.

@@ -1555,7 +1555,7 @@ function dashProgressStats(worker, shifts) {
   var nights = mitNightCount(list, year), out = '';
   if (target !== null) {
     var pct = target ? Math.min(100, Math.round(nights / target * 100)) : 100;
-    out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (20–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
+    out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (22–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
       '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
   }
   var prob = mitProbation(list.map(function(s) { return s.date; }), today);

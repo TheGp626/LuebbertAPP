@@ -9,7 +9,7 @@ import { gmailConfigured, sendGmail } from '../_shared/gmail.ts';
 import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
 import { stripDebug, wantsDebug } from '../_shared/debug-input.mjs';
-import { pushTo, vapidReady } from '../_shared/push.ts';
+import { pushTo, vapidReady, flushPushQueue } from '../_shared/push.ts';
 import { chooseRecipient, emailOf } from '../_shared/recipient.mjs';
 import { planGuessAction } from '../_shared/plan-time.mjs';
 
@@ -34,6 +34,10 @@ type Db = any;
 
 async function runDaily(db: Db, input: Input, settings: Record<string, unknown>, now: Date) {
   if (!input.force && !isBerlinNineAm(now)) return json({ skipped: 'not_9am' });
+  // Pushes that waited over the Ruhezeit (20–8 Uhr) go out first, whatever the reminder switches say
+  if (!input.dry_run && vapidReady()) {
+    try { await flushPushQueue(db); } catch (e) { console.error('send-reminders: push queue flush failed', e); }
+  }
   if (!settings.reminders_enabled && !input.dry_run) return json({ skipped: 'disabled' });
   const today = berlinDate(now);
   const from = shiftDate(today, -LOOKBACK_DAYS), to = shiftDate(today, -1);
@@ -324,7 +328,7 @@ async function runTest(db: Db, input: Input, now: Date, isAdmin: boolean) {
   if (!isAdmin) return json({ error: 'forbidden' }, 403);
   if (!input.user_id) return json({ error: 'missing_input' }, 400);
   if (!vapidReady()) return json({ error: 'vapid_not_configured' }, 500);
-  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()))));
+  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()), { now: true })) // the Admin's test: at once, also at night);
 }
 
 Deno.serve(async (req) => {

@@ -53,18 +53,17 @@ function mitLastActivity(shifts, planRows, today) {
 function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
 
 // ── Nachtregel und Hochphasen (Briefing 26.11.2026, Abschnitt 5) ──
-// Minutes of a shift between 20 and 6 Uhr (start/end 'HH:MM[:SS]', end before start = over midnight)
+// Minutes of a shift between 22 and 6 Uhr, same as dashShiftNightMins (start/end 'HH:MM[:SS]', end before start = over midnight)
 function mitNightMins(start, end) {
   var m = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); };
   var a = m(start), b = m(end);
   if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return 0;
   if (b < a) b += 1440;
   var n = 0;
-  [[0, 360], [1200, 1800], [2640, 2880]].forEach(function(w) { n += Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); });
+  [[0, 360], [1320, 1800], [2760, 2880]].forEach(function(w) { n += Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); });
   return n;
 }
-// shortcut: more than 2 h between 20 and 6 Uhr = Nachtabbau (Briefing: Nacht 20–6; the ranking in dashboard.js uses 22–6
-// as in ArbZG); change once Jenni defines it more exactly
+// Nachtabbau = more than 2 h between 22 and 6 Uhr, the same rule as the ranking (dashIsNightShift, §2 ArbZG; Patryk 30.11.)
 var MIT_NIGHT_MIN = 120;
 // Soll per calendar year: Hand 6, AL 10 (Senior Hand 8 once the Stufe exists, C1); under 18: no Soll; pro rata in the
 // year someone joined (from the month of created_at). → number or null

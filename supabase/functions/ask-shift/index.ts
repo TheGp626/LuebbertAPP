@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
     return json({ error: 'db_error' }, 500);
   }
   const r = await pushTo(db, target.id, askPush(caller.full_name, label));
+  if (r.queued) return json({ sent: true, queued: true }); // Ruhezeit: goes out in the morning
   if (r.ok === 0) {
     // Nobody reached (no device with push, or a failure): release, so asking again later works
     await db.from('ask_log').delete().eq('id', claim.id);

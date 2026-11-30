@@ -114,7 +114,7 @@ test('mitMinorQuota: under-18 share of active Hands, warning above 25 %', () => 
 
 test('Nachtregel: night minutes, Soll per role and year, count', () => {
   assert.equal(M.mitNightMins('22:00', '04:00'), 360);
-  assert.equal(M.mitNightMins('16:00', '21:00'), 60);
+  assert.equal(M.mitNightMins('16:00', '23:00'), 60);
   assert.equal(M.mitNightMins('05:00:00', '09:00:00'), 60);
   assert.equal(M.mitNightMins('08:00', '16:00'), 0);
   assert.equal(M.mitNightMins('', '04:00'), 0);
@@ -123,7 +123,7 @@ test('Nachtregel: night minutes, Soll per role and year, count', () => {
   assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2026-07-10T00:00:00Z' }, 2026), 3); // July–December: 6 of 12 months
   assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2025-03-01T00:00:00Z' }, 2026, true), null);
   assert.equal(M.mitNightTarget({ role: 'PL' }, 2026), null);
-  const sh = [{ date: '2026-03-01', start_time: '20:00:00', end_time: '02:00:00' }, { date: '2026-03-02', start_time: '18:00:00', end_time: '21:00:00' },
+  const sh = [{ date: '2026-03-01', start_time: '20:00:00', end_time: '02:00:00' }, { date: '2026-03-02', start_time: '20:00:00', end_time: '00:00:00' },
     { date: '2025-12-31', start_time: '22:00:00', end_time: '04:00:00' }];
   assert.equal(M.mitNightCount(sh, 2026), 1);
 });

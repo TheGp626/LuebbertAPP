@@ -583,7 +583,8 @@ async function ordAsk(kind, a, b, userId, label, name) {
   var d = r && r.data;
   if (r.error || !d) { console.error('Fragen:', r && r.error); showToast('Nicht gesendet. Prüf deine Verbindung.', 'danger'); return; }
   if ((d.sent || d.skipped === 'already_asked') && typeof pnAsked === 'function') pnAsked(kind, a, b, userId);
-  if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
+  if (d.sent && d.queued) showToast('Gefragt. Wegen der Ruhezeit (20–8 Uhr) bekommt ' + name + ' die Push-Nachricht morgens.', 'success');
+  else if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
   else if (d.skipped === 'already_asked') showToast(name + ' wurde dazu schon gefragt.');
   else if (d.reason === 'no_device') showToast(name + ' hat keine Push-Benachrichtigungen an. Lieber anrufen.', 'danger');
   else showToast('Nicht gesendet. Versuch es später noch einmal.', 'danger');
