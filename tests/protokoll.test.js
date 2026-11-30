@@ -873,6 +873,23 @@ test('AL time sync: a changed AL end does not hit rows whose START equals the ol
   assert.deepEqual([p[2].start, p[2].end], ['08:00', '17:00']);
 });
 
+test('Pause (Crewcatering): a longer break stays when times change, the AL\'s longer break goes to the same-break rows', () => {
+  assert.equal(run('protExtendedPause')('60', 30, 45), 60);
+  assert.equal(run('protExtendedPause')('30', 30, 45), 45);
+  assert.equal(run('protExtendedPause')('30', 30, 0), 0);
+  assert.equal(run('protExtendedPause')('90', 30, 0), 90);
+  run('_protPauseSync = null; protState.personnel = [{ pos: "AL", start: "08:00", end: "16:00", pause: "30" }, { pos: "MA", start: "08:00", end: "16:00", pause: "30" }, { pos: "MA", start: "08:00", end: "16:00", pause: "45" }]');
+  run('updateProtPersonnel(0, "pause", "6")');
+  run('updateProtPersonnel(0, "pause", "60")');
+  run('protClampPause(0, null)');
+  let p = plain(run('protState.personnel'));
+  assert.deepEqual(p.map(x => String(x.pause)), ['60', '60', '45']);
+  // AL ends later: everyone's longer break stays
+  run('updateProtPersonnel(0, "end", "17:00")');
+  p = plain(run('protState.personnel'));
+  assert.deepEqual(p.map(x => String(x.pause)), ['60', '60', '45']);
+});
+
 test('onProtPersonnelName: unchanged name → no re-render; changed → row updated in place', () => {
   run('appUsers = [{ id: "u1", full_name: "Max Muster", is_fest: false }]');
   run('protState.personnel = [{ pos: "MA", userId: "u1", name: "Max Muster", fest: false, start: "", end: "", pause: "0" }]');

@@ -141,3 +141,22 @@ test('Praktikum: a typed position without rate', () => {
   assert.equal(vm.runInContext("personnelRate('MA Praktikum')", ctx), 0);
   assert.equal(vm.runInContext("personnelRate('AL Praktikum')", ctx), 0);
 });
+
+test('dayPaidMins: 3-Stunden-Tageslogik', () => {
+  const d = (e, o) => JSON.parse(vm.runInContext('JSON.stringify(dayPaidMins(' + JSON.stringify(e) + ', ' + JSON.stringify(o || null) + '))', ctx));
+  // one short Einsatz: filled up to 3 h
+  assert.deepEqual(d([{ start: '08:00', end: '10:00' }]), { paid: [180], total: 180 });
+  // Briefing example: 2 h + 30 min Fahrt + 1,5 h = 4 h, the 30 min break is unpaid, no second minimum
+  assert.deepEqual(d([{ start: '11:00', end: '12:30', travel: 30 }, { start: '08:00', end: '10:00' }]), { paid: [120, 120], total: 240 });
+  // two short ones with a short break: one Einsatz, the fill-up goes to the first of the day
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '09:30', end: '10:30' }]), { paid: [120, 60], total: 180 });
+  // break longer than 60 min: two Einsätze, each with its minimum
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '12:00', end: '13:00' }]), { paid: [180, 180], total: 360 });
+  // longer max break as a setting keeps them together
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '12:00', end: '13:00' }], { maxGap: 240 }), { paid: [120, 60], total: 180 });
+  // over midnight, with pause; long shifts are never cut
+  assert.deepEqual(d([{ start: '22:00', end: '06:00', pause: 30 }]), { paid: [450], total: 450 });
+  // travel longer than the gap counts only as far as the gap goes; empty/invalid rows are 0
+  assert.deepEqual(d([{ start: '08:00', end: '10:00' }, { start: '10:15', end: '11:00', travel: 60 }, { start: '', end: '' }]), { paid: [120, 60, 0], total: 180 });
+  assert.deepEqual(d([]), { paid: [], total: 0 });
+});

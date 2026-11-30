@@ -119,6 +119,35 @@ function personRoleRate(user, pos, field) {
   return hit ? parseFloat(hit[field]) : null;
 }
 
+// ── 3-Stunden-Tageslogik (Briefing 26.11.2026, S. 2) ── not wired in yet: today every shift has its own 3 h floor.
+// entries: one person's shifts of one working day [{ start: 'HH:MM', end: 'HH:MM', pause, travel }] (any order; end before
+// start = over midnight; travel = minutes of driving from the previous site, Arbeitszeit). opts: { min: 180, maxGap: 60 }.
+// The gap between two shifts minus travel is an unpaid break; a break up to maxGap keeps them one Einsatz, a longer one starts
+// a new Einsatz with its own minimum. Each Einsatz gets the minimum once; the filled-up time goes to its first shift
+// (Personalkosten je Auftrag). → { paid: [minutes per entry, input order], total }
+// Example: A 8–10, 30 min Fahrt, 30 min Pause, B 11–12:30 → 120 + 30 + 90 = 240.
+function dayPaidMins(entries, opts) {
+  var min = opts && opts.min != null ? opts.min : 180, maxGap = opts && opts.maxGap != null ? opts.maxGap : 60;
+  var toM = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : parseInt(p[0], 10) * 60 + parseInt(p[1], 10); };
+  var list = (entries || []).map(function(e, i) {
+    var a = toM(e.start), b = toM(e.end);
+    if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return { i: i, skip: true };
+    if (b < a) b += 1440;
+    return { i: i, a: a, b: b, net: Math.max(0, b - a - (parseInt(e.pause, 10) || 0)), travel: Math.max(0, parseInt(e.travel, 10) || 0) };
+  });
+  var paid = list.map(function() { return 0; }), blocks = [], cur = null;
+  list.filter(function(x) { return !x.skip; }).sort(function(x, y) { return x.a - y.a; }).forEach(function(x) {
+    var travel = cur ? Math.min(x.travel, Math.max(0, x.a - cur.end)) : 0; // driving fits into the gap
+    var brk = cur ? x.a - cur.end - travel : 0;
+    if (!cur || brk > maxGap) { cur = { first: x.i, mins: 0, end: x.b }; blocks.push(cur); travel = 0; }
+    paid[x.i] = x.net + travel;
+    cur.mins += x.net + travel;
+    cur.end = Math.max(cur.end, x.b);
+  });
+  blocks.forEach(function(bl) { if (bl.mins > 0 && bl.mins < min) paid[bl.first] += min - bl.mins; });
+  return { paid: paid, total: paid.reduce(function(s, m) { return s + m; }, 0) };
+}
+
 // No pay per hour (Briefing 26.11.2026): the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
 // so old Minijob shifts of someone who became Fest keep their pay
 function isUnpaid(user, pos) {
