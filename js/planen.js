@@ -378,7 +378,8 @@ function pnSheetPaint() {
   var canNeed = row.job_no ? (((typeof ordCanEdit === 'function') && ordCanEdit()) || plCanPublish(who)) : can;
   var stepper = '<div class="pn-need">' +
     '<div><b>' + (row.need == null ? 'Wie viele MA? Noch nicht eingetragen' : need ? filled + ' von ' + need + ' besetzt' : filled ? filled + ' eingeplant' : 'Noch keine MA gebraucht') + '</b>' +
-      '<span>' + (row.job_no ? 'MA laut Auftrag ' + pnE(row.job_no) : 'MA für diesen Eintrag') + '</span></div>' +
+      '<span>' + (row.job_no ? 'MA laut Auftrag ' + pnE(row.job_no) : 'MA für diesen Eintrag') + '</span>' +
+      (need ? '<span>' + pnE(plPyramidText(need)) + '</span>' : '') + '</div>' +
     (canNeed ? '<div class="ord-step" role="group" aria-label="MA gebraucht">' +
       '<button type="button" aria-label="Einen MA weniger"' + (need ? '' : ' disabled') + ' onclick="pnNeed(' + id + ', -1)">' + ORD_ICON.minus + '</button>' +
       '<output>' + (row.need == null ? '–' : need) + '<small>MA</small></output>' +

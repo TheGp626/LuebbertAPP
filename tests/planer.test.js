@@ -578,3 +578,14 @@ test('plAttachPlan: Auftrag by hand onto a free row; an empty Auftrag row goes, 
   assert.deepEqual(plain(ctx.plAttachPlan(target, busy)).detach, { id: 'e', changes: { job_no: null, phase: null } });
   assert.equal(ctx.plAttachPlan(Object.assign({}, target, { job_no: '26-0001.01' }), empty), null); // target already has one
 });
+
+test('plPyramid: 1 AL, Senior Hands by size, the rest Hands; 1–2 people without AL', () => {
+  const p = n => JSON.parse(JSON.stringify(ctx.plPyramid(n)));
+  assert.equal(ctx.plPyramid(0), null);
+  assert.deepEqual(p(2), { al: 0, senior: 0, hand: 2 });
+  assert.deepEqual(p(3), { al: 1, senior: 1, hand: 1 });
+  assert.deepEqual(p(6), { al: 1, senior: 2, hand: 3 });
+  assert.deepEqual(p(12), { al: 1, senior: 3, hand: 8 });
+  assert.equal(ctx.plPyramidText(6), 'Vorschlag: 1 AL, 2 Senior Hands, 3 Hands');
+  assert.equal(ctx.plPyramidText(1), 'Vorschlag: 1 Hand');
+});
