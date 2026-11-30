@@ -1082,8 +1082,8 @@ async function loadDashboardWorkers() {
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
-    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until');
-    if (uErr && /paused_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
+    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until');
+    if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
     if (uErr) throw uErr;
     
     // Fetch all open shifts to highlight workers

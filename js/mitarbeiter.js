@@ -113,6 +113,14 @@ function mitProbation(dates, today) {
   return { day: day, of: 30, done: distinct, goal: 3 };
 }
 
+// Befristung (C4): active people whose fixed term ends within 3 months (or already ended), soonest first
+function mitFixedTermEnding(workers, today) {
+  var limit = mitAddMonths(today, -3);
+  return (workers || []).filter(function(w) { return w.is_active !== false && w.fixed_term_until && w.fixed_term_until <= limit; })
+    .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', until: w.fixed_term_until, past: w.fixed_term_until < today }; })
+    .sort(function(a, b) { return a.until.localeCompare(b.until) || a.name.localeCompare(b.name, 'de'); });
+}
+
 // U18-Quote (Briefing 26.11.2026): share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
 // over 25 % the Personalteam is warned. → { minors, hands, pct, over }
 var MIT_MINOR_QUOTA = 25;
@@ -476,7 +484,7 @@ var _mit = { idle: [], unknown: [], minorIssues: [], workers: [], months: 3, pen
 async function mitLoadAdminBoxes(allShifts) {
   // „Lange kein Einsatz“ for everyone who manages staff; names and unter 18 only for Admin
   var manage = typeof dashMayManageStaff === 'function' && dashMayManageStaff(typeof userRole !== 'undefined' ? userRole : null);
-  var show = { 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
+  var show = { 'dash-term-panel': manage, 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
   Object.keys(show).forEach(function(id) { var el = document.getElementById(id); if (el) el.hidden = !show[id]; });
   if (!manage) return;
   var admin = mitIsAdmin(), none = Promise.resolve({ data: [] });
@@ -497,6 +505,7 @@ async function mitLoadAdminBoxes(allShifts) {
   var plan = ok(res[0]).map(function(a) { return { user_id: a.user_id, date: a.plan_shifts && a.plan_shifts.date }; });
   _mit.idle = mitInactiveWorkers(workers, mitLastActivity(allShifts, plan, today), today, months);
   _mit.unknown = mitUnknownNames(ok(res[1]), ok(res[2]));
+  _mit.terms = mitFixedTermEnding(workers, today);
   _mit.quota = admin ? mitMinorQuota(workers, Object.keys(minorUserIds)) : null;
   _mit.minorIssues = admin ? mitMinorIssues(allShifts, Object.keys(minorUserIds), mitAddMonths(today, 2)) : [];
   mitRenderAdminBoxes();
@@ -507,7 +516,13 @@ function mitCount(n) { return '<span class="dash-count' + (n ? '' : ' dash-count
 function mitWorkerName(id) { var w = (_mit.workers || []).find(function(x) { return x.id === id; }); return w ? w.full_name : 'Unbekannt'; }
 
 function mitRenderAdminBoxes() {
-  var el;
+  var el, terms = _mit.terms || [];
+  if ((el = document.getElementById('dash-term-panel'))) el.hidden = el.hidden || !terms.length; // only when something is due
+  if ((el = document.getElementById('dash-term-title'))) el.innerHTML = 'Befristung endet' + mitCount(terms.length);
+  if ((el = document.getElementById('dash-term-list'))) el.innerHTML = terms.map(function(r) {
+    return dashPersonBtn(r.id, mitEsc(r.name), (r.past ? 'Befristung abgelaufen am ' : 'befristet bis ') + mitEsc(mitDe(r.until)),
+      r.past ? '<span class="ui-pill ui-pill-danger">abgelaufen</span>' : '');
+  }).join('');
   if ((el = document.getElementById('dash-idle-title'))) el.innerHTML = 'Lange kein Einsatz' + mitCount(_mit.idle.length);
   if ((el = document.getElementById('dash-idle-list'))) {
     el.innerHTML = _mit.idle.length ? _mit.idle.map(function(r) {
@@ -641,8 +656,11 @@ function mitMinorToggle() {
 }
 
 // „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved
-var _mitPausedLoaded;
+var _mitPausedLoaded, _mitTermLoaded;
 function mitLoadPaused(worker) {
+  var tf = document.getElementById('edit-worker-term-field'), te = document.getElementById('edit-worker-term');
+  _mitTermLoaded = worker && 'fixed_term_until' in worker ? (worker.fixed_term_until || '') : undefined;
+  if (tf && te) { tf.style.display = _mitTermLoaded === undefined ? 'none' : ''; te.value = _mitTermLoaded || ''; }
   var f = document.getElementById('edit-worker-paused-field'), el = document.getElementById('edit-worker-paused');
   _mitPausedLoaded = worker && 'paused_until' in worker ? (worker.paused_until || '') : undefined;
   if (!f || !el) return;
@@ -682,11 +700,13 @@ function mitEditExtrasError() {
 }
 
 async function mitSaveEditExtras(workerId) {
-  var pel = document.getElementById('edit-worker-paused');
-  if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) {
-    var pr = await supabaseClient.from('app_users').update({ paused_until: pel.value || null }).eq('id', workerId).select('id');
+  var pel = document.getElementById('edit-worker-paused'), tel = document.getElementById('edit-worker-term'), patch = {};
+  if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) patch.paused_until = pel.value || null;
+  if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
+  if (Object.keys(patch).length) {
+    var pr = await supabaseClient.from('app_users').update(patch).eq('id', workerId).select('id');
     if (pr.error) throw pr.error;
-    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ nicht gespeichert – keine Berechtigung');
+    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ / „Befristet bis“ nicht gespeichert – keine Berechtigung');
   }
   var box = document.getElementById('edit-worker-minor'), birthEl = document.getElementById('edit-worker-birth');
   var birth = (birthEl && birthEl.value) || null;
@@ -712,7 +732,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };

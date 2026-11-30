@@ -141,3 +141,9 @@ test('mitProbation: day of 30 from the first Einsatz, Einsatztage of 3', () => {
   assert.equal(M.mitProbation(['2026-10-01'], '2026-11-30'), null);
   assert.equal(M.mitProbation([], '2026-11-30'), null);
 });
+
+test('mitFixedTermEnding: within 3 months or already over, soonest first', () => {
+  const w = [{ id: 'a', full_name: 'A', fixed_term_until: '2027-02-28' }, { id: 'b', full_name: 'B', fixed_term_until: '2027-03-01' },
+    { id: 'c', full_name: 'C', fixed_term_until: '2026-11-01' }, { id: 'd', full_name: 'D', fixed_term_until: '2026-12-01', is_active: false }, { id: 'e', full_name: 'E' }];
+  assert.deepEqual(M.mitFixedTermEnding(w, '2026-11-30').map(r => [r.id, r.past]), [['c', true], ['a', false]]);
+});
