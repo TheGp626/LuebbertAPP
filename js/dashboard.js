@@ -1526,6 +1526,15 @@ function dashProgressStats(worker, shifts) {
     out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (20–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
       '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
   }
+  var prob = mitProbation(list.map(function(s) { return s.date; }), today);
+  if (prob) out += '<div class="ui-stat"><span>Probezeit</span><b>Tag ' + prob.day + ' von ' + prob.of + '</b>' +
+    '<div class="ui-sub">' + prob.done + ' von mind. ' + prob.goal + ' Einsätzen</div></div>';
+  // Verdienst im Kalenderjahr gegen 12 × Monatsgrenze (Minijob 7.596 € bei 633 €), Warnung ab 80 %
+  var limit = parseFloat(worker.income_limit) || (typeof mitDefaultLimit === 'function' ? mitDefaultLimit(worker) : null);
+  var yearPay = limit ? dashWorkerMoney((shifts || []).filter(function(s) { return dashShiftDate(s).slice(0, 4) === String(year); }), worker).pay : null;
+  var yShare = yearPay !== null ? incomeLimitShare(yearPay, limit * 12) : null;
+  if (yShare) out += '<div class="ui-stat cost-only"><span>Jahr ' + year + ' · Grenze ' + (limit * 12).toFixed(0) + ' €</span><b>' + yShare.pct + ' %</b>' +
+    '<div class="ui-bar' + (yShare.over ? ' ui-bar-over' : yShare.pct >= 80 ? ' ui-bar-warn' : '') + '"><i style="width:' + Math.min(100, yShare.pct) + '%"></i></div></div>';
   var peak = mitPeakFor(today);
   if (peak) {
     var n = mitPeakCount(list, peak), de = function(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.'; };

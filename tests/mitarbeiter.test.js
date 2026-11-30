@@ -135,3 +135,9 @@ test('Hochphasen: current or next phase, Einsatztage inside', () => {
   const p = M.mitPeakFor('2027-01-20');
   assert.equal(M.mitPeakCount([{ date: '2027-01-12' }, { date: '2027-01-12' }, { date: '2027-01-15' }, { date: '2027-03-01' }], p), 2);
 });
+
+test('mitProbation: day of 30 from the first Einsatz, Einsatztage of 3', () => {
+  assert.deepEqual(M.mitProbation(['2026-11-20', '2026-11-25', '2026-11-25', '2026-12-05'], '2026-11-30'), { day: 11, of: 30, done: 2, goal: 3 });
+  assert.equal(M.mitProbation(['2026-10-01'], '2026-11-30'), null);
+  assert.equal(M.mitProbation([], '2026-11-30'), null);
+});

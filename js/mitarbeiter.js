@@ -101,6 +101,18 @@ function mitPeakCount(shifts, peak) {
   return Object.keys(days).length;
 }
 
+// Probezeit (Briefing 26.11.2026): from the first Einsatz, at most 30 days, at least 3 Einsätze.
+// dates: the person's Einsatz days ('YYYY-MM-DD'). → { day, of: 30, done, goal: 3 } while within the 30 days, else null
+function mitProbation(dates, today) {
+  var days = (dates || []).filter(Boolean).filter(function(d) { return d <= today; }).sort();
+  if (!days.length) return null;
+  var dayNo = function(d) { return Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000); };
+  var day = dayNo(today) - dayNo(days[0]) + 1;
+  if (day > 30) return null;
+  var distinct = days.filter(function(d, i) { return d !== days[i - 1]; }).length;
+  return { day: day, of: 30, done: distinct, goal: 3 };
+}
+
 // U18-Quote (Briefing 26.11.2026): share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
 // over 25 % the Personalteam is warned. → { minors, hands, pct, over }
 var MIT_MINOR_QUOTA = 25;
@@ -700,7 +712,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };
