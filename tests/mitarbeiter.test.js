@@ -111,3 +111,27 @@ test('mitMinorQuota: under-18 share of active Hands, warning above 25 %', () => 
   assert.deepEqual(M.mitMinorQuota(w.concat([{ id: 'g', role: 'MA' }]), ['a']), { minors: 1, hands: 4, pct: 25, over: false });
   assert.deepEqual(M.mitMinorQuota([], []), { minors: 0, hands: 0, pct: 0, over: false });
 });
+
+test('Nachtregel: night minutes, Soll per role and year, count', () => {
+  assert.equal(M.mitNightMins('22:00', '04:00'), 360);
+  assert.equal(M.mitNightMins('16:00', '21:00'), 60);
+  assert.equal(M.mitNightMins('05:00:00', '09:00:00'), 60);
+  assert.equal(M.mitNightMins('08:00', '16:00'), 0);
+  assert.equal(M.mitNightMins('', '04:00'), 0);
+  assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2025-03-01T00:00:00Z' }, 2026), 6);
+  assert.equal(M.mitNightTarget({ role: 'AL', created_at: '2025-03-01T00:00:00Z' }, 2026), 10);
+  assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2026-07-10T00:00:00Z' }, 2026), 3); // July–December: 6 of 12 months
+  assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2025-03-01T00:00:00Z' }, 2026, true), null);
+  assert.equal(M.mitNightTarget({ role: 'PL' }, 2026), null);
+  const sh = [{ date: '2026-03-01', start_time: '20:00:00', end_time: '02:00:00' }, { date: '2026-03-02', start_time: '18:00:00', end_time: '21:00:00' },
+    { date: '2025-12-31', start_time: '22:00:00', end_time: '04:00:00' }];
+  assert.equal(M.mitNightCount(sh, 2026), 1);
+});
+
+test('Hochphasen: current or next phase, Einsatztage inside', () => {
+  assert.deepEqual(M.mitPeakFor('2026-12-01'), { from: '2027-01-11', to: '2027-02-05', now: false });
+  assert.deepEqual(M.mitPeakFor('2027-01-20'), { from: '2027-01-11', to: '2027-02-05', now: true });
+  assert.equal(M.mitPeakFor('2027-12-20'), null);
+  const p = M.mitPeakFor('2027-01-20');
+  assert.equal(M.mitPeakCount([{ date: '2027-01-12' }, { date: '2027-01-12' }, { date: '2027-01-15' }, { date: '2027-03-01' }], p), 2);
+});

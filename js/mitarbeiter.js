@@ -52,6 +52,55 @@ function mitLastActivity(shifts, planRows, today) {
 // „pausiert“ up to and including paused_until (migration pausiert)
 function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
 
+// ── Nachtregel und Hochphasen (Briefing 26.11.2026, Abschnitt 5) ──
+// Minutes of a shift between 20 and 6 Uhr (start/end 'HH:MM[:SS]', end before start = over midnight)
+function mitNightMins(start, end) {
+  var m = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); };
+  var a = m(start), b = m(end);
+  if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return 0;
+  if (b < a) b += 1440;
+  var n = 0;
+  [[0, 360], [1200, 1800], [2640, 2880]].forEach(function(w) { n += Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); });
+  return n;
+}
+// shortcut: more than 2 h between 20 and 6 Uhr = Nachtabbau (Briefing: Nacht 20–6; the ranking in dashboard.js uses 22–6
+// as in ArbZG); change once Jenni defines it more exactly
+var MIT_NIGHT_MIN = 120;
+// Soll per calendar year: Hand 6, AL 10 (Senior Hand 8 once the Stufe exists, C1); under 18: no Soll; pro rata in the
+// year someone joined (from the month of created_at). → number or null
+function mitNightTarget(w, year, minor) {
+  if (!w || minor) return null;
+  var full = w.role === 'AL' ? 10 : w.role === 'MA' ? 6 : null;
+  if (full === null) return null;
+  var joined = String(w.created_at || '').slice(0, 7);
+  if (joined.slice(0, 4) === String(year)) return Math.round(full * (13 - +joined.slice(5, 7)) / 12);
+  return joined && joined.slice(0, 4) > String(year) ? 0 : full;
+}
+// Night shifts of one person in a calendar year. shifts: [{ start_time, end_time, date: 'YYYY-MM-DD' }]
+function mitNightCount(shifts, year) {
+  return (shifts || []).filter(function(s) {
+    return String(s.date || '').slice(0, 4) === String(year) && mitNightMins(s.start_time, s.end_time) > MIT_NIGHT_MIN;
+  }).length;
+}
+// Hochphasen 2027 (Briefing); a year without entries has none
+var MIT_PEAKS = [['2027-01-11', '2027-02-05'], ['2027-02-15', '2027-02-21'], ['2027-03-01', '2027-03-19'], ['2027-05-24', '2027-06-30'],
+  ['2027-09-06', '2027-10-22'], ['2027-11-29', '2027-12-19']];
+// The Hochphase today lies in, else the next one, else null → { from, to, now: bool }
+function mitPeakFor(today) {
+  for (var i = 0; i < MIT_PEAKS.length; i++) {
+    var p = MIT_PEAKS[i];
+    if (today <= p[1]) return { from: p[0], to: p[1], now: today >= p[0] };
+  }
+  return null;
+}
+// Einsatztage (distinct days) inside a Hochphase; Ziel: mind. 2
+var MIT_PEAK_GOAL = 2;
+function mitPeakCount(shifts, peak) {
+  var days = {};
+  (shifts || []).forEach(function(s) { if (peak && s.date >= peak.from && s.date <= peak.to) days[s.date] = true; });
+  return Object.keys(days).length;
+}
+
 // U18-Quote (Briefing 26.11.2026): share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
 // over 25 % the Personalteam is warned. → { minors, hands, pct, over }
 var MIT_MINOR_QUOTA = 25;
@@ -651,7 +700,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };

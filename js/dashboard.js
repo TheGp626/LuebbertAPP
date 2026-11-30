@@ -1495,6 +1495,7 @@ function dashRenderWorkerMonth() {
     (money.cost !== null ? `<div class="ui-stat cost-only"><span>Intern${rateLabel(money.costRates)}</span><b>${hrs > 0 ? eur(money.cost) : '—'}</b></div>` : '') +
     (share ? `<div class="ui-stat cost-only"><span>Grenze ${eur(parseFloat(worker.income_limit))}</span><b>${share.pct} %</b>` +
       `<div class="ui-bar${share.over ? ' ui-bar-over' : share.pct >= 80 ? ' ui-bar-warn' : ''}"><i style="width:${Math.min(100, share.pct)}%"></i></div></div>` : '') +
+    dashProgressStats(worker, dashboardCurrentShifts) +
     '</div>';
 
   const actions = (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
@@ -1511,6 +1512,27 @@ function dashRenderWorkerMonth() {
   cont.querySelectorAll('.shift-booked-cb').forEach(function(cb) {
     cb.addEventListener('change', function() { toggleShiftBooked(this.dataset.shiftId, this.checked); });
   });
+}
+
+// Nachtabbauten im Kalenderjahr gegen das Soll, Einsatztage in der (nächsten) Hochphase (js/mitarbeiter.js)
+function dashProgressStats(worker, shifts) {
+  if (typeof mitNightCount !== 'function' || !worker) return '';
+  var today = localDateStr(), year = +today.slice(0, 4);
+  var list = (shifts || []).map(function(s) { return { date: dashShiftDate(s), start_time: s.start_time, end_time: s.end_time }; });
+  var minor = typeof isMinorUser === 'function' && isMinorUser(worker.id), target = mitNightTarget(worker, year, minor);
+  var nights = mitNightCount(list, year), out = '';
+  if (target !== null) {
+    var pct = target ? Math.min(100, Math.round(nights / target * 100)) : 100;
+    out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (20–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
+      '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
+  }
+  var peak = mitPeakFor(today);
+  if (peak) {
+    var n = mitPeakCount(list, peak), de = function(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.'; };
+    out += '<div class="ui-stat"><span>Hochphase ' + de(peak.from) + '–' + de(peak.to) + (peak.now ? '' : ' (kommt)') + '</span><b>' + n + ' von ' + MIT_PEAK_GOAL + '</b>' +
+      '<div class="ui-sub">Einsatztage, Ziel mind. ' + MIT_PEAK_GOAL + '</div></div>';
+  }
+  return out;
 }
 
 async function toggleShiftBooked(shiftId, checked) {
