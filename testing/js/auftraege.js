@@ -479,7 +479,7 @@ function ordInbox(jobs, today) {
   (_ordCtx.interest || []).forEach(function(r) {
     var p = _ordCtx.plan.find(function(s) { return s.week_id === r.week_id && s.key === r.shift_key; });
     if (!p) return;
-    push({ kind: 'shift', night: (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann), date: p.date, time: '', title: [p.venue, p.title].filter(Boolean).join(' – '),
+    push({ kind: 'shift', night: (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann), date: p.date, time: '', title: planShiftName(p),
       phase: String(p.wann || '').split('\n')[0], user_id: r.user_id, vorbehalt: r.vorbehalt || '', week_id: r.week_id, shift_key: r.shift_key, ps: p,
       full: (p.open_slots || []).map(function(o) { return o.count + ' ' + (o.role || 'MA') + (o.count === 1 ? ' fehlt' : ' fehlen'); }).join(', ') }, r.status || 'offen');
   });
@@ -567,7 +567,7 @@ function ordAvailable(jobs, today) {
     if (withOrder[p.id] || p.date < today || !(p.open_slots || []).length) return;
     var applied = (_ordCtx.interest || []).filter(function(r) { return r.week_id === p.week_id && r.shift_key === p.key; }).map(function(r) { return r.user_id; });
     var list = people(p.date, function(u) { return p.open_slots.some(function(o) { return ordFitsSlot(o && o.role, u); }); }, applied, (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann));
-    if (list.length) groups.push({ kind: 'shift', date: p.date, time: '', title: [p.venue, p.title].filter(Boolean).join(' – '), phase: String(p.wann || '').split('\n')[0],
+    if (list.length) groups.push({ kind: 'shift', date: p.date, time: '', title: planShiftName(p), phase: String(p.wann || '').split('\n')[0],
       full: p.open_slots.map(function(o) { return o.count + ' ' + (o.role || 'MA') + (o.count === 1 ? ' fehlt' : ' fehlen'); }).join(', '),
       week_id: p.week_id, shift_key: p.key, people: list });
   });
@@ -583,7 +583,8 @@ async function ordAsk(kind, a, b, userId, label, name) {
   var d = r && r.data;
   if (r.error || !d) { console.error('Fragen:', r && r.error); showToast('Nicht gesendet. Prüf deine Verbindung.', 'danger'); return; }
   if ((d.sent || d.skipped === 'already_asked') && typeof pnAsked === 'function') pnAsked(kind, a, b, userId);
-  if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
+  if (d.sent && d.queued) showToast('Gefragt. Wegen der Ruhezeit (20–8 Uhr) bekommt ' + name + ' die Push-Nachricht morgens.', 'success');
+  else if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
   else if (d.skipped === 'already_asked') showToast(name + ' wurde dazu schon gefragt.');
   else if (d.reason === 'no_device') showToast(name + ' hat keine Push-Benachrichtigungen an. Lieber anrufen.', 'danger');
   else showToast('Nicht gesendet. Versuch es später noch einmal.', 'danger');
@@ -593,7 +594,8 @@ async function ordAsk(kind, a, b, userId, label, name) {
 var _ordAskFor = null;
 function ordAskPick(kind, a, b, label) {
   _ordAskFor = { kind: kind, a: a, b: b, label: label };
-  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return u.is_active !== false && u.role !== 'Gast'; });
+  var forAll = typeof appSetting === 'function' && appSetting('availability_for_all') === true; // same rule as ask-shift mayBeAsked
+  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast'; });
   pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + ordEsc(label) + '</p>' +
     '<div class="ui-field"><span>Wen fragen?</span>' + uiComboHtml('ord-ask-name', '', 'Name tippen…', 'ordAskPicked', '', '_ordAskUsers') + '</div>' +
     '<p class="ui-sub">Die Person bekommt eine Push-Nachricht und meldet sich mit „Ich kann“ im Wochenplan.</p>' });

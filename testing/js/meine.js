@@ -45,7 +45,7 @@ function meineRows(shifts, planned, range, todayStr) {
   var pend = {};
   (planned || []).forEach(function(p) {
     if (!p || !p.date || p.date < range.from || p.date > range.to || p.date > todayStr || hasDate[p.date] || pend[p.date]) return;
-    pend[p.date] = { date: p.date, place: [p.venue, p.title].filter(Boolean).join(' · '), pending: true };
+    pend[p.date] = { date: p.date, place: typeof planShiftName === 'function' ? planShiftName(p, ' · ') : [p.venue, p.title].filter(Boolean).join(' · '), pending: true };
   });
   Object.keys(pend).forEach(function(d) { rows.push(pend[d]); });
   return rows.sort(function(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.von || '') < (b.von || '') ? -1 : 1; });
@@ -109,7 +109,7 @@ async function renderMeine() {
       supabaseClient.from('shifts').select(cols + rel).eq('user_id', me).gte('shift_date', f).lte('shift_date', t).range(0, 999),
       supabaseClient.from('shifts').select(cols + rel.replace('protocols(', 'protocols!inner(')).eq('user_id', me).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).range(0, 999),
       supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)').eq('id', me).maybeSingle(),
-      supabaseClient.from('plan_assignments').select('shift:plan_shifts!inner(date, venue, title)').eq('user_id', me).gte('shift.date', range.from).lte('shift.date', range.to)
+      supabaseClient.from('plan_assignments').select('shift:plan_shifts!inner(date, venue, title, location)').eq('user_id', me).gte('shift.date', range.from).lte('shift.date', range.to)
     ]);
   } catch (e) { res = null; }
   if (seq !== _meineSeq || !currentUser || currentUser.id !== me) return;

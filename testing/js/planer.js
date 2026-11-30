@@ -314,6 +314,22 @@ function plToParsed(week, rows, users) {
   return { year: week.year, kw: week.kw, weekStart: week.weekStart, weekEnd: week.weekEnd, shifts: shifts, warnings: [] };
 }
 
+// Pyramide (Briefing 26.11.2026, D1): suggested team for n people – 1 AL, Senior Hands (1, from 6 people 2, from 12 people 3),
+// the rest Hands; 1–2 people without AL. → { al, senior, hand } or null for 0
+function plPyramid(n) {
+  n = parseInt(n, 10) || 0;
+  if (n <= 0) return null;
+  if (n <= 2) return { al: 0, senior: 0, hand: n };
+  var senior = n >= 12 ? 3 : n >= 6 ? 2 : 1;
+  return { al: 1, senior: senior, hand: n - 1 - senior };
+}
+function plPyramidText(n) {
+  var p = plPyramid(n);
+  if (!p) return '';
+  return 'Vorschlag: ' + [p.al ? p.al + ' AL' : '', p.senior ? p.senior + ' Senior Hand' + (p.senior > 1 ? 's' : '') : '', p.hand ? p.hand + ' Hand' + (p.hand > 1 ? 's' : '') : '']
+    .filter(Boolean).join(', ');
+}
+
 // Who could still go on a row. avail: 'userId|day' → 'nein' | 'notfall'; applied: userId → status of a Meldung for this row;
 // tracked: userId → true for people who keep their Verfügbarkeit (availability_people()), so a day without a block means "hat Zeit".
 // Order: people who said "Ich kann", people who have time according to their Verfügbarkeit, everyone we know nothing about,
@@ -1219,6 +1235,6 @@ async function plExportPdf() {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { plCancelsOnRow: plCancelsOnRow, plReplacePerson: plReplacePerson, plUnmatchedCancels: plUnmatchedCancels, plMonday: plMonday, plWeekOf: plWeekOf, plShortName: plShortName, plWannText: plWannText, plRowFromSlot: plRowFromSlot,
     plMergeSlots: plMergeSlots, plAttachPlan: plAttachPlan, plUntouchedJobRow: plUntouchedJobRow, plRowsFromPlan: plRowsFromPlan, plSeed: plSeed, plFilled: plFilled, plOpenSlots: plOpenSlots, plToParsed: plToParsed,
-    plCandidates: plCandidates, plSearchMatch: plSearchMatch, plPlaceRole: plPlaceRole, plCanEdit: plCanEdit, plCanPublish: plCanPublish, plCanOpen: plCanOpen, plPublishProblems: plPublishProblems,
+    plCandidates: plCandidates, plPyramid: plPyramid, plPyramidText: plPyramidText, plSearchMatch: plSearchMatch, plPlaceRole: plPlaceRole, plCanEdit: plCanEdit, plCanPublish: plCanPublish, plCanOpen: plCanOpen, plPublishProblems: plPublishProblems,
     plLastChange: plLastChange, plHasUnpublished: plHasUnpublished, plKindOfColor: plKindOfColor, plKind: plKind, plWithoutKind: plWithoutKind, plWithout: plWithout, plOpenOther: plOpenOther, plTakeOpen: plTakeOpen, plSetOpen: plSetOpen, plRowKeys: plRowKeys, plAppliedFor: plAppliedFor, plVorbehaltFor: plVorbehaltFor, plOpenMeldungen: plOpenMeldungen, plMeldungTargets: plMeldungTargets, plWasText: plWasText, plWasSplit: plWasSplit, plIsAppWeek: plIsAppWeek, plAddPerson: plAddPerson, plRemovePerson: plRemovePerson, plRowPatch: plRowPatch, plWerLines: plWerLines, plPdfTable: plPdfTable };
 }

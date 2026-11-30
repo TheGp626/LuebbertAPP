@@ -1758,7 +1758,8 @@ function drawPDFContent(doc, data, ml, cw) {
   doc.setTextColor(0);
   // A page is one department: the person's pay for that function (MA / AL can differ), else the general rate
   var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
-  var rateC = (rUser && data.abt && personPayRate(rUser, shiftSyncRole(data.abt, rUser.employment_type))) || window.currentUserRateConni || 0;
+  var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
+  var rateC = rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
   if (rateC > 0 && parseFloat(data.total) > 0) {
     var earnings = (parseFloat(data.total) * rateC).toFixed(2).replace('.', ',');
     y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(10);

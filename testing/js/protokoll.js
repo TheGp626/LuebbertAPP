@@ -1165,6 +1165,7 @@ function protPauseHintText(p) {
 // On change, not on input, so typing "45" is not cut off at "4".
 function protClampPause(i, el) {
   var p = protState.personnel[i];
+  if (i === 0) _protPauseSync = null; // the AL's break is typed: the next edit picks its rows afresh
   if (!p) return;
   var min = protPauseMin(p);
   if ((parseInt(p.pause, 10) || 0) < min) {
@@ -1181,9 +1182,19 @@ function protPauseHint(i) {
   if (short) el.textContent = protPauseHintText(p);
 }
 
+// Break after new times (B2, Crewcatering): a break someone made longer than the legal minimum stays (never below the
+// new minimum); one that was just the minimum follows the new times. cur/oldMin/newMin in minutes.
+function protExtendedPause(cur, oldMin, newMin) {
+  cur = parseInt(cur, 10) || 0;
+  return cur > oldMin ? Math.max(cur, newMin) : newMin;
+}
+var _protPauseSync = null;
+function protRowMin(p, start, end) { return protPauseMin({ start: start, end: end, userId: p.userId }); }
+
 function updateProtPersonnel(idx, field, val) {
   // Old AL times, tracked separately: an end must never be compared with other rows' start (or vice versa)
-  var oldStart = protState.personnel[idx].start, oldEnd = protState.personnel[idx].end;
+  var oldStart = protState.personnel[idx].start, oldEnd = protState.personnel[idx].end, oldPause = protState.personnel[idx].pause;
+  var oldMin = protPauseMin(protState.personnel[idx]);
   protState.personnel[idx][field] = val;
   
   if (field === 'userId') {
@@ -1216,7 +1227,8 @@ function updateProtPersonnel(idx, field, val) {
     var b = timeToMins(protState.personnel[idx].end);
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v !== null && b !== null && effB > v) {
-      protState.personnel[idx].pause = autoPause(effB - v, protMinor(protState.personnel[idx].userId));
+      protState.personnel[idx].pause = field === 'userId' ? autoPause(effB - v, protMinor(protState.personnel[idx].userId))
+        : protExtendedPause(protState.personnel[idx].pause, oldMin, protPauseMin(protState.personnel[idx]));
       renderProtPersonnelAfterPicker();
     }
     
@@ -1225,14 +1237,27 @@ function updateProtPersonnel(idx, field, val) {
     if (idx === 0 && field !== 'userId') {
       protState.personnel.forEach(function(p, i) {
         if (i === 0 || protIsAbsent(p)) return;
+        var pMin = protRowMin(p, p.start, p.end);
         if (!p.start || (field === 'start' && p.start === oldStart)) p.start = protState.personnel[0].start;
         if (!p.end || (field === 'end' && p.end === oldEnd)) p.end = protState.personnel[0].end;
         var pv = timeToMins(p.start), pb = timeToMins(p.end);
         var effPb = (pb !== null && pv !== null && pb < pv) ? pb + 1440 : pb;
-        if (pv !== null && pb !== null && effPb > pv) p.pause = autoPause(effPb - pv, protMinor(p.userId));
+        if (pv !== null && pb !== null && effPb > pv) p.pause = protExtendedPause(p.pause, pMin, protPauseMin(p));
       });
       renderProtPersonnelAfterPicker();
     }
+  }
+  // A longer AL break (e.g. Crewcatering) goes to everyone who had the same break as the AL, never below their minimum
+  // (rows picked at the first keystroke, so typing "6" → "60" keeps the same rows)
+  if (field === 'pause' && idx === 0 && String(val) !== String(oldPause)) {
+    if (!_protPauseSync) _protPauseSync = protState.personnel.map(function(p, i) {
+      return i > 0 && !protIsAbsent(p) && String(p.pause || '0') === String(oldPause || '0') ? i : -1;
+    }).filter(function(i) { return i > 0; });
+    _protPauseSync.forEach(function(i) {
+      var p = protState.personnel[i];
+      if (p) p.pause = String(Math.max(parseInt(val, 10) || 0, protPauseMin(p)));
+    });
+    renderProtPersonnelAfterPicker();
   }
   var sum = document.getElementById('prot-psum-' + idx);
   if (sum) sum.textContent = protPersonSummary(protState.personnel[idx]);
@@ -1985,8 +2010,9 @@ function protShiftChanges(oldShifts, personnel, users, shiftDate) {
     if (hhmm(o.end_time) !== next.end_time) patch.end_time = next.end_time;
     if ((parseInt(o.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     if (((o.shift_date || '').substring(0, 10) || null) !== next.shift_date) patch.shift_date = next.shift_date;
-    // Booked hours that change (person, times, break) must be checked again in Buchhaltung – same rule as the dashboard
-    var paidChange = 'user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch;
+    // Booked hours that change (person, times, break, role = another rate) must be checked again in Buchhaltung
+    // – same rule as the dashboard. A moved date alone keeps the status.
+    var paidChange = ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; });
     if (paidChange && o.status && o.status !== 'offen') patch.status = 'offen';
     if (Object.keys(patch).length) updates.push({ id: o.id, patch: patch });
   });

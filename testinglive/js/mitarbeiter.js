@@ -47,12 +47,94 @@ function mitLastActivity(shifts, planRows, today) {
   return last;
 }
 
-// Active people paid per Einsatz (every type but Fest, never Gast) whose last activity, or creation day if they never
+// Active people paid per Einsatz (every type but Fest and Praktikum, never Gast) whose last activity, or creation day if they never
 // worked, lies before today − months. „Behalten“ (keep_until in the future) keeps someone off the list. Longest ago first.
+// „pausiert“ up to and including paused_until (migration pausiert)
+function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
+
+// ── Nachtregel und Hochphasen (Briefing 26.11.2026, Abschnitt 5) ──
+// Minutes of a shift between 22 and 6 Uhr, same as dashShiftNightMins (start/end 'HH:MM[:SS]', end before start = over midnight)
+function mitNightMins(start, end) {
+  var m = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); };
+  var a = m(start), b = m(end);
+  if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return 0;
+  if (b < a) b += 1440;
+  var n = 0;
+  [[0, 360], [1320, 1800], [2760, 2880]].forEach(function(w) { n += Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); });
+  return n;
+}
+// Nachtabbau = more than 2 h between 22 and 6 Uhr, the same rule as the ranking (dashIsNightShift, §2 ArbZG; Patryk 30.11.)
+var MIT_NIGHT_MIN = 120;
+// Soll per calendar year: Hand 6, AL 10 (Senior Hand 8 once the Stufe exists, C1); under 18: no Soll; pro rata in the
+// year someone joined (from the month of created_at). → number or null
+function mitNightTarget(w, year, minor) {
+  if (!w || minor) return null;
+  var full = w.role === 'AL' ? 10 : w.role === 'MA' ? 6 : null;
+  if (full === null) return null;
+  var joined = String(w.created_at || '').slice(0, 7);
+  if (joined.slice(0, 4) === String(year)) return Math.round(full * (13 - +joined.slice(5, 7)) / 12);
+  return joined && joined.slice(0, 4) > String(year) ? 0 : full;
+}
+// Night shifts of one person in a calendar year. shifts: [{ start_time, end_time, date: 'YYYY-MM-DD' }]
+function mitNightCount(shifts, year) {
+  return (shifts || []).filter(function(s) {
+    return String(s.date || '').slice(0, 4) === String(year) && mitNightMins(s.start_time, s.end_time) > MIT_NIGHT_MIN;
+  }).length;
+}
+// Hochphasen 2027 (Briefing); a year without entries has none
+var MIT_PEAKS = [['2027-01-11', '2027-02-05'], ['2027-02-15', '2027-02-21'], ['2027-03-01', '2027-03-19'], ['2027-05-24', '2027-06-30'],
+  ['2027-09-06', '2027-10-22'], ['2027-11-29', '2027-12-19']];
+// The Hochphase today lies in, else the next one, else null → { from, to, now: bool }
+function mitPeakFor(today) {
+  for (var i = 0; i < MIT_PEAKS.length; i++) {
+    var p = MIT_PEAKS[i];
+    if (today <= p[1]) return { from: p[0], to: p[1], now: today >= p[0] };
+  }
+  return null;
+}
+// Einsatztage (distinct days) inside a Hochphase; Ziel: mind. 2
+var MIT_PEAK_GOAL = 2;
+function mitPeakCount(shifts, peak) {
+  var days = {};
+  (shifts || []).forEach(function(s) { if (peak && s.date >= peak.from && s.date <= peak.to) days[s.date] = true; });
+  return Object.keys(days).length;
+}
+
+// Probezeit (Briefing 26.11.2026): from the first Einsatz, at most 30 days, at least 3 Einsätze.
+// dates: the person's Einsatz days ('YYYY-MM-DD'). → { day, of: 30, done, goal: 3 } while within the 30 days, else null
+function mitProbation(dates, today) {
+  var days = (dates || []).filter(Boolean).filter(function(d) { return d <= today; }).sort();
+  if (!days.length) return null;
+  var dayNo = function(d) { return Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000); };
+  var day = dayNo(today) - dayNo(days[0]) + 1;
+  if (day > 30) return null;
+  var distinct = days.filter(function(d, i) { return d !== days[i - 1]; }).length;
+  return { day: day, of: 30, done: distinct, goal: 3 };
+}
+
+// Befristung (C4): active people whose fixed term ends within 3 months (or already ended), soonest first
+function mitFixedTermEnding(workers, today) {
+  var limit = mitAddMonths(today, -3);
+  return (workers || []).filter(function(w) { return w.is_active !== false && w.fixed_term_until && w.fixed_term_until <= limit; })
+    .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', until: w.fixed_term_until, past: w.fixed_term_until < today }; })
+    .sort(function(a, b) { return a.until.localeCompare(b.until) || a.name.localeCompare(b.name, 'de'); });
+}
+
+// U18-Quote (Briefing 26.11.2026): share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
+// over 25 % the Personalteam is warned. → { minors, hands, pct, over }
+var MIT_MINOR_QUOTA = 25;
+function mitMinorQuota(workers, minorIds) {
+  var minor = {};
+  (minorIds || []).forEach(function(id) { minor[id] = true; });
+  var hands = (workers || []).filter(function(w) { return w.is_active !== false && w.role === 'MA' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1; });
+  var n = hands.filter(function(w) { return minor[w.id]; }).length, pct = hands.length ? Math.round(n / hands.length * 100) : 0;
+  return { minors: n, hands: hands.length, pct: pct, over: hands.length > 0 && n / hands.length > MIT_MINOR_QUOTA / 100 };
+}
+
 function mitInactiveWorkers(workers, last, today, months) {
   var limit = mitAddMonths(today, months);
   return (workers || []).filter(function(w) {
-    return w.is_active !== false && w.role !== 'Gast' && mitType(w) !== 'Fest' && !(w.keep_until && w.keep_until >= today);
+    return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today) && !mitPaused(w, today);
   }).map(function(w) {
     var l = last[w.id] || null;
     return { id: w.id, name: w.full_name || 'Unbekannt', last: l, since: l || (w.created_at || '').slice(0, 10) || null };
@@ -401,7 +483,7 @@ var _mit = { idle: [], unknown: [], minorIssues: [], workers: [], months: 3, pen
 async function mitLoadAdminBoxes(allShifts) {
   // „Lange kein Einsatz“ for everyone who manages staff; names and unter 18 only for Admin
   var manage = typeof dashMayManageStaff === 'function' && dashMayManageStaff(typeof userRole !== 'undefined' ? userRole : null);
-  var show = { 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
+  var show = { 'dash-term-panel': manage, 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
   Object.keys(show).forEach(function(id) { var el = document.getElementById(id); if (el) el.hidden = !show[id]; });
   if (!manage) return;
   var admin = mitIsAdmin(), none = Promise.resolve({ data: [] });
@@ -422,6 +504,8 @@ async function mitLoadAdminBoxes(allShifts) {
   var plan = ok(res[0]).map(function(a) { return { user_id: a.user_id, date: a.plan_shifts && a.plan_shifts.date }; });
   _mit.idle = mitInactiveWorkers(workers, mitLastActivity(allShifts, plan, today), today, months);
   _mit.unknown = mitUnknownNames(ok(res[1]), ok(res[2]));
+  _mit.terms = mitFixedTermEnding(workers, today);
+  _mit.quota = admin ? mitMinorQuota(workers, Object.keys(minorUserIds)) : null;
   _mit.minorIssues = admin ? mitMinorIssues(allShifts, Object.keys(minorUserIds), mitAddMonths(today, 2)) : [];
   mitRenderAdminBoxes();
 }
@@ -431,7 +515,13 @@ function mitCount(n) { return '<span class="dash-count' + (n ? '' : ' dash-count
 function mitWorkerName(id) { var w = (_mit.workers || []).find(function(x) { return x.id === id; }); return w ? w.full_name : 'Unbekannt'; }
 
 function mitRenderAdminBoxes() {
-  var el;
+  var el, terms = _mit.terms || [];
+  if ((el = document.getElementById('dash-term-panel'))) el.hidden = el.hidden || !terms.length; // only when something is due
+  if ((el = document.getElementById('dash-term-title'))) el.innerHTML = 'Befristung endet' + mitCount(terms.length);
+  if ((el = document.getElementById('dash-term-list'))) el.innerHTML = terms.map(function(r) {
+    return dashPersonBtn(r.id, mitEsc(r.name), (r.past ? 'Befristung abgelaufen am ' : 'befristet bis ') + mitEsc(mitDe(r.until)),
+      r.past ? '<span class="ui-pill ui-pill-danger">abgelaufen</span>' : '');
+  }).join('');
   if ((el = document.getElementById('dash-idle-title'))) el.innerHTML = 'Lange kein Einsatz' + mitCount(_mit.idle.length);
   if ((el = document.getElementById('dash-idle-list'))) {
     el.innerHTML = _mit.idle.length ? _mit.idle.map(function(r) {
@@ -464,10 +554,13 @@ function mitRenderAdminBoxes() {
   }
   if ((el = document.getElementById('dash-minor-title'))) el.innerHTML = 'Unter 18: Einsätze prüfen' + mitCount(_mit.minorIssues.length);
   if ((el = document.getElementById('dash-minor-list'))) {
-    el.innerHTML = _mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
+    var q = _mit.quota || { hands: 0 };
+    var quota = q.hands ? '<div class="mit-item"><div class="ui-sub">U18-Anteil: ' + q.minors + ' von ' + q.hands + ' Hands (' + q.pct + ' %, Grenze ' + MIT_MINOR_QUOTA + ' %)</div>' +
+      (q.over ? '<span class="ui-pill ui-pill-danger">über ' + MIT_MINOR_QUOTA + ' %</span>' : '') + '</div>' : '';
+    el.innerHTML = quota + (_mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
       return dashPersonBtn(r.user_id, mitEsc(mitWorkerName(r.user_id)), mitEsc(mitDe(r.date) + ' · ' + r.start + '–' + r.end),
         '<span class="ui-pill ui-pill-danger">' + mitEsc(r.issues.join(', ')) + '</span>');
-    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>';
+    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>');
   }
 }
 
@@ -561,7 +654,22 @@ function mitMinorToggle() {
   type.title = on ? 'Unter 18: immer Minijob' : '';
 }
 
+// „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved
+var _mitPausedLoaded, _mitTermLoaded;
+function mitLoadPaused(worker) {
+  var tf = document.getElementById('edit-worker-term-field'), te = document.getElementById('edit-worker-term');
+  _mitTermLoaded = worker && 'fixed_term_until' in worker ? (worker.fixed_term_until || '') : undefined;
+  if (tf && te) { tf.style.display = _mitTermLoaded === undefined ? 'none' : ''; te.value = _mitTermLoaded || ''; }
+  var f = document.getElementById('edit-worker-paused-field'), el = document.getElementById('edit-worker-paused');
+  _mitPausedLoaded = worker && 'paused_until' in worker ? (worker.paused_until || '') : undefined;
+  if (!f || !el) return;
+  f.style.display = _mitPausedLoaded === undefined ? 'none' : '';
+  el.value = _mitPausedLoaded || '';
+  el.min = localDateStr();
+}
+
 async function mitLoadEditExtras(worker) {
+  mitLoadPaused(worker);
   var field = document.getElementById('edit-worker-minor-field'), box = document.getElementById('edit-worker-minor');
   var photo = document.getElementById('edit-worker-photo-btn');
   _mitMinorLoaded = null;
@@ -591,6 +699,14 @@ function mitEditExtrasError() {
 }
 
 async function mitSaveEditExtras(workerId) {
+  var pel = document.getElementById('edit-worker-paused'), tel = document.getElementById('edit-worker-term'), patch = {};
+  if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) patch.paused_until = pel.value || null;
+  if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
+  if (Object.keys(patch).length) {
+    var pr = await supabaseClient.from('app_users').update(patch).eq('id', workerId).select('id');
+    if (pr.error) throw pr.error;
+    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ / „Befristet bis“ nicht gespeichert – keine Berechtigung');
+  }
   var box = document.getElementById('edit-worker-minor'), birthEl = document.getElementById('edit-worker-birth');
   var birth = (birthEl && birthEl.value) || null;
   if (_mitMinorLoaded === null || !box) return;
@@ -615,7 +731,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };

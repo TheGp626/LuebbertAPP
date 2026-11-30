@@ -705,6 +705,12 @@ function planEventName(s) {
   return planLocationEvent(s.location) || (material ? s.venue : t);
 }
 
+// Name of a plan entry in lists (Jenni, 29.11.2026): venue + event/customer, never venue + the first equipment line
+function planShiftName(s, sep) {
+  var ev = planEventName(s || {});
+  return [s && s.venue, ev !== (s && s.venue) ? ev : ''].filter(Boolean).join(sep || ' – ');
+}
+
 // "7 Loungesessel …" is a quantity line; "1. OG" is a floor and stays a heading
 function planIsMaterial(line) { return /^\d+\s+\S/.test(line || ''); }
 function planLines(x) { return Array.isArray(x) ? x : (x ? String(x).split('\n') : []); }
@@ -927,7 +933,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { planCrewWhen: planCrewWhen, planPlace: planPlace, planChecks: planChecks, planSpanOf: planSpanOf, planIsSentence: planIsSentence, planFindColumns: planFindColumns, planDate: planDate, planIsoWeek: planIsoWeek, planStripPhones: planStripPhones, planBands: planBands,
     planParseWer: planParseWer, planParse: planParse, planMatchPerson: planMatchPerson, planDiff: planDiff, planChangedFields: planChangedFields, planAssigned: planAssigned, planShiftKey: planShiftKey,
     planNormName: planNormName, planAliasKey: planAliasKey, planUnassigned: planUnassigned, planMainWeek: planMainWeek, planPickExistingWeek: planPickExistingWeek, planCellLines: planCellLines,
-    planWhen: planWhen, planGuessAction: planGuessAction, planEventName: planEventName, planEventKey: planEventKey, planSplitWaived: planSplitWaived,
+    planWhen: planWhen, planGuessAction: planGuessAction, planEventName: planEventName, planShiftName: planShiftName, planEventKey: planEventKey, planSplitWaived: planSplitWaived,
     planShiftOrder: planShiftOrder, nextOwnShift: nextOwnShift, planShiftHeading: planShiftHeading, planMaterialLines: planMaterialLines, planShiftRow: planShiftRow, planShiftFromDb: planShiftFromDb, planIcs: planIcs,
     planWithoutProtocol: planWithoutProtocol, planAlUserId: planAlUserId };
 }

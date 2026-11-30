@@ -359,7 +359,7 @@ function pnSheetPaint() {
   var job = row.job_no ? _pnJobs[row.job_no] : null;
   var decide = (typeof ordCanDecide === 'function') && ordCanDecide();
   var ask = pnAskTarget(row, st.keys, st.planWeek && st.planWeek.id, st.publishedKeys);
-  var askLabel = [PL_DAYS_SHORT[dt.getUTCDay()] + ' ' + dt.getUTCDate() + '.' + (dt.getUTCMonth() + 1) + '.' + (w.time ? ' ' + w.time : ''), row.venue, row.title, w.label].filter(Boolean).join(', ');
+  var askLabel = [PL_DAYS_SHORT[dt.getUTCDay()] + ' ' + dt.getUTCDate() + '.' + (dt.getUTCMonth() + 1) + '.' + (w.time ? ' ' + w.time : ''), planShiftName(row, ', '), w.label].filter(Boolean).join(', ');
   var askRef = ask && decide ? pnAskRef(ask.kind, ask.a, ask.b) : null;
   if (askRef) pnLoadAsks(askRef);
   var askBtn = function(uid, name) {
@@ -367,7 +367,8 @@ function pnSheetPaint() {
     if (said === 'nein') return '<span class="ui-pill ui-pill-danger">Nein</span>';
     if (said === 'ja') return '<span class="ui-pill ui-pill-ok">Ja</span>';
     if (said) return '<span class="ui-pill">gefragt</span>';
-    return ask && decide ? '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + ask.kind + '\', \'' + jsAttrArg(ask.a) + '\', \'' + jsAttrArg(ask.b) + '\', \'' +
+    // Only people unlocked for Verfügbarkeit may be asked (ask-shift mayBeAsked, Jenni 29.11.2026)
+    return ask && decide && st.tracked && st.tracked[uid] ? '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + ask.kind + '\', \'' + jsAttrArg(ask.a) + '\', \'' + jsAttrArg(ask.b) + '\', \'' +
       jsAttrArg(uid) + '\', \'' + jsAttrArg(askLabel) + '\', \'' + jsAttrArg(name) + '\')">Fragen</button>' : '';
   };
   var placeBtn = function(uid, label) { return can ? '<button type="button" class="ui-btn ui-btn-primary pn-small" onclick="plPlace(' + id + ', \'' + jsAttrArg(uid) + '\')">' + (label || 'Einplanen') + '</button>' : ''; };
@@ -377,7 +378,8 @@ function pnSheetPaint() {
   var canNeed = row.job_no ? (((typeof ordCanEdit === 'function') && ordCanEdit()) || plCanPublish(who)) : can;
   var stepper = '<div class="pn-need">' +
     '<div><b>' + (row.need == null ? 'Wie viele MA? Noch nicht eingetragen' : need ? filled + ' von ' + need + ' besetzt' : filled ? filled + ' eingeplant' : 'Noch keine MA gebraucht') + '</b>' +
-      '<span>' + (row.job_no ? 'MA laut Auftrag ' + pnE(row.job_no) : 'MA für diesen Eintrag') + '</span></div>' +
+      '<span>' + (row.job_no ? 'MA laut Auftrag ' + pnE(row.job_no) : 'MA für diesen Eintrag') + '</span>' +
+      (need ? '<span>' + pnE(plPyramidText(need)) + '</span>' : '') + '</div>' +
     (canNeed ? '<div class="ord-step" role="group" aria-label="MA gebraucht">' +
       '<button type="button" aria-label="Einen MA weniger"' + (need ? '' : ' disabled') + ' onclick="pnNeed(' + id + ', -1)">' + ORD_ICON.minus + '</button>' +
       '<output>' + (row.need == null ? '–' : need) + '<small>MA</small></output>' +
@@ -808,7 +810,7 @@ function pnTableHtml(days) {
     d.rows.forEach(function(r, i) {
       body += '<tr class="pn-tr pn-' + pnRowState(r) + '" tabindex="0" onclick="pnOpen(\'' + jsAttrArg(r.id) + '\')" onkeydown="if (event.key === \'Enter\') pnOpen(\'' + jsAttrArg(r.id) + '\')">' +
         (i === 0 ? '<th scope="rowgroup" rowspan="' + d.rows.length + '" id="pn-day-' + d.date + '">' + day + (d.open ? '<em class="pn-day-open">' + d.open + ' offen</em>' : '') + '</th>' : '') +
-        '<td class="pn-td-was">' + pnE([r.venue, r.title].filter(Boolean).join(', ')) + (plKindTag(r) ? ' ' + plKindTag(r) : '') +
+        '<td class="pn-td-was">' + pnE(planShiftName(r, ', ')) + (plKindTag(r) ? ' ' + plKindTag(r) : '') +
           (plLines(r.details).length ? '<small>' + pnE(plLines(r.details).join(', ')) + '</small>' : '') +
           (pnChangeLines(r).length ? ' <span class="pn-flag pn-flag-changed">Auftrag geändert</span>' : '') + '</td>' +
         '<td class="pn-td-wann">' + pnE(plLines(r.wann).join(', ')) + '</td>' +

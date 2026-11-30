@@ -95,7 +95,10 @@ function dashWorkerList(workers, pendingMap, query, filter, group) {
     .filter(function(w) { return !group || (group === 'fest') === dashIsFest(w); })
     .filter(function(w) { return !q || String(w.full_name || '').toLowerCase().indexOf(q) !== -1; }) // real names only, not the placeholder
     .filter(function(w) { return filter === 'nosurname' ? mitNoSurname(w) : filter === 'nophoto' ? !w.photo_path && w.role !== 'Gast' : true; })
-    .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0 }; })
+    .map(function(w) {
+      var paused = w.paused_until && typeof localDateStr === 'function' && w.paused_until >= localDateStr() ? w.paused_until.split('-').reverse().join('.') : null;
+      return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0, paused: paused };
+    })
     .sort(function(a, b) { return (b.pending > 0) - (a.pending > 0) || a.name.localeCompare(b.name, 'de'); });
 }
 
@@ -104,6 +107,7 @@ var dashPendingMap = {};
 function dashWorkerRowHtml(w, selectedId) {
   return '<button type="button" class="ui-row dash-worker-row' + (w.id === selectedId ? ' ui-row-me' : '') + '" onclick="selectDashWorker(\'' + jsAttrArg(w.id) + '\')">' +
     '<span class="ui-row-title">' + escapeHtml(w.name) + '</span><span class="ui-sub dash-worker-role">' + escapeHtml(w.role) + '</span>' +
+    (w.paused ? '<span class="ui-pill" title="Pausiert">bis ' + escapeHtml(w.paused) + '</span>' : '') +
     (w.pending ? '<span class="ui-pill ui-pill-info" title="Neue Stunden">' + w.pending + '</span>' : '') +
   '</button>';
 }
@@ -1076,11 +1080,10 @@ if (typeof UI_TOPBAR_ITEMS !== 'undefined') {
 
 async function loadDashboardWorkers() {
   try {
-    const { data: users, error: uErr } = await supabaseClient
-      .from('app_users')
-      .select('id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)')
-      .eq('is_active', true)
-      .order('full_name');
+    var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
+    var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
+    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until');
+    if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
     if (uErr) throw uErr;
     
     // Fetch all open shifts to highlight workers
@@ -1492,6 +1495,7 @@ function dashRenderWorkerMonth() {
     (money.cost !== null ? `<div class="ui-stat cost-only"><span>Intern${rateLabel(money.costRates)}</span><b>${hrs > 0 ? eur(money.cost) : '—'}</b></div>` : '') +
     (share ? `<div class="ui-stat cost-only"><span>Grenze ${eur(parseFloat(worker.income_limit))}</span><b>${share.pct} %</b>` +
       `<div class="ui-bar${share.over ? ' ui-bar-over' : share.pct >= 80 ? ' ui-bar-warn' : ''}"><i style="width:${Math.min(100, share.pct)}%"></i></div></div>` : '') +
+    dashProgressStats(worker, dashboardCurrentShifts) +
     '</div>';
 
   const actions = (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
@@ -1508,6 +1512,72 @@ function dashRenderWorkerMonth() {
   cont.querySelectorAll('.shift-booked-cb').forEach(function(cb) {
     cb.addEventListener('change', function() { toggleShiftBooked(this.dataset.shiftId, this.checked); });
   });
+}
+
+// Tracking pro Person, nur intern (Briefing 26.11.2026, C11): Einsatztage, letzter Einsatz, Anwesenheit, interne Bewertungen.
+// dates: Einsatz days; att: protocol_attendance rows (labels: DASH_ATT_LABELS); ratings: staff_ratings rows → lines of text
+function dashTrackLines(dates, att, ratings, today) {
+  var days = {};
+  (dates || []).forEach(function(d) { if (d && d <= today) days[d] = true; });
+  var list = Object.keys(days).sort(), month = today.slice(0, 7);
+  var lines = [list.length + (list.length === 1 ? ' Einsatztag' : ' Einsatztage') + ' gesamt, ' +
+    list.filter(function(d) { return d.slice(0, 7) === month; }).length + ' diesen Monat' + (list.length ? ', zuletzt ' + list[list.length - 1].split('-').reverse().join('.') : '')];
+  var n = {};
+  (att || []).forEach(function(a) { n[a.status] = (n[a.status] || 0) + 1; });
+  var a = Object.keys(DASH_ATT_LABELS).filter(function(k) { return n[k]; }).map(function(k) { return n[k] + '× ' + DASH_ATT_LABELS[k]; });
+  if (att) lines.push(a.length ? a.join(', ') : 'Keine Auffälligkeiten bei der Anwesenheit');
+  if (ratings && ratings.length) {
+    var r = { star: 0, up: 0, down: 0 };
+    ratings.forEach(function(x) { if (x.rating in r) r[x.rating]++; });
+    lines.push('Bewertungen: ' + r.star + ' ⭐ · ' + r.up + ' 👍 · ' + r.down + ' 👎');
+  }
+  return lines;
+}
+var _dashTrack = {};
+// Loads attendance and ratings once per person (both tables only after their migrations; a failure leaves them out)
+async function dashLoadTracking(userId) {
+  if (_dashTrack[userId] || typeof supabaseClient === 'undefined') return;
+  var res = await Promise.all([
+    supabaseClient.from('protocol_attendance').select('status').eq('user_id', userId).limit(1000),
+    supabaseClient.from('staff_ratings').select('rating').eq('user_id', userId).limit(1000)
+  ]).catch(function() { return [{ error: true }, { error: true }]; });
+  _dashTrack[userId] = { att: res[0].error ? null : res[0].data || [], ratings: res[1].error ? null : res[1].data || [] };
+  var sel = document.getElementById('dash-worker-select');
+  if (sel && sel.value === userId) dashRenderWorkerMonth();
+}
+
+// Nachtabbauten im Kalenderjahr gegen das Soll, Einsatztage in der (nächsten) Hochphase (js/mitarbeiter.js)
+function dashProgressStats(worker, shifts) {
+  if (typeof mitNightCount !== 'function' || !worker) return '';
+  var today = localDateStr(), year = +today.slice(0, 4);
+  var list = (shifts || []).map(function(s) { return { date: dashShiftDate(s), start_time: s.start_time, end_time: s.end_time }; });
+  var minor = typeof isMinorUser === 'function' && isMinorUser(worker.id), target = mitNightTarget(worker, year, minor);
+  var nights = mitNightCount(list, year), out = '';
+  if (target !== null) {
+    var pct = target ? Math.min(100, Math.round(nights / target * 100)) : 100;
+    out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (22–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
+      '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
+  }
+  var prob = mitProbation(list.map(function(s) { return s.date; }), today);
+  if (prob) out += '<div class="ui-stat"><span>Probezeit</span><b>Tag ' + prob.day + ' von ' + prob.of + '</b>' +
+    '<div class="ui-sub">' + prob.done + ' von mind. ' + prob.goal + ' Einsätzen</div></div>';
+  // Verdienst im Kalenderjahr gegen 12 × Monatsgrenze (Minijob 7.596 € bei 633 €), Warnung ab 80 %
+  var limit = parseFloat(worker.income_limit) || (typeof mitDefaultLimit === 'function' ? mitDefaultLimit(worker) : null);
+  var yearPay = limit ? dashWorkerMoney((shifts || []).filter(function(s) { return dashShiftDate(s).slice(0, 4) === String(year); }), worker).pay : null;
+  var yShare = yearPay !== null ? incomeLimitShare(yearPay, limit * 12) : null;
+  if (yShare) out += '<div class="ui-stat cost-only"><span>Jahr ' + year + ' · Grenze ' + (limit * 12).toFixed(0) + ' €</span><b>' + yShare.pct + ' %</b>' +
+    '<div class="ui-bar' + (yShare.over ? ' ui-bar-over' : yShare.pct >= 80 ? ' ui-bar-warn' : '') + '"><i style="width:' + Math.min(100, yShare.pct) + '%"></i></div></div>';
+  var t = _dashTrack[worker.id];
+  out += '<div class="ui-stat"><span>Verlauf (intern)</span>' + dashTrackLines(list.map(function(s) { return s.date; }), t && t.att, t && t.ratings, today)
+    .map(function(l) { return '<div class="ui-sub">' + escapeHtml(l) + '</div>'; }).join('') + '</div>';
+  if (!t) dashLoadTracking(worker.id);
+  var peak = mitPeakFor(today);
+  if (peak) {
+    var n = mitPeakCount(list, peak), de = function(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.'; };
+    out += '<div class="ui-stat"><span>Hochphase ' + de(peak.from) + '–' + de(peak.to) + (peak.now ? '' : ' (kommt)') + '</span><b>' + n + ' von ' + MIT_PEAK_GOAL + '</b>' +
+      '<div class="ui-sub">Einsatztage, Ziel mind. ' + MIT_PEAK_GOAL + '</div></div>';
+  }
+  return out;
 }
 
 async function toggleShiftBooked(shiftId, checked) {
@@ -1856,7 +1926,7 @@ function dashShiftChanges(oldShifts, editedRows, users) {
     if ((old.end_time || '').substring(0, 5) !== (next.end_time || '')) patch.end_time = next.end_time;
     if ((parseInt(old.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     // Hours that were already booked for someone else / for other times are open again for the accounting
-    if (old.status && old.status !== 'offen' && ('user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch)) patch.status = 'offen';
+    if (old.status && old.status !== 'offen' && ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; })) patch.status = 'offen'; // same rule as the Protokoll
     if (Object.keys(patch).length) updates.push({ id: old.id, patch: patch });
   });
   (oldShifts || []).forEach(function(s) { if (!kept[s.id]) deletes.push(s.id); });
