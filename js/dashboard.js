@@ -1514,6 +1514,38 @@ function dashRenderWorkerMonth() {
   });
 }
 
+// Tracking pro Person, nur intern (Briefing 26.11.2026, C11): Einsatztage, letzter Einsatz, Anwesenheit, interne Bewertungen.
+// dates: Einsatz days; att: protocol_attendance rows (labels: DASH_ATT_LABELS); ratings: staff_ratings rows → lines of text
+function dashTrackLines(dates, att, ratings, today) {
+  var days = {};
+  (dates || []).forEach(function(d) { if (d && d <= today) days[d] = true; });
+  var list = Object.keys(days).sort(), month = today.slice(0, 7);
+  var lines = [list.length + (list.length === 1 ? ' Einsatztag' : ' Einsatztage') + ' gesamt, ' +
+    list.filter(function(d) { return d.slice(0, 7) === month; }).length + ' diesen Monat' + (list.length ? ', zuletzt ' + list[list.length - 1].split('-').reverse().join('.') : '')];
+  var n = {};
+  (att || []).forEach(function(a) { n[a.status] = (n[a.status] || 0) + 1; });
+  var a = Object.keys(DASH_ATT_LABELS).filter(function(k) { return n[k]; }).map(function(k) { return n[k] + '× ' + DASH_ATT_LABELS[k]; });
+  if (att) lines.push(a.length ? a.join(', ') : 'Keine Auffälligkeiten bei der Anwesenheit');
+  if (ratings && ratings.length) {
+    var r = { star: 0, up: 0, down: 0 };
+    ratings.forEach(function(x) { if (x.rating in r) r[x.rating]++; });
+    lines.push('Bewertungen: ' + r.star + ' ⭐ · ' + r.up + ' 👍 · ' + r.down + ' 👎');
+  }
+  return lines;
+}
+var _dashTrack = {};
+// Loads attendance and ratings once per person (both tables only after their migrations; a failure leaves them out)
+async function dashLoadTracking(userId) {
+  if (_dashTrack[userId] || typeof supabaseClient === 'undefined') return;
+  var res = await Promise.all([
+    supabaseClient.from('protocol_attendance').select('status').eq('user_id', userId).limit(1000),
+    supabaseClient.from('staff_ratings').select('rating').eq('user_id', userId).limit(1000)
+  ]).catch(function() { return [{ error: true }, { error: true }]; });
+  _dashTrack[userId] = { att: res[0].error ? null : res[0].data || [], ratings: res[1].error ? null : res[1].data || [] };
+  var sel = document.getElementById('dash-worker-select');
+  if (sel && sel.value === userId) dashRenderWorkerMonth();
+}
+
 // Nachtabbauten im Kalenderjahr gegen das Soll, Einsatztage in der (nächsten) Hochphase (js/mitarbeiter.js)
 function dashProgressStats(worker, shifts) {
   if (typeof mitNightCount !== 'function' || !worker) return '';
@@ -1535,6 +1567,10 @@ function dashProgressStats(worker, shifts) {
   var yShare = yearPay !== null ? incomeLimitShare(yearPay, limit * 12) : null;
   if (yShare) out += '<div class="ui-stat cost-only"><span>Jahr ' + year + ' · Grenze ' + (limit * 12).toFixed(0) + ' €</span><b>' + yShare.pct + ' %</b>' +
     '<div class="ui-bar' + (yShare.over ? ' ui-bar-over' : yShare.pct >= 80 ? ' ui-bar-warn' : '') + '"><i style="width:' + Math.min(100, yShare.pct) + '%"></i></div></div>';
+  var t = _dashTrack[worker.id];
+  out += '<div class="ui-stat"><span>Verlauf (intern)</span>' + dashTrackLines(list.map(function(s) { return s.date; }), t && t.att, t && t.ratings, today)
+    .map(function(l) { return '<div class="ui-sub">' + escapeHtml(l) + '</div>'; }).join('') + '</div>';
+  if (!t) dashLoadTracking(worker.id);
   var peak = mitPeakFor(today);
   if (peak) {
     var n = mitPeakCount(list, peak), de = function(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.'; };

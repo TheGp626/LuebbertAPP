@@ -1010,3 +1010,10 @@ test('Anwesenheit im Dashboard: status of a shift by user or name; people withou
   assert.equal(ctx.dashAttendanceOf(p, p.shifts[1]), 'krank');
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.dashAbsentRows(p))), [{ name: 'Kim', status: 'nicht_erschienen' }]);
 });
+
+test('dashTrackLines: Einsatztage, Anwesenheit and internal ratings as text', () => {
+  const lines = JSON.parse(run(`JSON.stringify(dashTrackLines(['2026-11-03', '2026-11-03', '2026-10-01', '2026-12-24'],
+    [{ status: 'verspaetet' }, { status: 'verspaetet' }, { status: 'nicht_erschienen' }], [{ rating: 'star' }, { rating: 'down' }], '2026-11-30'))`));
+  assert.deepEqual(lines, ['2 Einsatztage gesamt, 1 diesen Monat, zuletzt 03.11.2026', '2× verspätet, 1× nicht erschienen', 'Bewertungen: 1 ⭐ · 0 👍 · 1 👎']);
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(dashTrackLines([], null, null, '2026-11-30'))`)), ['0 Einsatztage gesamt, 0 diesen Monat']);
+});
