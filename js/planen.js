@@ -456,6 +456,8 @@ function pnSheetPaint() {
     (rp ? '<div class="pn-replace">Ersatz für <b>' + pnE(rp.name) + '</b> wählen <button type="button" class="ord-textbtn" onclick="pnStopReplace()">Abbrechen</button></div>' : '') +
     (people ? '<h4 class="pn-h">Eingeplant</h4><ul class="pn-list">' + people + '</ul>' : '') +
     (meldHtml ? '<h4 class="pn-h">Haben sich gemeldet</h4><ul class="pn-list">' + meldHtml + '</ul>' : '') +
+    // No „Fragen“ yet: say why instead of a missing button (an answer needs an Auftrag phase or a published entry)
+    (decide && !ask ? '<p class="pn-none">' + (row.job_no ? 'Fragen geht, sobald die MA-Zahl steht.' : 'Fragen geht, sobald der Plan veröffentlicht ist.') + '</p>' : '') +
     (can || decide ? (freeHtml ? '<h4 class="pn-h">Haben an dem Tag Zeit</h4><ul class="pn-list">' + freeHtml + '</ul>' : '') +
       '<h4 class="pn-h">' + (meldHtml || freeHtml ? 'Alle anderen' : 'Person einplanen') + '</h4>' +
       '<div class="pl-find">' +

@@ -1,7 +1,7 @@
 # Graph Report - LuebbertAPP  (2026-11-30)
 
 ## Corpus Check
-- 150 files · ~216,959 words
+- 150 files · ~217,008 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: .css 3, (none) 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ec686da9`
+- Built from commit: `1f10380e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -476,17 +476,17 @@ Nodes (6): dashNachkalk(), dashNkEuro(), dashNkHours(), dashNkJobHtml(), dashNkR
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `B. Priorität 1 bis zur Freigabe (07.–11.12.)` connect `Cost Formulas` to `pushTo`?**
-  _High betweenness centrality (0.082) - this node is a cross-community bridge._
+- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `renderProtSectionNav`, `Error Logging Client`?**
+  _High betweenness centrality (0.092) - this node is a cross-community bridge._
 - **What connects `RFC-5545`, `RFC-5545` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `wochenplan.js` be split into smaller, more focused modules?**
   _Cohesion score 0.0512287988923503 - nodes in this community are weakly interconnected._
-- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `renderProtSectionNav`, `Error Logging Client`?**
-  _High betweenness centrality (0.074) - this node is a cross-community bridge._
+- **Why does `shiftNetHours()` connect `Shared Utilities` to `buildProtPdfDoc`?**
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._
 - **Should `Timesheet Shifts` be split into smaller, more focused modules?**
   _Cohesion score 0.060626858842370165 - nodes in this community are weakly interconnected._
 - **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `plPlace`, `Job Orders Board`, `ask-shift/index.ts`, `Cost Formulas`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Should `Project Folders` be split into smaller, more focused modules?**
   _Cohesion score 0.05574229691876751 - nodes in this community are weakly interconnected._
