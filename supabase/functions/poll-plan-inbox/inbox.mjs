@@ -1,4 +1,4 @@
-// Pure helpers for poll-plan-inbox (node --test): which mails count as a Wochenplan from Daniel.
+// Pure helpers for poll-plan-inbox (node --test): which mails and attachments count as a Wochenplan from Daniel.
 import { createHash } from 'node:crypto';
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -20,16 +20,18 @@ export function senderAllowed(addr, allowed) {
   return !!a && allowed.some((x) => (x.startsWith('@') ? a.endsWith(x) : a === x));
 }
 
-const isPdf = (a) => /pdf/i.test(a.contentType || '') || /\.pdf$/i.test(a.filename || '');
+// Only attachments named like the plans: "KW49.pdf", "KW 49.pdf", "kw7 Abbau.pdf" (KW, optional space, 1–2 digits)
+export const PLAN_FILE_RE = /^KW ?\d{1,2}(?!\d).*\.pdf$/i;
 
-// mail: mailparser result ({ from.value[].address, headers (Map), attachments[{ filename, contentType, size }] }).
-// Returns the PDF attachments to store, or [] when sender/auth don't match.
-export function pickPlanPdfs(mail, allowed) {
-  const from = String(mail?.from?.value?.[0]?.address || '').toLowerCase();
-  if (!senderAllowed(from, allowed)) return [];
-  const auth = mail.headers?.get ? mail.headers.get('authentication-results') : '';
-  if (!authPassed(Array.isArray(auth) ? auth.join(' ') : auth)) return [];
-  return (mail.attachments || []).filter((a) => isPdf(a) && a.size > 0 && a.size <= MAX_PDF_BYTES);
+// IMAP BODYSTRUCTURE (imapflow: part, size, parameters.name, dispositionParameters.filename, childNodes) →
+// the plan PDFs [{ part, filename, size }] to download one by one; the rest of the mail is never fetched.
+// size is the encoded (base64) size, about 4/3 of the file, so the limit allows for that.
+export function planParts(node, out = []) {
+  if (!node) return out;
+  if (node.childNodes) { node.childNodes.forEach((c) => planParts(c, out)); return out; }
+  const name = String(node.dispositionParameters?.filename || node.parameters?.name || '').trim();
+  if (PLAN_FILE_RE.test(name) && node.size > 0 && node.size <= MAX_PDF_BYTES * 1.4) out.push({ part: node.part || '1', filename: name, size: node.size });
+  return out;
 }
 
 // One unique, path-safe object name per message + attachment

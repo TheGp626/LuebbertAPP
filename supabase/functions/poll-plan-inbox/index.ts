@@ -5,10 +5,9 @@
 // Secrets: GMAIL_USER + GMAIL_APP_PASSWORD (same as sending; IMAP must be enabled in Gmail), PLAN_MAIL_FROM (comma-separated senders; "@firma.de" allows a whole domain).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ImapFlow } from 'npm:imapflow@1.0.164';
-import { simpleParser } from 'npm:mailparser@3.7.1';
 import { gmailConfigured } from '../_shared/gmail.ts';
 import { pushTo, vapidReady } from '../_shared/push.ts';
-import { parseAllowed, pickPlanPdfs, senderAllowed, storagePath } from './inbox.mjs';
+import { authPassed, MAX_PDF_BYTES, parseAllowed, planParts, senderAllowed, storagePath } from './inbox.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -41,37 +40,45 @@ Deno.serve(async (req) => {
     try {
       const since = new Date(Date.now() - LOOKBACK_DAYS * 86400_000);
       const uids: number[] = (await client.search({ since }, { uid: true })) || [];
-      // Cheap pass first: only mails from an allowed sender that are not stored yet get downloaded
-      const candidates: number[] = [];
+      // Cheap pass first: envelope, attachment names (BODYSTRUCTURE) and the auth header only. Just the "KW…" PDFs of
+      // mails from an allowed, authenticated sender that are not stored yet get downloaded, never the whole mail
+      // (a big mail parsed in full ran out of CPU time on every run, 01.12.2026)
+      type Env = { uid: number; id: string; from: string; subject: string; date: Date; parts: { part: string; filename: string }[] };
+      const candidates: Env[] = [];
       if (uids.length) {
-        const envs: { uid: number; id: string }[] = [];
-        for await (const m of client.fetch(uids.slice(-MAX_MAILS), { envelope: true, uid: true }, { uid: true })) {
+        const envs: Env[] = [];
+        for await (const m of client.fetch(uids.slice(-MAX_MAILS), { envelope: true, uid: true, bodyStructure: true, headers: ['authentication-results'] }, { uid: true })) {
           const from = String(m.envelope?.from?.[0]?.address || '').toLowerCase();
-          if (senderAllowed(from, allowed) && m.envelope?.messageId) envs.push({ uid: m.uid, id: m.envelope.messageId });
+          if (!senderAllowed(from, allowed) || !m.envelope?.messageId) continue;
+          if (!authPassed(m.headers ? m.headers.toString() : '')) continue; // a forged From without DKIM/DMARC pass
+          const parts = planParts(m.bodyStructure);
+          if (parts.length) envs.push({ uid: m.uid, id: m.envelope.messageId, from, subject: m.envelope.subject || '', date: m.envelope.date || new Date(), parts });
         }
         if (envs.length) {
           const { data: known, error } = await db.from('plan_inbox').select('message_id').in('message_id', envs.map((e) => e.id));
           if (error) { console.error('poll-plan-inbox: load known failed', error); return json({ error: 'db_error' }, 500); }
           const have = new Set((known || []).map((k: { message_id: string }) => k.message_id));
-          for (const e of envs) if (!have.has(e.id)) candidates.push(e.uid);
+          for (const e of envs) if (!have.has(e.id)) candidates.push(e);
         }
       }
-      for (const uid of candidates) {
-        const raw = await client.fetchOne(String(uid), { source: true }, { uid: true });
-        if (!raw || !raw.source) continue;
-        const mail = await simpleParser(raw.source);
-        const messageId = mail.messageId;
-        if (!messageId) continue;
-        const pdfs = pickPlanPdfs(mail, allowed);
-        for (let i = 0; i < pdfs.length; i++) {
-          const a = pdfs[i];
+      for (const c of candidates) {
+        const messageId = c.id;
+        for (let i = 0; i < c.parts.length; i++) {
+          const a = c.parts[i];
+          const dl = await client.download(String(c.uid), a.part, { uid: true, maxBytes: MAX_PDF_BYTES * 1.1 });
+          if (!dl || !dl.content) continue;
+          const chunks: Uint8Array[] = [];
+          for await (const ch of dl.content) chunks.push(ch as Uint8Array);
+          const content = new Uint8Array(chunks.reduce((n, x) => n + x.length, 0));
+          let off = 0; for (const x of chunks) { content.set(x, off); off += x.length; }
+          if (!content.length) continue;
           const path = storagePath(messageId, i, a.filename || 'plan.pdf');
-          const up = await db.storage.from('plan-inbox').upload(path, a.content, { contentType: 'application/pdf', upsert: false });
+          const up = await db.storage.from('plan-inbox').upload(path, content, { contentType: 'application/pdf', upsert: false });
           if (up.error && !/exists|duplicate/i.test(up.error.message)) { console.error('poll-plan-inbox: upload failed', up.error.message); continue; }
           // One row per attachment: message_id is unique, so a second PDF in the same mail gets a suffix
           const { error } = await db.from('plan_inbox').insert({ message_id: i === 0 ? messageId : `${messageId}#${i}`,
-            from_addr: mail.from?.value?.[0]?.address || '', subject: mail.subject || '', file_name: a.filename || 'plan.pdf',
-            storage_path: path, received_at: (mail.date || new Date()).toISOString() });
+            from_addr: c.from, subject: c.subject, file_name: a.filename || 'plan.pdf',
+            storage_path: path, received_at: new Date(c.date).toISOString() });
           if (error) {
             if (error.code !== '23505') { console.error('poll-plan-inbox: insert failed', error); await db.storage.from('plan-inbox').remove([path]); }
             continue;
