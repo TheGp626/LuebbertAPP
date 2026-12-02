@@ -657,9 +657,13 @@ function mitMinorToggle() {
   type.title = on ? 'Unter 18: immer Minijob' : '';
 }
 
-// „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved
-var _mitPausedLoaded, _mitTermLoaded;
+// „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved.
+// Same for „Personalteam“ (migration personalteam), shown to Admin only (the database lets only Admin change it)
+var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded;
 function mitLoadPaused(worker) {
+  var mf = document.getElementById('edit-worker-team-field'), mb = document.getElementById('edit-worker-team');
+  _mitTeamLoaded = worker && 'personalteam' in worker && mitIsAdmin() ? !!worker.personalteam : undefined;
+  if (mf && mb) { mf.style.display = _mitTeamLoaded === undefined ? 'none' : ''; mb.checked = !!_mitTeamLoaded; }
   var tf = document.getElementById('edit-worker-term-field'), te = document.getElementById('edit-worker-term');
   _mitTermLoaded = worker && 'fixed_term_until' in worker ? (worker.fixed_term_until || '') : undefined;
   if (tf && te) { tf.style.display = _mitTermLoaded === undefined ? 'none' : ''; te.value = _mitTermLoaded || ''; }
@@ -705,10 +709,12 @@ async function mitSaveEditExtras(workerId) {
   var pel = document.getElementById('edit-worker-paused'), tel = document.getElementById('edit-worker-term'), patch = {};
   if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) patch.paused_until = pel.value || null;
   if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
+  var mb = document.getElementById('edit-worker-team');
+  if (_mitTeamLoaded !== undefined && mb && mb.checked !== _mitTeamLoaded) patch.personalteam = mb.checked;
   if (Object.keys(patch).length) {
     var pr = await supabaseClient.from('app_users').update(patch).eq('id', workerId).select('id');
     if (pr.error) throw pr.error;
-    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ / „Befristet bis“ nicht gespeichert – keine Berechtigung');
+    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ / „Befristet bis“ / „Personalteam“ nicht gespeichert – keine Berechtigung');
   }
   var box = document.getElementById('edit-worker-minor'), birthEl = document.getElementById('edit-worker-birth');
   var birth = (birthEl && birthEl.value) || null;
