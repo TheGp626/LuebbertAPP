@@ -1,8 +1,10 @@
 -- 3-Stunden-Tageslogik (Briefing 26.11.2026): the 3 h minimum once per Einsatz of a working day, not per shift.
 -- 1. Setting min_hours_max_gap (minutes, 0–600, default 60): a break between two shifts of a day up to this keeps them one
 --    Einsatz; a longer break starts a new Einsatz with its own minimum. Admin → Einstellungen → Abrechnung.
--- 2. income_shares (Verdienst-Balken) counts like the app (js/formulas.js dayPaidMins); filled-up time on the first shift.
---    A shift with start = end no longer counts 3 h (same as the app).
+-- 2. income_shares_day: income_shares (Verdienst-Balken) counted like the app (js/formulas.js dayPaidMins), filled-up time
+--    on the first shift; a shift with start = end counts nothing. A new name, so the live app (root of main), which still
+--    calls income_shares with 3 h per shift, keeps its numbers until it gets the new code; the new app falls back to
+--    income_shares while this migration is missing.
 -- Rollback: supabase/rollback/20261221_drei_stunden_tag_rollback.sql. Check: supabase/tests/drei_stunden_tag_check.sql.
 
 insert into public.app_settings (key, value) values ('min_hours_max_gap', '60'::jsonb) on conflict (key) do nothing;
@@ -22,7 +24,7 @@ begin
   execute nd;
 end $$;
 
-create or replace function public.income_shares(p_ids uuid[], p_from date, p_to date, p_year_from date, p_past_months integer)
+create or replace function public.income_shares_day(p_ids uuid[], p_from date, p_to date, p_year_from date, p_past_months integer)
 returns table (user_id uuid, pct integer, hours numeric, ahead integer, has_limit boolean, has_rate boolean)
 language sql stable security definer set search_path = public as $$
   with cfg as (
@@ -85,5 +87,5 @@ language sql stable security definer set search_path = public as $$
   from t
   where (select public.sees_plan_interest());
 $$;
-revoke all on function public.income_shares(uuid[], date, date, date, integer) from public, anon;
-grant execute on function public.income_shares(uuid[], date, date, date, integer) to authenticated;
+revoke all on function public.income_shares_day(uuid[], date, date, date, integer) from public, anon;
+grant execute on function public.income_shares_day(uuid[], date, date, date, integer) to authenticated;

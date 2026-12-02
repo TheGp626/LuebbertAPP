@@ -307,10 +307,13 @@ async function mitLoadDeciderInfo(ids) {
   ids = ids.filter(function(id, i) { return id && ids.indexOf(id) === i; });
   if (!ids.length || typeof supabaseClient === 'undefined') return out;
   var bp = mitBillingParams(new Date(), typeof dashBillingCutoff === 'function' ? dashBillingCutoff() : 20);
+  var args = { p_ids: ids, p_from: bp.from, p_to: bp.to, p_year_from: bp.yearFrom, p_past_months: bp.past };
   var res = await Promise.all([
-    supabaseClient.rpc('income_shares', { p_ids: ids, p_from: bp.from, p_to: bp.to, p_year_from: bp.yearFrom, p_past_months: bp.past }),
+    supabaseClient.rpc('income_shares_day', args), // 3 h day logic (migration 20261221); the live app keeps income_shares
     supabaseClient.rpc('minors_among', { p_ids: ids })
   ]);
+  if (res[0].error && /PGRST202|42883|Could not find the function|does not exist/i.test((res[0].error.code || '') + ' ' + (res[0].error.message || '')))
+    res[0] = await supabaseClient.rpc('income_shares', args); // migration not applied yet
   if (res[0].error) console.warn('Verdienst-Balken fehlt:', res[0].error); else (res[0].data || []).forEach(function(r) { out.shares[r.user_id] = r; });
   if (res[1].error) console.warn('unter 18 fehlt:', res[1].error);
   else (res[1].data || []).forEach(function(r) { out.minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });

@@ -23,8 +23,11 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
   set local role authenticated;
   -- 3.5 + 6 + 3 = 12.5 h × 10 € = 125 € of 1000 € → 13 %
-  select * into r from public.income_shares(array[v_ma], current_date - 5, current_date + 1, current_date - 60, 1);
+  select * into r from public.income_shares_day(array[v_ma], current_date - 5, current_date + 1, current_date - 60, 1);
   if r.hours <> 12.5 or r.pct <> 13 then raise exception 'day logic wrong: %', row_to_json(r); end if;
+  -- the old function (live app) is unchanged: 3 h per shift (6 + 6 + 6) and the start = end shift counts 3 h too → 21 h
+  select * into r from public.income_shares(array[v_ma], current_date - 5, current_date + 1, current_date - 60, 1);
+  if r.hours <> 21.0 then raise exception 'income_shares changed: %', row_to_json(r); end if;
   reset role;
   -- the setting is checked by the server
   begin
