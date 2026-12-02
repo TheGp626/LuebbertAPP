@@ -76,7 +76,7 @@ try {
 
 // ── MODE SELECTION & NAVIGATION ──
 var MODULE_TITLES = { stunden: 'Meine Stunden', protokoll: 'Protokoll', dashboard: 'Office Dashboard',
-  produkte: 'Produktdatenbank', ordner: 'Projektordner', wochenplan: 'Wochenplan', auftraege: 'Aufträge', admin: 'Admin' };
+  produkte: 'Produktdatenbank', ordner: 'Projektordner', wochenplan: 'Wochenplan', auftraege: 'Aufträge', admin: 'Admin', fahrten: 'Fahrten' };
 
 // The office dashboard is opened from two tiles; each shows one view ('prot' | 'work'). Admin settings: js/admin.js
 var DASH_VIEW_TITLES = { prot: 'Protokoll-Übersicht', work: 'Personal' };
@@ -167,6 +167,12 @@ function selectMode(m, view) {
     navigate('wochenplan');
     // The plan needs the logged-in user; a module restored before login is initialised from handleSession
     if (typeof initWochenplan === 'function' && typeof currentUser !== 'undefined' && currentUser) initWochenplan();
+  } else if (m === 'fahrten') {
+    document.getElementById('main-nav').style.display = 'none';
+    var pn7 = document.getElementById('prot-nav');
+    if (pn7) pn7.style.display = 'none';
+    navigate('fahrten');
+    if (typeof renderFahrten === 'function' && loggedIn) renderFahrten();
   } else if (m === 'admin') {
     document.getElementById('main-nav').style.display = 'none';
     var pn6 = document.getElementById('prot-nav');

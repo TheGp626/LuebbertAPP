@@ -28,7 +28,7 @@
   "89": "20261215_material_bilder_alle_lesen.sql",
   "90": "Lübbert App",
   "91": "20261204_planung_ein_schalter.sql",
-  "92": "openDashProtEdit",
+  "92": "dashboard.js",
   "93": "notify-attendance/index.ts",
   "94": "Lübbert App",
   "95": "20261130_gast_ohne_interne_dokumente.sql",
@@ -53,8 +53,8 @@
   "114": "20261228_personalteam_eins.sql",
   "115": "20261226_auto_abmeldung_cron.sql",
   "116": "protSaveArchive",
-  "117": "renderRoleRatesList",
-  "118": "plForInsert",
-  "119": "dashStartProtokollFromPlan",
+  "117": "plSaveSheet",
+  "118": "plToParsed",
+  "119": "plOpenOther",
   "120": "escapeHtml"
 }

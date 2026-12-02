@@ -58,3 +58,13 @@ test('every tab has a label and an icon', () => {
   for (const r of ['MA', 'AL', 'PL', 'Admin', 'Buchhaltung', 'Gast'])
     for (const t of N.navTabs(r, allowed).tabs) { assert.ok(t.label, r + ' ' + t.id); assert.ok(t.icon, r + ' ' + t.id); }
 });
+
+test('Fahrten tab only for drivers / approvers, right after Heute', () => {
+  global.fahrMayOpen = () => true;
+  assert.deepEqual(ids('MA'), ['heute', 'fahrten', 'plan', 'unterlagen', 'ich']);
+  assert.deepEqual(ids('PL'), ['heute', 'fahrten', 'plan', 'unterlagen', 'buero', 'ich']);
+  global.fahrMayOpen = () => false;
+  assert.deepEqual(ids('MA'), ['heute', 'plan', 'unterlagen', 'ich']);
+  delete global.fahrMayOpen;
+  assert.equal(allowed('fahrten', 'Gast'), false);
+});

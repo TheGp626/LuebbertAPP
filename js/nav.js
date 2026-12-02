@@ -11,6 +11,7 @@
 // Tabs. modes = modules that count as "in this tab"; hub = it has sections (NAV_HUBS)
 var NAV_ITEMS = {
   heute: { id: 'heute', label: 'Heute', icon: 'home', modes: [null, 'protokoll'] },
+  fahrten: { id: 'fahrten', label: 'Fahrten', icon: 'truck', modes: ['fahrten'], need: ['fahrten'] }, // drivers and who approves their days
   plan: { id: 'plan', label: 'Plan', icon: 'calendar', modes: ['wochenplan'], need: ['wochenplan'] },
   unterlagen: { id: 'unterlagen', label: 'Unterlagen', icon: 'folder', modes: ['ordner', 'produkte'], hub: 'unterlagen' },
   buero: { id: 'buero', label: 'Büro', icon: 'chart', modes: ['dashboard', 'admin'], hub: 'buero' },
@@ -32,11 +33,11 @@ var NAV_HUBS = {
 };
 
 var NAV_ROLES = {
-  MA: ['heute', 'plan', 'unterlagen', 'ich'],
-  AL: ['heute', 'plan', 'unterlagen', 'ich'],
-  PL: ['heute', 'plan', 'unterlagen', 'buero', 'ich'],
-  Admin: ['heute', 'plan', 'unterlagen', 'buero', 'ich'],
-  Buchhaltung: ['heute', 'plan', 'unterlagen', 'buero', 'ich'],
+  MA: ['heute', 'fahrten', 'plan', 'unterlagen', 'ich'],
+  AL: ['heute', 'fahrten', 'plan', 'unterlagen', 'ich'],
+  PL: ['heute', 'fahrten', 'plan', 'unterlagen', 'buero', 'ich'],
+  Admin: ['heute', 'fahrten', 'plan', 'unterlagen', 'buero', 'ich'],
+  Buchhaltung: ['heute', 'fahrten', 'plan', 'unterlagen', 'buero', 'ich'],
   Gast: ['unterlagen']
 };
 
