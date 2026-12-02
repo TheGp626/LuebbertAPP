@@ -131,8 +131,8 @@ function mitMinorQuota(workers, minorIds) {
   return { minors: n, hands: hands.length, pct: pct, over: hands.length > 0 && n / hands.length > MIT_MINOR_QUOTA / 100 };
 }
 
-function mitInactiveWorkers(workers, last, today, months) {
-  var limit = mitAddMonths(today, months);
+function mitInactiveWorkers(workers, last, today, months, before) {
+  var limit = before || mitAddMonths(today, months); // before: own cut-off day (mitIdleWatch: 4 weeks)
   return (workers || []).filter(function(w) {
     return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today) && !mitPaused(w, today);
   }).map(function(w) {
@@ -140,6 +140,18 @@ function mitInactiveWorkers(workers, last, today, months) {
     return { id: w.id, name: w.full_name || 'Unbekannt', last: l, since: l || (w.created_at || '').slice(0, 10) || null };
   }).filter(function(r) { return r.since && r.since < limit; })
     .sort(function(a, b) { return a.since.localeCompare(b.since) || a.name.localeCompare(b.name, 'de'); });
+}
+
+// Inactivity watch (Briefing 26.11.2026 + Patryk's proposal Jenni agreed to): the same people as mitInactiveWorkers, but from
+// 4 weeks without an Einsatz. due = day of the Abmeldung (last activity + months). stage: 'gelb' (4 weeks+), 'bald' (Abmeldung
+// within 7 days, Vorwarnung), 'faellig' (months reached). Longest ago first.
+function mitIdleWatch(workers, last, today, months) {
+  var day = function(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  var yellow = day(today, -28), soon = day(today, 7);
+  return mitInactiveWorkers(workers, last, today, months, day(yellow, 1)).map(function(r) {
+    var due = mitAddMonths(r.since, -months);
+    return Object.assign(r, { due: due, stage: due <= today ? 'faellig' : due <= soon ? 'bald' : 'gelb' });
+  });
 }
 
 // ── B: Unbekannte Namen ──
@@ -505,7 +517,7 @@ async function mitLoadAdminBoxes(allShifts) {
   res.forEach(function(r, i) { if (r.error) console.warn('Personal-Kästen (' + i + '):', r.error); });
   var ok = function(r) { return r.error ? [] : (r.data || []); };
   var plan = ok(res[0]).map(function(a) { return { user_id: a.user_id, date: a.plan_shifts && a.plan_shifts.date }; });
-  _mit.idle = mitInactiveWorkers(workers, mitLastActivity(allShifts, plan, today), today, months);
+  _mit.idle = mitIdleWatch(workers, mitLastActivity(allShifts, plan, today), today, months);
   _mit.unknown = mitUnknownNames(ok(res[1]), ok(res[2]));
   _mit.terms = mitFixedTermEnding(workers, today);
   _mit.quota = admin ? mitMinorQuota(workers, Object.keys(minorUserIds)) : null;
@@ -529,10 +541,13 @@ function mitRenderAdminBoxes() {
   if ((el = document.getElementById('dash-idle-list'))) {
     el.innerHTML = _mit.idle.length ? _mit.idle.map(function(r) {
       var when = r.last ? 'letzter Einsatz ' + mitDe(r.last) : 'noch nie im Einsatz, angelegt ' + mitDe(r.since);
-      return '<div class="mit-item"><div><b>' + mitEsc(r.name) + '</b><div class="ui-sub">' + mitEsc(when) + '</div></div>' +
+      var pill = r.stage === 'faellig' ? '<span class="ui-pill ui-pill-danger">Abmeldung fällig</span>'
+        : r.stage === 'bald' ? '<span class="ui-pill ui-pill-warn">Abmeldung am ' + mitEsc(mitDe(r.due)) + '</span>'
+        : '<span class="ui-pill ui-pill-warn" title="Seit mehr als 4 Wochen kein Einsatz">gelb · Abmeldung am ' + mitEsc(mitDe(r.due)) + '</span>';
+      return '<div class="mit-item"><div><b>' + mitEsc(r.name) + '</b> ' + pill + '<div class="ui-sub">' + mitEsc(when) + '</div></div>' +
         '<div class="mit-acts"><button type="button" class="ui-btn dash-small-btn" onclick="mitKeep(\'' + jsAttrArg(r.id) + '\')">Behalten</button>' +
         '<button type="button" class="ui-btn dash-small-btn ui-btn-danger" onclick="mitDeactivate(\'' + jsAttrArg(r.id) + '\')">Inaktiv setzen</button></div></div>';
-    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Alle (außer Festangestellte) waren in den letzten ' + _mit.months + ' Monaten im Einsatz.</div>';
+    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Alle (außer Festangestellte) waren in den letzten 4 Wochen im Einsatz.</div>';
   }
   if ((el = document.getElementById('dash-unknown-title'))) el.innerHTML = 'Unbekannte Namen' + mitCount(_mit.unknown.length);
   if ((el = document.getElementById('dash-unknown-list'))) {
@@ -748,7 +763,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };
