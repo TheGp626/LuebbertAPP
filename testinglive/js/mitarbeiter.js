@@ -69,7 +69,10 @@ var MIT_NIGHT_MIN = 120;
 // year someone joined (from the month of created_at). → number or null
 function mitNightTarget(w, year, minor) {
   if (!w || minor) return null;
-  var full = w.role === 'AL' ? 10 : w.role === 'MA' ? 6 : null;
+  // Soll per Stufe (Hand 6, Senior Hand 8, AL 10; Schüler:in never at night) when one is set for that year, else by app role
+  var lv = typeof payLevelAt === 'function' ? payLevelAt(w, year + '-12-31') : null;
+  if (lv === 'Schüler') return null;
+  var full = lv ? { Hand: 6, 'Senior Hand': 8, AL: 10 }[lv] : w.role === 'AL' ? 10 : w.role === 'MA' ? 6 : null;
   if (full === null) return null;
   var joined = String(w.created_at || '').slice(0, 7);
   if (joined.slice(0, 4) === String(year)) return Math.round(full * (13 - +joined.slice(5, 7)) / 12);
