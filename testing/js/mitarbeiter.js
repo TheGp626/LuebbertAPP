@@ -217,6 +217,13 @@ function mitSetPayLevel(levels, month, level, probation) {
   if (probation) { var d = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)); e.probation_until = d.toISOString().slice(0, 10); }
   return (levels || []).filter(function(x) { return x.from !== from; }).concat([e]).sort(function(a, b) { return b.from.localeCompare(a.from); });
 }
+// The level decides the Hand / Senior Hand / AL chips (Patryk 02.12.); Fahrer and Sprinter stay as they are
+var LEVEL_FUNCTIONS = { 'Schüler': ['Hand'], Hand: ['Hand'], 'Senior Hand': ['Hand', 'Senior Hand'], AL: ['Hand', 'Senior Hand', 'AL'] };
+function mitFunctionsForLevel(functions, level) {
+  var keep = (functions || []).filter(function(f) { return ['Hand', 'Senior Hand', 'AL'].indexOf(f) === -1; });
+  var want = keep.concat(LEVEL_FUNCTIONS[level] || []);
+  return PERSON_FUNCTIONS.filter(function(f) { return want.indexOf(f) !== -1; });
+}
 function mitLevelLabel(l) { return l === 'Schüler' ? 'Schüler:in' : l === 'AL' ? 'Aufbauleitung' : l; }
 function mitRenderPayLevels() {
   var el = document.getElementById('edit-worker-level-list');
@@ -231,6 +238,7 @@ function mitAddPayLevel() {
   var m = (document.getElementById('edit-worker-level-month') || {}).value, l = (document.getElementById('edit-worker-level') || {}).value;
   if (!/^\d{4}-\d{2}$/.test(m || '') || PAY_LEVELS.indexOf(l) === -1) { showToast('Bitte Stufe und Monat wählen'); return; }
   _mitLevels = mitSetPayLevel(_mitLevels, m, l, !!(document.getElementById('edit-worker-level-probation') || {}).checked);
+  if (_mitLevels[0].level === l) { _mitFunctions = mitFunctionsForLevel(_mitFunctions, l); mitRenderFunctions(); } // newest entry decides
   mitRenderPayLevels();
   mitEditSummary();
 }
@@ -862,7 +870,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitSetPayLevel: mitSetPayLevel, mitEditSummaryText: mitEditSummaryText, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitSetPayLevel: mitSetPayLevel, mitFunctionsForLevel: mitFunctionsForLevel, mitEditSummaryText: mitEditSummaryText, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };
