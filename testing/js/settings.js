@@ -22,6 +22,7 @@ var APP_SETTINGS_DEFAULTS = {
   inactive_months: 2,          // „Lange kein Einsatz“: everyone but Fest without a shift for this many months
   min_hours_max_gap: 60,       // 3 h day logic: a break between two Einsätze up to this many minutes keeps them one Einsatz
   availability_for_all: false,
+  auto_deregister_enabled: false, // send-reminders: Abmeldung nach inactive_months ohne Einsatz, mit Meldungen (migration 20261224)
   department_mail_enabled: true,
   department_mail_test_mode: true,
   department_routes: { logistik: 'lager', mobiliar: 'lager', tischlerei: '', stoffe: 'stoffe', floristik: 'floristik' },
@@ -194,6 +195,9 @@ var SETTINGS_SWITCHES = [
   ] },
   { group: 'Wochenplan', items: [
     { key: 'availability_for_all', label: 'Verfügbarkeit für alle', hint: 'Alle Mitarbeiter können Tage blocken, nicht nur freigeschaltete' }
+  ] },
+  { group: 'Personal', items: [
+    { key: 'auto_deregister_enabled', label: 'Automatisch abmelden', hint: 'Ab 4 Wochen ohne Einsatz eine Nachricht an die Person und das Personalteam, eine Woche vor der Abmeldung eine Vorwarnung, nach „Lange kein Einsatz (Monate)“ inaktiv. Braucht den täglichen 9-Uhr-Lauf (send-reminders).' }
   ] },
   { group: 'Protokoll-Mails', items: [
     { key: 'protocol_mail_enabled', label: 'Mails an die PL', hint: 'Fertige und geänderte Protokolle gehen als PDF an die PL' },
