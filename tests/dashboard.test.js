@@ -1049,3 +1049,11 @@ test('3 h day logic follows the setting „max. Pause zwischen Einsätzen“', (
   ];
   assert.deepEqual(JSON.parse(run('JSON.stringify(__sh.map(function(x) { return dashShiftNetMins(x, dashDayPaid(__sh)); }))')), [120, 60, 180]);
 });
+
+test('dashWorkerList: filter „Kann Sprinter fahren“ needs Führerschein and Sprinter-Erfahrung', () => {
+  const w = [{ id: 'a', full_name: 'Anna A', driving_licence: true, sprinter_experience: true },
+    { id: 'b', full_name: 'Ben B', driving_licence: true, sprinter_experience: false }, { id: 'c', full_name: 'Cem C' }];
+  const out = plain(ctx.dashWorkerList(w, {}, '', 'sprinter'));
+  assert.deepEqual(out.map(x => [x.id, x.sprinter]), [['a', true]]);
+  assert.equal(plain(ctx.dashWorkerList(w, {}, '', '')).length, 3);
+});

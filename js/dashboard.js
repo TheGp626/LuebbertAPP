@@ -88,16 +88,19 @@ function toggleAddUserForm() {
 // Festangestellte (own staff) vs. Aushilfen (everyone else, also Gast logins)
 function dashIsFest(w) { return (w.employment_type || (w.is_fest ? 'Fest' : 'Minijob')) === 'Fest'; }
 
+// „Kann Sprinter fahren“: Führerschein and Sprinter-Erfahrung both ticked (migration sprinter)
+function dashCanSprinter(w) { return !!(w && w.driving_licence && w.sprinter_experience); }
+
 // Employee list: people with new hours first, then by name; filtered by a name search and the group ('aus' | 'fest')
 function dashWorkerList(workers, pendingMap, query, filter, group) {
   var q = String(query || '').trim().toLowerCase();
   return (workers || [])
     .filter(function(w) { return !group || (group === 'fest') === dashIsFest(w); })
     .filter(function(w) { return !q || String(w.full_name || '').toLowerCase().indexOf(q) !== -1; }) // real names only, not the placeholder
-    .filter(function(w) { return filter === 'nosurname' ? mitNoSurname(w) : filter === 'nophoto' ? !w.photo_path && w.role !== 'Gast' : true; })
+    .filter(function(w) { return filter === 'nosurname' ? mitNoSurname(w) : filter === 'nophoto' ? !w.photo_path && w.role !== 'Gast' : filter === 'sprinter' ? dashCanSprinter(w) : true; })
     .map(function(w) {
       var paused = w.paused_until && typeof localDateStr === 'function' && w.paused_until >= localDateStr() ? w.paused_until.split('-').reverse().join('.') : null;
-      return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0, paused: paused };
+      return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0, paused: paused, sprinter: dashCanSprinter(w) };
     })
     .sort(function(a, b) { return (b.pending > 0) - (a.pending > 0) || a.name.localeCompare(b.name, 'de'); });
 }
@@ -108,6 +111,7 @@ function dashWorkerRowHtml(w, selectedId) {
   return '<button type="button" class="ui-row dash-worker-row' + (w.id === selectedId ? ' ui-row-me' : '') + '" onclick="selectDashWorker(\'' + jsAttrArg(w.id) + '\')">' +
     '<span class="ui-row-title">' + escapeHtml(w.name) + '</span><span class="ui-sub dash-worker-role">' + escapeHtml(w.role) + '</span>' +
     (w.paused ? '<span class="ui-pill" title="Pausiert">bis ' + escapeHtml(w.paused) + '</span>' : '') +
+    (w.sprinter ? '<span class="ui-pill" title="Führerschein und Sprinter-Erfahrung">Sprinter</span>' : '') +
     (w.pending ? '<span class="ui-pill ui-pill-info" title="Neue Stunden">' + w.pending + '</span>' : '') +
   '</button>';
 }
@@ -1091,8 +1095,8 @@ async function loadDashboardWorkers() {
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
-    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam');
-    if (uErr && /personalteam/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migration personalteam
+    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience');
+    if (uErr && /personalteam|driving_licence|sprinter_experience/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
     if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
     if (uErr) throw uErr;
     
