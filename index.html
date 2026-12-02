@@ -926,6 +926,12 @@
               <span style="font-size:14px;">Personaler <span style="color:var(--text3); font-size:12px;">(plant die Woche in PLANEN, entscheidet Meldungen und veröffentlicht; nur Admin ändert das, Admin hat es immer)</span></span>
             </label>
           </div>
+          <div class="field" id="edit-worker-team-field" style="display:none;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="edit-worker-team">
+              <span style="font-size:14px;">Personalteam <span style="color:var(--text3); font-size:12px;">(bekommt die Meldungen zu Ausfällen, sieht Anwesenheit und interne Bewertungen; nur Admin ändert das)</span></span>
+            </label>
+          </div>
           <div class="field">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
               <input type="checkbox" id="edit-worker-avail">
@@ -1001,7 +1007,7 @@
   <script src="js/problem.js?v=2"></script>
   <script src="vendor/supabase-js-2.119.0.js"></script>
   <script src="js/supabase-config.js?v=10"></script>
-  <script src="js/auth.js?v=50"></script>
+  <script src="js/auth.js?v=51"></script>
   <script src="js/viewas.js?v=1"></script>
   <script src="js/logo.js?v=10"></script>
   <script src="js/formulas.js?v=26"></script>
@@ -1010,7 +1016,7 @@
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=20"></script>
-  <script src="js/mitarbeiter.js?v=12"></script>
+  <script src="js/mitarbeiter.js?v=13"></script>
   <script src="js/stundenzettel.js?v=44"></script>
   <script src="js/protokoll.js?v=79"></script>
   <script src="js/erinnerung.js?v=15"></script>
@@ -1027,8 +1033,8 @@
   <script src="js/home.js?v=14"></script>
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
-  <script src="js/heute.js?v=12"></script>
-  <script src="js/dashboard.js?v=84"></script>
+  <script src="js/heute.js?v=13"></script>
+  <script src="js/dashboard.js?v=85"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
   <script src="js/produkte.js?v=22"></script>

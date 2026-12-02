@@ -1,6 +1,6 @@
 // notify-attendance: Web Push to the Personalteam when the AL marks someone as kurzfristig abgesagt, krank or
-// nicht erschienen in a protocol (Jenni, Briefing 26.11.2026). Until the role Personalteam exists the recipients are
-// Admins and everyone with „Sieht Bewerbungen“ (plan_interest_viewer). Called by the app after a protocol is saved.
+// nicht erschienen in a protocol (Jenni, Briefing 26.11.2026). Recipients: everyone with app_users.personalteam
+// (migration 20261222); while nobody has it, Admins and „Personaler“ (plan_interest_viewer). Called by the app after a protocol is saved.
 // Rows are claimed (protocol_attendance.alerted_at) before sending, so a retry or second save never pushes twice.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { pushTo, vapidReady } from '../_shared/push.ts';
@@ -42,8 +42,10 @@ Deno.serve(async (req) => {
   if (!rows || !rows.length) return json({ users: 0, pushed: 0 });
 
   const { data: prot } = await db.from('protocols').select('date, job_no, projects(name)').eq('id', input.protocol_id).maybeSingle();
-  const { data: team, error: tErr } = await db.from('app_users').select('id')
-    .or('role.eq.Admin,plan_interest_viewer.eq.true').not('is_active', 'is', false);
+  let { data: team, error: tErr } = await db.from('app_users').select('id').eq('personalteam', true).not('is_active', 'is', false);
+  if (tErr || !team || !team.length) // before migration personalteam, or nobody marked yet: Admins and „Personaler“ as before
+    ({ data: team, error: tErr } = await db.from('app_users').select('id')
+      .or('role.eq.Admin,plan_interest_viewer.eq.true').not('is_active', 'is', false));
   if (tErr) { console.error('notify-attendance: recipients failed', tErr); return json({ error: 'db_error' }, 500); }
 
   const pushes = buildAttendancePushes(

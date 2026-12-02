@@ -370,6 +370,7 @@ function handleSession(user) {
     }
     localStorage.setItem('stundenzettel_name', user.full_name);
     window.currentUserSeesInterest = !!user.plan_interest_viewer; // Wochenplan: sees who said "Ich hätte Zeit"
+    window.currentUserPersonalteam = undefined;                   // Heute: asked from the server when first needed
     window.currentUserCanDrive     = !!user.can_drive;            // Wochenplan: may apply for Fahrer slots
     window.currentUserAvailability = !!user.availability_enabled; // Wochenplan: may block days (Verfügbarkeit)
     window.currentUserRateConni    = parseFloat(user.hourly_rate_conni)    || 0;
@@ -424,6 +425,7 @@ function handleSession(user) {
     userRole = 'MA';
     if (typeof viewAsChip === 'function') viewAsChip();
     window.currentUserSeesInterest = false;
+    window.currentUserPersonalteam = false;
     window.currentUserCanDrive     = false;
     window.currentUserIsMinor      = false;
     authSelectedUserId = null;

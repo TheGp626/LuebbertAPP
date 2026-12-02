@@ -248,7 +248,7 @@ async function renderHeuteOffice(seq) {
 }
 
 // Ausfälle (protocol_attendance, migration 20261210): kurzfristig abgesagt, krank, nicht erschienen of the last 3 days,
-// for the Personalteam (Admin, PL, „Sieht Bewerbungen“; the RPC checks it). Missing RPC or no rows → nothing shown.
+// for Admin, PL, „Personaler“ and the Personalteam (the RPC checks it). Missing RPC or no rows → nothing shown.
 var HEUTE_ATT_LABELS = { abgesagt: 'kurzfristig abgesagt', krank: 'krank', nicht_erschienen: 'nicht erschienen' };
 function heuteAusfallHtml(rows) {
   if (!rows || !rows.length) return '';
@@ -261,8 +261,16 @@ async function renderHeuteAusfall(seq) {
   var box = document.getElementById('heute-ausfall');
   if (!box) return;
   box.innerHTML = '';
-  if (typeof supabaseClient === 'undefined' || !(userRole === 'Admin' || userRole === 'PL' || window.currentUserSeesInterest)) return;
+  if (typeof supabaseClient === 'undefined') return;
   var me = currentUser.id, r;
+  if (!(userRole === 'Admin' || userRole === 'PL' || window.currentUserSeesInterest)) {
+    // Personalteam (e.g. Daniel as MA): asked once per login; missing RPC (before the migration) → not in the team
+    if (window.currentUserPersonalteam === undefined) {
+      try { var t = await supabaseClient.rpc('is_personalteam'); window.currentUserPersonalteam = !!t && !t.error && t.data === true; }
+      catch (e) { return; }
+    }
+    if (!window.currentUserPersonalteam || seq !== _heuteSeq) return;
+  }
   try { r = await supabaseClient.rpc('attendance_alerts', { p_days: 3 }); } catch (e) { return; }
   if (seq !== _heuteSeq || !currentUser || currentUser.id !== me || !r || r.error) return;
   box.innerHTML = heuteAusfallHtml(r.data);
