@@ -15,12 +15,13 @@
   "46": "planen.js",
   "48": "AppDev protocol (short design)",
   "52": "renderProtPersonnel",
+  "54": "plSaveSheet",
   "58": "saveProtDraft",
   "63": "loadProtFromHistory",
   "64": "plPlace",
   "65": "was drin ist",
   "67": "planer.js",
-  "74": "plSaveSheet",
+  "74": "plMergeSlots",
   "76": "renderDashMissing",
   "88": "pad",
   "89": "20261215_material_bilder_alle_lesen.sql",
@@ -42,9 +43,10 @@
   "105": "notify-folder/index.ts",
   "106": "renderDashboardTable",
   "107": "public.material_pictures",
-  "108": "plForInsert",
+  "108": "plRowById",
   "109": "public.push_queue",
   "110": "20261213_lieferschein_nachrang.sql",
   "111": "20261223_sprinter.sql",
-  "112": "20261220_ordner_push_recht.sql"
+  "112": "20261220_ordner_push_recht.sql",
+  "113": "pushTo"
 }

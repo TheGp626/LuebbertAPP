@@ -4,7 +4,7 @@
 // Cron runs several times in the 9:00 hour; reminder_log / plan_reminder_log make later runs no-ops and retry failures.
 // Body: { mode? ("evening" → evening push), force?, only_user_id?, dry_run? (list only, send/log nothing), plan_override? (daily dry runs: treat plan reminders as on) } or { mode: "test", user_id } (test push, Admin only)
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { berlinDate, isBerlinNineAm, classify, groupPushes, plMail, mergePlanJobs, groupPlanPushes, planJobVenue, planWindowStart, buildEveningPushes, berlinHour, planMailLogKeys, pendingPlIds, testPush, testPushResult, dropWaivedPlanRows, LOOKBACK_DAYS, isHoursCheckDay, hoursCheckPush } from './reminders.mjs';
+import { berlinDate, isBerlinNineAm, classify, groupPushes, plMail, mergePlanJobs, groupPlanPushes, planJobVenue, planWindowStart, buildEveningPushes, berlinHour, planMailLogKeys, pendingPlIds, testPush, testPushResult, dropWaivedPlanRows, LOOKBACK_DAYS, isHoursCheckDay, hoursCheckPush, inactivityPlan } from './reminders.mjs';
 import { gmailConfigured, sendGmail } from '../_shared/gmail.ts';
 import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
@@ -38,7 +38,8 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
   if (!input.dry_run && vapidReady()) {
     try { await flushPushQueue(db); } catch (e) { console.error('send-reminders: push queue flush failed', e); }
   }
-  if (!settings.reminders_enabled && !input.dry_run) return json({ skipped: 'disabled' });
+  const inactivity = await runInactivity(db, input, settings, berlinDate(now));
+  if (!settings.reminders_enabled && !input.dry_run) return json({ skipped: 'disabled', inactivity });
   const today = berlinDate(now);
   const from = shiftDate(today, -LOOKBACK_DAYS), to = shiftDate(today, -1);
   const dry = !!input.dry_run;
@@ -228,7 +229,45 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
   }
   await logPlan(planMailLogKeys(planResults), 'pl_mail');
 
-  return json({ pushed, mailed, removed_subscriptions: removed, hours_check: hoursCheck, ...((folderPushes.length || planPushes.length) && !vapid ? { push_skipped: 'vapid_not_configured' } : {}) });
+  return json({ pushed, mailed, removed_subscriptions: removed, hours_check: hoursCheck, inactivity, ...((folderPushes.length || planPushes.length) && !vapid ? { push_skipped: 'vapid_not_configured' } : {}) });
+}
+
+// Automatische Abmeldung (migration 20261224): only with the switch auto_deregister_enabled (a dry run lists it anyway).
+// 4 weeks → person + Personalteam, 1 week before → Vorwarnung, due → inactive + Personalteam. inactivity_notices keeps
+// every message to once per person, stage and episode. Never fails the daily run.
+async function runInactivity(db: Db, input: Input, settings: Record<string, unknown>, today: string) {
+  if (!settings.auto_deregister_enabled && !input.dry_run) return { skipped: 'disabled' };
+  try {
+    const { data: rows, error } = await db.rpc('inactivity_watch', { p_today: today });
+    if (error) throw error;
+    if (!rows || !rows.length) return { people: 0 };
+    const { data: sentRows, error: sErr } = await db.from('inactivity_notices').select('user_id, stage, since').in('user_id', rows.map((r: Db) => r.user_id));
+    if (sErr) throw sErr;
+    const { data: team, error: tErr } = await db.from('app_users').select('id').eq('personalteam', true).not('is_active', 'is', false);
+    if (tErr) throw tErr;
+    const plan = inactivityPlan(rows, new Set((sentRows || []).map((s: Db) => `${s.user_id}|${s.stage}|${s.since}`)), (team || []).map((u: Db) => u.id));
+    if (input.dry_run) return { dry_run: true, enabled: settings.auto_deregister_enabled, ...plan };
+    let done: string[] = [];
+    if (plan.deregister.length) {
+      const { data: ids, error: dErr } = await db.rpc('deregister_inactive', { p_ids: plan.deregister, p_today: today });
+      if (dErr) throw dErr;
+      done = (ids || []).map((x: Db) => (typeof x === 'string' ? x : x.deregister_inactive));
+    }
+    // a person the database did not set inactive (activity came in meanwhile) gets no „abgemeldet“ message and no log
+    const skip = new Set(plan.deregister.filter((id: string) => !done.includes(id)));
+    const pushes = plan.pushes.filter((p: Db) => !(p.stage === 'abgemeldet' && skip.has(p.about)));
+    let pushed = 0;
+    if (vapidReady()) for (const p of pushes) pushed += (await pushTo(db, p.user_id, { title: p.title, body: p.body, url: p.url })).ok;
+    const log = plan.log.filter((l: Db) => !(l.stage === 'abgemeldet' && skip.has(l.user_id)));
+    if (log.length) {
+      const { error: lErr } = await db.from('inactivity_notices').upsert(log, { ignoreDuplicates: true });
+      if (lErr) console.error('send-reminders: inactivity log failed', lErr);
+    }
+    return { people: rows.length, deregistered: done.length, pushed };
+  } catch (e) {
+    console.error('send-reminders: inactivity failed', e);
+    return { error: 'failed' };
+  }
 }
 
 // "Check mal deine Stunden" (Jenni, 25.11.2026): once a month to everyone with push (not Gast), logged per person in
@@ -328,7 +367,8 @@ async function runTest(db: Db, input: Input, now: Date, isAdmin: boolean) {
   if (!isAdmin) return json({ error: 'forbidden' }, 403);
   if (!input.user_id) return json({ error: 'missing_input' }, 400);
   if (!vapidReady()) return json({ error: 'vapid_not_configured' }, 500);
-  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()), { now: true })) // the Admin's test: at once, also at night);
+  // the Admin's test: at once, also at night
+  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()), { now: true })));
 }
 
 Deno.serve(async (req) => {

@@ -15,6 +15,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   availability_for_all: false,
   department_mail_enabled: true,
   department_mail_test_mode: true,
+  auto_deregister_enabled: false, // send-reminders: automatische Abmeldung nach inactive_months (migration 20261224)
   // protocol area → department (lager | logistik | tischlerei | stoffe | floristik | '' = no mail)
   department_routes: Object.freeze({ logistik: 'lager', mobiliar: 'lager', tischlerei: '', stoffe: 'stoffe', floristik: 'floristik' }),
   // department → address ('' = no mail); only @peterluebbert.de, checked again in send-protocol-mail
