@@ -186,7 +186,7 @@ function mitEditSummaryText(v) {
     work: join([v.functions.length ? v.functions.join(', ') : 'noch keine Funktion', v.level ? 'Stufe ' + v.level : '', v.avail ? 'trägt Verfügbarkeit ein' : '']),
     pay: join([v.type, v.rate ? String(v.rate).replace('.', ',') + ' €/h' : '', v.limit ? 'Grenze ' + v.limit + ' €' : '']),
     status: join([v.paused ? 'pausiert bis ' + mitDe(v.paused) : '', v.term ? 'befristet bis ' + mitDe(v.term) : '']) || 'aktiv, unbefristet',
-    rights: join([v.role, v.personaler ? 'Personaler' : '', v.team ? 'Personalteam' : ''])
+    rights: join([v.role, v.team ? 'Personalteam' : ''])
   };
 }
 function mitEditSummary() {
@@ -200,7 +200,7 @@ function mitEditSummary() {
     level: cur ? mitLevelLabel(cur.level) : '', avail: on('edit-worker-avail'), type: sel('edit-worker-type'),
     rate: money ? val('edit-worker-rate-conni') : '', limit: money ? val('edit-worker-income-limit') : '',
     paused: val('edit-worker-paused'), term: val('edit-worker-term'),
-    role: sel('edit-worker-role'), personaler: on('edit-worker-sees-interest'), team: on('edit-worker-team') });
+    role: sel('edit-worker-role'), team: on('edit-worker-team') });
   Object.keys(t).forEach(function(k) { var el = document.getElementById('ew-sum-' + k); if (el) el.textContent = t[k]; });
 }
 function mitWireEditSummary() {

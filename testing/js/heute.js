@@ -248,7 +248,7 @@ async function renderHeuteOffice(seq) {
 }
 
 // Ausfälle (protocol_attendance, migration 20261210): kurzfristig abgesagt, krank, nicht erschienen of the last 3 days,
-// for Admin, PL, „Personaler“ and the Personalteam (the RPC checks it). Missing RPC or no rows → nothing shown.
+// for Admin, PL and the Personalteam (the RPC checks it). Missing RPC or no rows → nothing shown.
 var HEUTE_ATT_LABELS = { abgesagt: 'kurzfristig abgesagt', krank: 'krank', nicht_erschienen: 'nicht erschienen' };
 function heuteAusfallHtml(rows) {
   if (!rows || !rows.length) return '';

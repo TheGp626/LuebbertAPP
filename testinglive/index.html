@@ -987,13 +987,11 @@
                 <option value="Admin">Admin</option>
                 <option value="Gast">Gast (nur Produkte und Ordner)</option>
               </select><small class="ew-hint">Bestimmt, was die Person in der App sieht</small></label>
-            <div id="edit-worker-planung-field" style="display:none;">
-              <label class="ew-switch"><span><b>Personaler</b><small>Plant die Woche, entscheidet Meldungen, veröffentlicht</small></span>
-                <input type="checkbox" class="ui-switch" id="edit-worker-sees-interest"></label>
-            </div>
+            <!-- „Personaler“ is the same switch as Personalteam since 02.12. (migration 20261228); kept hidden for the save code -->
+            <div id="edit-worker-planung-field" hidden><input type="checkbox" id="edit-worker-sees-interest"></div>
             <div id="edit-worker-team-field" style="display:none;">
-              <label class="ew-switch"><span><b>Personalteam</b><small>Bekommt die Meldungen zu Ausfällen, sieht Anwesenheit und Bewertungen</small></span>
-                <input type="checkbox" class="ui-switch" id="edit-worker-team"></label>
+              <label class="ew-switch"><span><b>Personalteam</b><small>Plant die Woche, entscheidet Meldungen, bekommt die Ausfall-Meldungen, sieht Anwesenheit und Bewertungen</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-team" onchange="document.getElementById('edit-worker-sees-interest').checked = this.checked"></label>
             </div>
           </div>
         </details>
@@ -1024,7 +1022,7 @@
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=23"></script>
-  <script src="js/mitarbeiter.js?v=19"></script>
+  <script src="js/mitarbeiter.js?v=20"></script>
   <script src="js/stundenzettel.js?v=45"></script>
   <script src="js/protokoll.js?v=81"></script>
   <script src="js/erinnerung.js?v=15"></script>
@@ -1041,7 +1039,7 @@
   <script src="js/home.js?v=14"></script>
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
-  <script src="js/heute.js?v=13"></script>
+  <script src="js/heute.js?v=14"></script>
   <script src="js/dashboard.js?v=88"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
