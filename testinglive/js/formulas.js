@@ -239,15 +239,32 @@ function personCostRate(user, pos, date) {
     (pos ? personnelRate(pos) || null : null);
 }
 
-// Levels of everyone the caller may read (office: all, MA: own row); missing column → nothing (rates as before)
+// ── Funktionen (migration 20261227): what someone can do, several per person; the app role (rights) stays one ──
+var PERSON_FUNCTIONS = ['Hand', 'Senior Hand', 'AL', 'Fahrer', 'Sprinter'];
+var _personFunctions = {}; // user id → functions, filled by loadPayLevels; a functions array on the user row itself wins
+function personFunctions(u) {
+  var f = u && (Array.isArray(u.functions) ? u.functions : _personFunctions[u.id]);
+  if (Array.isArray(f)) return f;
+  return u && u.can_drive ? ['Fahrer'] : []; // before the migration: only „Kann Fahrer“ is known
+}
+function hasFunction(u, f) { return personFunctions(u).indexOf(f) !== -1; }
+
+// Levels and functions of everyone the caller may read (office: all, MA: own row); a missing column → as before
 function loadPayLevels() {
   if (typeof supabaseClient === 'undefined') return Promise.resolve();
-  return supabaseClient.from('app_users').select('id, pay_levels').then(function(r) {
-    if (r.error) return;
-    var m = {};
-    (r.data || []).forEach(function(u) { if (Array.isArray(u.pay_levels) && u.pay_levels.length) m[u.id] = u.pay_levels; });
-    _payLevels = m;
-  }, function() {});
+  var keep = function(r) {
+    if (r.error) return false;
+    var lv = {}, fn = {};
+    (r.data || []).forEach(function(u) {
+      if (Array.isArray(u.pay_levels) && u.pay_levels.length) lv[u.id] = u.pay_levels;
+      if (Array.isArray(u.functions)) fn[u.id] = u.functions;
+    });
+    _payLevels = lv; _personFunctions = fn;
+    return true;
+  };
+  return supabaseClient.from('app_users').select('id, pay_levels, functions').then(function(r) {
+    if (!keep(r)) return supabaseClient.from('app_users').select('id, pay_levels').then(keep); // before migration funktionen
+  }).then(null, function() {});
 }
 
 // Minijob/Midijob: Satz intern is always Lohn Conni + the employer charges Lübbert pays on top (Einstellungen,

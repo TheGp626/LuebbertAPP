@@ -157,6 +157,58 @@ function mitIdleWatch(workers, last, today, months) {
   });
 }
 
+// ── Funktionen als Chips im Editor; Fahrer / Sprinter also set the hidden „Kann Fahrer“ / „Sprinter-Erfahrung“ boxes ──
+function mitRenderFunctions() {
+  var box = document.getElementById('edit-worker-functions');
+  if (!box) return;
+  var all = _mitFunctionsLoaded !== undefined ? PERSON_FUNCTIONS : ['Fahrer', 'Sprinter'];
+  box.innerHTML = all.map(function(f) {
+    var on = _mitFunctions.indexOf(f) !== -1;
+    return '<button type="button" class="ui-chip' + (on ? ' ui-chip-on' : '') + '" aria-pressed="' + on + '" onclick="mitToggleFunction(\'' + f + '\')">' + mitEsc(f) + '</button>';
+  }).join('');
+  var cd = document.getElementById('edit-worker-can-drive'), sp = document.getElementById('edit-worker-sprinter');
+  if (cd) cd.checked = _mitFunctions.indexOf('Fahrer') !== -1;
+  if (sp) sp.checked = _mitFunctions.indexOf('Sprinter') !== -1;
+}
+function mitToggleFunction(f) {
+  var i = _mitFunctions.indexOf(f);
+  if (i === -1) _mitFunctions = PERSON_FUNCTIONS.filter(function(x) { return x === f || _mitFunctions.indexOf(x) !== -1; });
+  else _mitFunctions.splice(i, 1);
+  mitRenderFunctions();
+  mitEditSummary();
+}
+
+// One line per group header: what is set inside, so a folded group hides nothing
+function mitEditSummaryText(v) {
+  var join = function(a) { return a.filter(Boolean).join(' · '); };
+  return {
+    person: join([v.email || 'keine E-Mail', v.minor ? 'unter 18' : '']),
+    work: join([v.functions.length ? v.functions.join(', ') : 'noch keine Funktion', v.level ? 'Stufe ' + v.level : '', v.avail ? 'trägt Verfügbarkeit ein' : '']),
+    pay: join([v.type, v.rate ? String(v.rate).replace('.', ',') + ' €/h' : '', v.limit ? 'Grenze ' + v.limit + ' €' : '']),
+    status: join([v.paused ? 'pausiert bis ' + mitDe(v.paused) : '', v.term ? 'befristet bis ' + mitDe(v.term) : '']) || 'aktiv, unbefristet',
+    rights: join([v.role, v.personaler ? 'Personaler' : '', v.team ? 'Personalteam' : ''])
+  };
+}
+function mitEditSummary() {
+  var val = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };
+  var on = function(id) { var el = document.getElementById(id); return !!(el && el.checked); };
+  var sel = function(id) { var el = document.getElementById(id); return el && el.selectedIndex >= 0 ? el.options[el.selectedIndex].textContent : ''; };
+  var today = localDateStr(), cur = null;
+  (_mitLevels || []).forEach(function(e) { if (!cur || (e.from <= today && (cur.from > today || e.from > cur.from))) cur = e; });
+  var money = typeof canSeeCosts !== 'function' || canSeeCosts(currentUser); // the €-fields are cost-only
+  var t = mitEditSummaryText({ email: val('edit-worker-email'), minor: on('edit-worker-minor'), functions: _mitFunctions || [],
+    level: cur ? mitLevelLabel(cur.level) : '', avail: on('edit-worker-avail'), type: sel('edit-worker-type'),
+    rate: money ? val('edit-worker-rate-conni') : '', limit: money ? val('edit-worker-income-limit') : '',
+    paused: val('edit-worker-paused'), term: val('edit-worker-term'),
+    role: sel('edit-worker-role'), personaler: on('edit-worker-sees-interest'), team: on('edit-worker-team') });
+  Object.keys(t).forEach(function(k) { var el = document.getElementById('ew-sum-' + k); if (el) el.textContent = t[k]; });
+}
+function mitWireEditSummary() {
+  var m = document.getElementById('edit-worker-modal');
+  if (m && !m._ewWired) { m._ewWired = true; m.addEventListener('input', mitEditSummary); m.addEventListener('change', mitEditSummary); }
+  mitEditSummary();
+}
+
 // ── Stufen (Vergütungsordnung, js/formulas.js PAY_LEVELS) ──
 // Sets the level from the 1st of `month` ('YYYY-MM'); an entry of the same month is replaced. probation: Bewährungszeit of
 // one month (shown in the profile, until the day before the next month's same day). → new list, newest first
@@ -180,8 +232,9 @@ function mitAddPayLevel() {
   if (!/^\d{4}-\d{2}$/.test(m || '') || PAY_LEVELS.indexOf(l) === -1) { showToast('Bitte Stufe und Monat wählen'); return; }
   _mitLevels = mitSetPayLevel(_mitLevels, m, l, !!(document.getElementById('edit-worker-level-probation') || {}).checked);
   mitRenderPayLevels();
+  mitEditSummary();
 }
-function mitRemovePayLevel(i) { _mitLevels.splice(i, 1); mitRenderPayLevels(); }
+function mitRemovePayLevel(i) { _mitLevels.splice(i, 1); mitRenderPayLevels(); mitEditSummary(); }
 
 // ── B: Unbekannte Namen ──
 // Same key as the server (lower(btrim(name)))
@@ -703,8 +756,13 @@ function mitMinorToggle() {
 
 // „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved.
 // Same for „Personalteam“ (migration personalteam), shown to Admin only (the database lets only Admin change it)
-var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded, _mitLevelsLoaded, _mitLevels;
+var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded, _mitLevelsLoaded, _mitLevels, _mitFunctionsLoaded, _mitFunctions;
 function mitLoadPaused(worker) {
+  // Funktionen as chips (migration funktionen); before it only Fahrer (can_drive) and Sprinter (sprinter_experience) exist
+  _mitFunctionsLoaded = worker && Array.isArray(worker.functions) ? JSON.stringify(worker.functions) : undefined;
+  _mitFunctions = _mitFunctionsLoaded !== undefined ? JSON.parse(_mitFunctionsLoaded)
+    : [worker && worker.can_drive ? 'Fahrer' : null, worker && worker.sprinter_experience ? 'Sprinter' : null].filter(Boolean);
+  document.querySelectorAll('#edit-worker-modal .ew-group').forEach(function(g, i) { g.open = i < 2; }); // Person and Einsatz open
   var lf = document.getElementById('edit-worker-level-field');
   _mitLevelsLoaded = worker && Array.isArray(worker.pay_levels) ? JSON.stringify(worker.pay_levels) : undefined;
   _mitLevels = _mitLevelsLoaded === undefined ? [] : JSON.parse(_mitLevelsLoaded);
@@ -732,6 +790,8 @@ function mitLoadPaused(worker) {
 
 async function mitLoadEditExtras(worker) {
   mitLoadPaused(worker);
+  mitRenderFunctions();
+  mitWireEditSummary(); // after every field is filled; again below once „unter 18“ is known
   var field = document.getElementById('edit-worker-minor-field'), box = document.getElementById('edit-worker-minor');
   var photo = document.getElementById('edit-worker-photo-btn');
   _mitMinorLoaded = null;
@@ -751,6 +811,7 @@ async function mitLoadEditExtras(worker) {
   if (birth) { birth.value = _mitBirthLoaded; birth.max = localDateStr(); }
   field.style.display = '';
   mitMinorToggle();
+  mitEditSummary();
 }
 
 // Checked before anything is saved: a birthday that is already 18 years ago cannot go with the tick
@@ -767,6 +828,7 @@ async function mitSaveEditExtras(workerId) {
   var mb = document.getElementById('edit-worker-team');
   if (_mitTeamLoaded !== undefined && mb && mb.checked !== _mitTeamLoaded) patch.personalteam = mb.checked;
   if (_mitLevelsLoaded !== undefined && JSON.stringify(_mitLevels) !== _mitLevelsLoaded) patch.pay_levels = _mitLevels;
+  if (_mitFunctionsLoaded !== undefined && JSON.stringify(_mitFunctions) !== _mitFunctionsLoaded) patch.functions = _mitFunctions;
   [['edit-worker-licence', 'driving_licence'], ['edit-worker-sprinter', 'sprinter_experience']].forEach(function(f) {
     var el = document.getElementById(f[0]);
     if (_mitSprinterLoaded !== undefined && el && el.checked !== _mitSprinterLoaded[f[1]]) patch[f[1]] = el.checked;
@@ -800,7 +862,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitSetPayLevel: mitSetPayLevel, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitSetPayLevel: mitSetPayLevel, mitEditSummaryText: mitEditSummaryText, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };

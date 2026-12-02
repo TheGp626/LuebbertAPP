@@ -163,13 +163,14 @@ function wpProtButton(s, cls) {
 // Fahrer slot only with the "Kann Fahrer" switch, MA/Zenjob/ROCKiT/other slots for everyone
 function wpSlotFits(role, who) {
   who = who || {};
-  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(who.role) !== -1;
+  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(who.role) !== -1 || (who.functions || []).indexOf('AL') !== -1; // or the function AL
   if (role === 'Fahrer') return !!who.canDrive;
   return true;
 }
 
 function wpWho() {
-  return { role: typeof userRole !== 'undefined' ? userRole : null, canDrive: !!window.currentUserCanDrive };
+  return { role: typeof userRole !== 'undefined' ? userRole : null, canDrive: !!window.currentUserCanDrive,
+    functions: typeof personFunctions === 'function' && typeof currentUser !== 'undefined' && currentUser ? personFunctions({ id: currentUser.id }) : [] };
 }
 
 function wpCanApply(s, me, today, who) {

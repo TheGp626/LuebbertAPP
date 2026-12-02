@@ -84,6 +84,13 @@ function pdfStr(v, fallback) {
 // user list has loaded doesn't bill fest staff as frei.
 // Stored position "<Funktion> <Typ>" (e.g. "MA Minijob"): type of the row → the person's employment type →
 // legacy fest flag (old drafts, old cached user lists) → Minijob. Temp/agency workers are Minijob.
+// Default function for a person picked into a row: AL or Fahrer when that is all they do (no Hand / Senior Hand), else null
+function protDefaultFunction(u) {
+  var f = typeof personFunctions === 'function' ? personFunctions(u) : [];
+  if (f.indexOf('Hand') !== -1 || f.indexOf('Senior Hand') !== -1) return null;
+  return f.indexOf('AL') !== -1 ? 'AL' : f.indexOf('Fahrer') !== -1 ? 'Fahrer' : null;
+}
+
 function protBasePos(p, users) {
   if (['AL', 'MA', 'Fahrer'].indexOf(p.pos) === -1) return p.pos;
   if (p.isTemp || !p.userId) return positionKey(p.pos, 'Minijob');
@@ -1211,6 +1218,8 @@ function updateProtPersonnel(idx, field, val) {
     if (u) { protState.personnel[idx].name = u.full_name || u.email; protState.personnel[idx].fest = !!u.is_fest; protState.personnel[idx].type = u.employment_type || null; }
     else { delete protState.personnel[idx].fest; protState.personnel[idx].type = null; }
     delete protState.personnel[idx].legacy;
+    var defPos = u && protState.personnel[idx].pos === 'MA' ? protDefaultFunction(u) : null; // only AL / only Fahrer → that function
+    if (defPos) { protState.personnel[idx].pos = defPos; renderProtPersonnel(); }
   }
   if (field === 'pos') { // another function: the person's current type applies
     delete protState.personnel[idx].legacy;
