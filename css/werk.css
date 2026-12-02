@@ -701,6 +701,40 @@ body:not(.w-has-tabbar) .view-as-chip { bottom: calc(16px + env(safe-area-inset-
 #fahr-sheet .fahr-t { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 6px; align-items: center; font-size: 13px; color: var(--w-muted); }
 #fahr-sheet .fahr-t input { grid-column: 1 / span 2; width: 100%; }
 #fahr-sheet .fahr-t .ui-chip { grid-row: 1; grid-column: 2; justify-self: end; min-height: 28px; padding: 2px 10px; font-size: 12px; }
-.fahr-pend { cursor: default; gap: 10px; }
-.fahr-today { background: var(--w-card); border-radius: var(--w-r-card); padding: 16px; margin: 4px 0 8px; display: grid; gap: 12px; }
-.fahr-today-line { font-size: 16px; font-weight: 600; color: var(--w-ink); }
+/* Tab „Fahrten“: the day as a route line (Beginn → stops → Feierabend), the one bold element; the rest stays plain */
+.fahr-card { background: var(--w-card); border-radius: var(--w-r-card); padding: 16px; margin: 4px 0 12px; }
+.fahr-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.fahr-card-head b { display: block; font-size: 17px; font-weight: 700; color: var(--w-ink); }
+.fahr-card-head small { display: block; font-size: 13px; color: var(--w-muted); margin-top: 2px; }
+.fahr-card-today .fahr-card-head b { font-size: 22px; }
+.fahr-card-empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 28px 20px 20px; }
+.fahr-card-empty .ui-ico { width: 40px; height: 40px; color: var(--w-accent); margin-bottom: 4px; }
+.fahr-card-empty b { font-size: 18px; color: var(--w-ink); }
+.fahr-card-empty small { font-size: 14px; color: var(--w-muted); margin-bottom: 10px; }
+.fahr-tl { list-style: none; margin: 0; padding: 0; }
+.fahr-tl li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 14px 26px; font-size: 15px; color: var(--w-ink); }
+.fahr-tl li:last-child { padding-bottom: 0; }
+.fahr-tl li::before { content: ''; position: absolute; left: 3px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--w-accent-strong); }
+.fahr-tl li:not(:last-child)::after { content: ''; position: absolute; left: 7px; top: 17px; bottom: 0; width: 2px; background: var(--w-accent); opacity: .45; }
+.fahr-tl-start, .fahr-tl-end, .fahr-tl-open { color: var(--w-muted); font-size: 14px; }
+.fahr-tl .fahr-tl-start::before, .fahr-tl .fahr-tl-end::before { width: 12px; height: 12px; left: 2px; top: 4px; border-radius: 3px; }
+.fahr-tl .fahr-tl-open::before { background: var(--w-card); border: 2px solid var(--w-accent-strong); width: 8px; height: 8px; }
+.fahr-tl-stop .fahr-tl-label { font-weight: 600; }
+.fahr-tl-time { font-variant-numeric: tabular-nums; color: var(--w-muted); white-space: nowrap; }
+.fahr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.fahr-actions .ui-btn-block { grid-column: 1 / -1; }
+.fahr-section-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 8px; }
+.fahr-list { background: var(--w-card); border-radius: var(--w-r-card); overflow: hidden; }
+.fahr-day { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--w-line); background: none; text-align: left; font: inherit; color: var(--w-ink); cursor: pointer; }
+.fahr-day:last-child { border-bottom: 0; }
+.fahr-day:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fahr-date { display: grid; justify-items: center; min-width: 44px; }
+.fahr-date b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.fahr-date small { font-size: 12px; color: var(--w-muted); }
+.fahr-day-main { flex: 1; min-width: 0; }
+.fahr-day-main b { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fahr-day-main small { display: block; font-size: 13px; color: var(--w-muted); margin-top: 2px; }
+.fahr-none { padding: 4px 2px 12px; }
+/* Text button (links like „Tag nachtragen“, „löschen“): was used without a style */
+.ui-textbtn { all: unset; display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--w-accent-text, var(--accent)); cursor: pointer; }
+.ui-textbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }

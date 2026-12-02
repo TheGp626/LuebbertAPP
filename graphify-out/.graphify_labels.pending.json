@@ -1,7 +1,7 @@
 {
   "0": "plEditRow",
   "1": "wochenplan.js",
-  "13": "Review Focus",
+  "13": "plRender",
   "22": "saveProtDraft",
   "23": "nav.js",
   "25": "saveDashProtEdit",
@@ -54,7 +54,5 @@
   "115": "20261226_auto_abmeldung_cron.sql",
   "116": "protSaveArchive",
   "117": "plSaveSheet",
-  "118": "plToParsed",
-  "119": "plOpenOther",
   "120": "escapeHtml"
 }

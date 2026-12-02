@@ -26,3 +26,12 @@ test('fahrLine: running day vs finished day', () => {
   assert.equal(run('fahrLine({ start_time: "07:00:00", end_time: null, stops: [{ place: "Lager" }], vehicle: "LKW" })'), 'läuft seit 07:00 · Lager · LKW');
   assert.equal(run('fahrLine({ start_time: "07:00:00", end_time: "15:30:00", stops: [] })'), '07:00–15:30');
 });
+
+test('fahrTimeline / fahrHours: Beginn, stops with an–ab, Feierabend or unterwegs', () => {
+  const day = '{ start_time: "07:00:00", end_time: "15:30:00", pause_mins: 30, stops: [{ place: "Lager", from: "07:00", to: "07:30" }, { place: "Estrel", from: "08:10", to: null }] }';
+  assert.deepEqual(run('fahrTimeline(' + day + ')').map(n => n.kind + ':' + n.label + ':' + n.time),
+    ['start:Beginn:07:00', 'stop:Lager:07:00–07:30', 'stop:Estrel:08:10', 'end:Feierabend:15:30']);
+  assert.equal(run('fahrHours(' + day + ')'), '8 h');
+  assert.equal(run('fahrTimeline({ start_time: "07:00", end_time: null, stops: [] })').pop().kind, 'open');
+  assert.equal(run('fahrHours({ start_time: "07:00", end_time: null })'), '');
+});
