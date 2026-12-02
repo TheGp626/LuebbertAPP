@@ -147,3 +147,16 @@ test('mitFixedTermEnding: within 3 months or already over, soonest first', () =>
     { id: 'c', full_name: 'C', fixed_term_until: '2026-11-01' }, { id: 'd', full_name: 'D', fixed_term_until: '2026-12-01', is_active: false }, { id: 'e', full_name: 'E' }];
   assert.deepEqual(M.mitFixedTermEnding(w, '2026-11-30').map(r => [r.id, r.past]), [['c', true], ['a', false]]);
 });
+
+test('mitIdleWatch: gelb from 4 weeks, Vorwarnung in the last week, fällig after the months', () => {
+  const w = [
+    { id: 'a', full_name: 'A', employment_type: 'Minijob' }, { id: 'b', full_name: 'B', employment_type: 'Minijob' },
+    { id: 'c', full_name: 'C', employment_type: 'Minijob' }, { id: 'd', full_name: 'D', employment_type: 'Minijob' },
+    { id: 'e', full_name: 'E', employment_type: 'Fest' }, { id: 'f', full_name: 'F', employment_type: 'Minijob', keep_until: '2026-12-10' },
+  ];
+  const last = { a: '2026-11-20', b: '2026-11-01', c: '2026-10-07', d: '2026-09-30', e: '2026-01-01', f: '2026-01-01' };
+  const r = M.mitIdleWatch(w, last, '2026-12-02', 2);
+  // a: 12 days → not listed; b: 31 days → gelb, Abmeldung 01.01.; c: Abmeldung 07.12. (within 7 days) → bald; d: 30.11. → fällig
+  assert.deepEqual(r.map(x => [x.id, x.stage, x.due]), [['d', 'faellig', '2026-11-30'], ['c', 'bald', '2026-12-07'], ['b', 'gelb', '2027-01-01']]);
+  assert.deepEqual(M.mitIdleWatch(w, { b: '2026-11-05' }, '2026-12-02', 2).map(x => x.id).includes('b'), false); // 27 days
+});
