@@ -57,8 +57,8 @@ async function fetchAppUsers() {
 }
 
 // Returns the effective internal hourly rate for a registered employee in a given position.
-// Priority: role-specific rate_internal → general hourly_rate_internal → undefined (use template)
-function getEffectivePersonnelRate(basePos, userId) {
+// Priority: role-specific rate_internal → (from 2027, with date) by level → general hourly_rate_internal → undefined (template)
+function getEffectivePersonnelRate(basePos, userId, date) {
   if (!userId) return undefined;
   var user = appUsers.find(function(u) { return u.id === userId; });
   if (!user) return undefined;
@@ -67,6 +67,8 @@ function getEffectivePersonnelRate(basePos, userId) {
       user.role_rates.find(function(r) { return roleRateMatches(r.role, basePos); });
     if (match && parseFloat(match.rate_internal) > 0) return parseFloat(match.rate_internal);
   }
+  var lv = typeof levelCostRate === 'function' ? levelCostRate(user, basePos, date) : null;
+  if (lv) return lv;
   if (parseFloat(user.hourly_rate_internal) > 0) return parseFloat(user.hourly_rate_internal);
   return undefined;
 }
@@ -1351,7 +1353,7 @@ function protCostLines(state, date, holiday) {
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v !== null && b !== null && effB > v) {
       var basePos = protBasePos(p, appUsers);
-      var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId) : undefined;
+      var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId, date) : undefined;
       var amount = 0;
       calcSplitShiftCosts(basePos, date, holiday, v, effB, pa, customRate).forEach(function(c) { amount += c.hrs * c.rate; });
       lines.push({ label: (p.name || p.tempName || 'Person') + ' (' + (p.pos || '') + ')', amount: amount });
@@ -2944,7 +2946,7 @@ function buildProtPdfDoc(entry, opts) {
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v === null || b === null || effB <= v) return;
     var basePos = protBasePos(p, appUsers);
-    var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId) : undefined;
+    var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId, calcDate) : undefined;
     calcSplitShiftCosts(basePos, calcDate, !!entry.holiday, v, effB, pa, customRate).forEach(function(c) {
       var sub = c.hrs * c.rate;
       doc.text('- ' + (p.name || '—') + ' (' + c.desc + '): ' + c.hrs.toFixed(2) + 'h x ' + c.rate.toFixed(2) + ' EUR = ' + sub.toFixed(2) + ' EUR', ml + 5, y); y += 4;

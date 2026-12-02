@@ -160,3 +160,12 @@ test('mitIdleWatch: gelb from 4 weeks, Vorwarnung in the last week, fällig afte
   assert.deepEqual(r.map(x => [x.id, x.stage, x.due]), [['d', 'faellig', '2026-11-30'], ['c', 'bald', '2026-12-07'], ['b', 'gelb', '2027-01-01']]);
   assert.deepEqual(M.mitIdleWatch(w, { b: '2026-11-05' }, '2026-12-02', 2).map(x => x.id).includes('b'), false); // 27 days
 });
+
+test('mitSetPayLevel: from the 1st of the month, same month replaced, Bewährung one month, newest first', () => {
+  let l = M.mitSetPayLevel([], '2027-01', 'Hand', false);
+  assert.deepEqual(l, [{ from: '2027-01-01', level: 'Hand' }]);
+  l = M.mitSetPayLevel(l, '2027-04', 'Senior Hand', true);
+  assert.deepEqual(l[0], { from: '2027-04-01', level: 'Senior Hand', probation_until: '2027-04-30' });
+  l = M.mitSetPayLevel(l, '2027-04', 'AL', false);
+  assert.deepEqual(l.map(e => e.from + ' ' + e.level), ['2027-04-01 AL', '2027-01-01 Hand']);
+});

@@ -160,3 +160,33 @@ test('dayPaidMins: 3-Stunden-Tageslogik', () => {
   assert.deepEqual(d([{ start: '08:00', end: '10:00' }, { start: '10:15', end: '11:00', travel: 60 }, { start: '', end: '' }]), { paid: [120, 60, 0], total: 180 });
   assert.deepEqual(d([]), { paid: [], total: 0 });
 });
+
+test('Stufen ab 01.01.2027: level replaces the general Lohn, own function rate wins, AL rate only as AL', () => {
+  const r = (u, pos, d) => vm.runInContext('personPayRate(' + JSON.stringify(u) + ', ' + JSON.stringify(pos) + ', ' + JSON.stringify(d) + ')', ctx);
+  const c = (u, pos, d) => vm.runInContext('personCostRate(' + JSON.stringify(u) + ', ' + JSON.stringify(pos) + ', ' + JSON.stringify(d) + ')', ctx);
+  const hand = { employment_type: 'Minijob', hourly_rate_conni: '21', pay_levels: [{ from: '2027-01-01', level: 'Hand' }] };
+  assert.equal(r(hand, 'MA Minijob', '2026-12-31'), 21);  // before 2027: as today
+  assert.equal(r(hand, 'MA Minijob', '2027-01-05'), 17);  // level replaces the general Lohn
+  assert.equal(r(hand, 'MA Minijob'), 21);                // no date → as today
+  assert.equal(r(hand, 'AL Minijob', '2027-01-05'), 25);  // as AL in this shift → AL rate
+  const al = { employment_type: 'Midijob', pay_levels: [{ from: '2027-01-01', level: 'AL' }] };
+  assert.equal(r(al, 'AL Midijob', '2027-02-01'), 25);
+  assert.equal(r(al, 'MA Midijob', '2027-02-01'), 20);    // AL working without lead → Senior rate
+  const free = { employment_type: 'Rechnung', pay_levels: [{ from: '2027-01-01', level: 'AL' }] };
+  assert.equal(r(free, 'AL Rechnung', '2027-02-01'), 35);
+  assert.equal(r(free, 'MA Rechnung', '2027-02-01'), 25);
+  // own rate for the function wins (e.g. a Schüler keeps 17 €), other functions follow the level
+  const kid = { employment_type: 'Minijob', role_rates: [{ role: 'MA Minijob', rate_conni: 17 }], pay_levels: [{ from: '2027-01-01', level: 'Schüler' }] };
+  assert.equal(r(kid, 'MA Minijob', '2027-03-01'), 17);
+  assert.equal(r({ employment_type: 'Minijob', pay_levels: [{ from: '2027-01-01', level: 'Schüler' }] }, 'MA Minijob', '2027-03-01'), 15);
+  // a change on the 1st of a month; the newest entry up to the day counts
+  const up = { employment_type: 'Minijob', pay_levels: [{ from: '2027-03-01', level: 'Senior Hand' }, { from: '2027-01-01', level: 'Hand' }] };
+  assert.equal(r(up, 'MA Minijob', '2027-02-28'), 17);
+  assert.equal(r(up, 'MA Minijob', '2027-03-01'), 20);
+  // Fest / Praktikum: never a rate; Fahrer: no level rate
+  assert.equal(r({ employment_type: 'Fest', pay_levels: [{ from: '2027-01-01', level: 'AL' }] }, 'AL Fest', '2027-02-01'), null);
+  assert.equal(r({ employment_type: 'Minijob', pay_levels: [{ from: '2027-01-01', level: 'AL' }] }, 'Fahrer Minijob', '2027-02-01'), null);
+  // internal cost: Minijob level Lohn + 32,7 %, Rechnung = the rate
+  assert.equal(c(hand, 'MA Minijob', '2027-01-05'), 22.56);
+  assert.equal(c(free, 'AL Rechnung', '2027-02-01'), 35);
+});

@@ -1095,8 +1095,8 @@ async function loadDashboardWorkers() {
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
-    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience');
-    if (uErr && /personalteam|driving_licence|sprinter_experience/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
+    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels');
+    if (uErr && /personalteam|driving_licence|sprinter_experience|pay_levels/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
     if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
     if (uErr) throw uErr;
     
@@ -1178,7 +1178,7 @@ async function renderWorkerShifts() {
 function dashWorkerMoney(shifts, worker) {
   var pay = 0, cost = 0, anyPay = false, anyCost = false, unpaid = 0, pr = {}, cr = {}, pos = {}, paid = dashDayPaid(shifts);
   (shifts || []).forEach(function(s) {
-    var m = dashShiftNetMins(s, paid), p = personPayRate(worker, s.position_role), c = personCostRate(worker, s.position_role);
+    var d = dashShiftDate(s), m = dashShiftNetMins(s, paid), p = personPayRate(worker, s.position_role, d), c = personCostRate(worker, s.position_role, d);
     var fn = splitPosition(s.position_role).func || '—';
     pos[fn] = (pos[fn] || 0) + m;
     if (p) { anyPay = true; pay += m / 60 * p; pr[p] = true; } else unpaid++;
@@ -1227,7 +1227,7 @@ function dashMonthSummary(shifts, users, key, cutoff) {
     var r = rows[s.user_id] = rows[s.user_id] || { id: s.user_id, name: u ? u.full_name : 'Unbekannt (' + s.user_id + ')', role: u ? u.role || '' : '',
       shifts: 0, open: 0, mins: 0, rate: null, payAcc: 0, rated: false,
       limit: u && parseFloat(u.income_limit) > 0 ? parseFloat(u.income_limit) : null };
-    var m = dashShiftNetMins(s, paid), rate = u ? personPayRate(u, s.position_role) : null; // MA and AL hours can have different pay
+    var m = dashShiftNetMins(s, paid), rate = u ? personPayRate(u, s.position_role, dashShiftDate(s)) : null; // MA and AL hours can have different pay
     r.shifts++;
     if (s.status !== 'eingetragen') r.open++;
     r.mins += m;
@@ -1811,13 +1811,15 @@ var _dashRateUsers = {};
 var _dashRateUsersLoaded = false;
 
 // Same lookup as getEffectivePersonnelRate (role rate, then base rate) on a user object; undefined = none
-function dashUserRate(user, basePos) {
+function dashUserRate(user, basePos, date) {
   if (!user) return undefined;
   if (Array.isArray(user.role_rates)) {
     var match = user.role_rates.find(function(r) { return r.role === basePos; }) ||
       user.role_rates.find(function(r) { return roleRateMatches(r.role, basePos); });
     if (match && parseFloat(match.rate_internal) > 0) return parseFloat(match.rate_internal);
   }
+  var lv = levelCostRate(user, basePos, date); // from 2027 by level (same order as getEffectivePersonnelRate)
+  if (lv) return lv;
   if (parseFloat(user.hourly_rate_internal) > 0) return parseFloat(user.hourly_rate_internal);
   return undefined;
 }
@@ -1849,9 +1851,9 @@ function dashShiftCosts(date, isHoliday, s) {
   if (b <= v) return [];
   var basePos = s.position_role || 'MA frei';
   var customRate = (s.user_id && typeof getEffectivePersonnelRate === 'function')
-    ? getEffectivePersonnelRate(basePos, s.user_id) : undefined;
+    ? getEffectivePersonnelRate(basePos, s.user_id, date) : undefined;
   // Not among the active app users (deactivated, or not loaded yet): the dashboard's own copy has the rates
-  if (customRate === undefined && s.user_id) customRate = dashUserRate(_dashRateUsers[s.user_id], basePos);
+  if (customRate === undefined && s.user_id) customRate = dashUserRate(_dashRateUsers[s.user_id], basePos, date);
   return calcSplitShiftCosts(basePos, date, !!isHoliday, v, b, parseInt(s.pause_mins) || 0, customRate);
 }
 
