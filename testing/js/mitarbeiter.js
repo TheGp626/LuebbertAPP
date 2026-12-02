@@ -659,8 +659,12 @@ function mitMinorToggle() {
 
 // „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved.
 // Same for „Personalteam“ (migration personalteam), shown to Admin only (the database lets only Admin change it)
-var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded;
+var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded;
 function mitLoadPaused(worker) {
+  var sf = document.getElementById('edit-worker-sprinter-field');
+  _mitSprinterLoaded = worker && 'driving_licence' in worker ? { driving_licence: !!worker.driving_licence, sprinter_experience: !!worker.sprinter_experience } : undefined;
+  if (sf) sf.style.display = _mitSprinterLoaded === undefined ? 'none' : '';
+  if (_mitSprinterLoaded) { document.getElementById('edit-worker-licence').checked = _mitSprinterLoaded.driving_licence; document.getElementById('edit-worker-sprinter').checked = _mitSprinterLoaded.sprinter_experience; }
   var mf = document.getElementById('edit-worker-team-field'), mb = document.getElementById('edit-worker-team');
   _mitTeamLoaded = worker && 'personalteam' in worker && mitIsAdmin() ? !!worker.personalteam : undefined;
   if (mf && mb) { mf.style.display = _mitTeamLoaded === undefined ? 'none' : ''; mb.checked = !!_mitTeamLoaded; }
@@ -711,6 +715,10 @@ async function mitSaveEditExtras(workerId) {
   if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
   var mb = document.getElementById('edit-worker-team');
   if (_mitTeamLoaded !== undefined && mb && mb.checked !== _mitTeamLoaded) patch.personalteam = mb.checked;
+  [['edit-worker-licence', 'driving_licence'], ['edit-worker-sprinter', 'sprinter_experience']].forEach(function(f) {
+    var el = document.getElementById(f[0]);
+    if (_mitSprinterLoaded !== undefined && el && el.checked !== _mitSprinterLoaded[f[1]]) patch[f[1]] = el.checked;
+  });
   if (Object.keys(patch).length) {
     var pr = await supabaseClient.from('app_users').update(patch).eq('id', workerId).select('id');
     if (pr.error) throw pr.error;

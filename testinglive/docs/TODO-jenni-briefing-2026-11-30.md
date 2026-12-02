@@ -49,7 +49,8 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
 - [ ] **B4 Fahrer erfassen Zeiten selbst.** Pro Tag Projekte/Touren angeben oder Tag beschreiben; Kontrolle durch Daniel und Sonja. Nicht gefunden (nur `can_drive`, Fahrerstunden im Transport). Neues Konzept nötig, vor dem Bauen kurz mit Jenni abstimmen.
 - [x] **B5 Mehrere Rollen pro Person im Protokoll.** `position_role` pro Schicht und `role_rates` pro Person existieren. Prüfen, ob pro Einsatz gewählt werden kann (Kacper: AL im einen, Fahrer im anderen Protokoll).
   ✅ 30.11. geprüft: Funktion (AL/MA/Fahrer) wird pro Zeile im Protokoll gewählt, also pro Einsatz.
-- [ ] **B6 Position "Sprinterfahrer".** Zusätzlich zu Hand, Senior Hand, AL. Profilangaben Führerschein und Sprinter-Erfahrung, Filter "kann Sprinter fahren" (heute nur `can_drive`, `js/auftraege.js:536`).
+- [x] **B6 Position "Sprinterfahrer".** Zusätzlich zu Hand, Senior Hand, AL. Profilangaben Führerschein und Sprinter-Erfahrung, Filter "kann Sprinter fahren" (heute nur `can_drive`, `js/auftraege.js:536`).
+  ✅ 02.12.: Profil „Führerschein“ + „Sprinter-Erfahrung“ (Migration `20261223_sprinter`, testing + live), Filter „Kann Sprinter fahren“ (beides) und Etikett „Sprinter“ in Büro → Mitarbeitende. Keine eigene Platzrolle im Planer (kommt zusätzlich zu Hand/Senior/AL); falls Jenni Sprinter-Plätze im Wochenplan will, ist das ein eigener Schritt (Planer, Parser, `fits_plan_slot`).
   ⏳ 30.11.: nicht gebaut, braucht neue Platzrolle in Planer + SQL `fits_plan_slot`; Profilfelder mit Jenni klären.
 - [x] **B7 Festangestellte und Praktikant:innen ohne Stundensatz.** Typ "Fest" existiert (`js/formulas.js:76` `EMPLOYMENT_TYPES`); "Praktikum" fehlt. Prüfen, dass in Protokoll, Stundenzettel und Auswertung kein Betrag erscheint, nur Stunden.
   ✅ 30.11.: Typ „Praktikum“ (Migration `20261216`, testing + live). `isUnpaid`: Fest/Praktikum zeigen keinen Lohn in Monatsabschluss, Personenseite, Stundenzettel-PDF.

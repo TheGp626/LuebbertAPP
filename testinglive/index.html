@@ -385,6 +385,7 @@
                 <option value="">Alle Mitarbeiter</option>
                 <option value="nosurname">Ohne Nachname</option>
                 <option value="nophoto">Ohne Profilbild</option>
+                <option value="sprinter">Kann Sprinter fahren</option>
               </select>
               <div id="dash-worker-list" class="ui-list"></div>
               <!-- data source for the selection (read by the dashboard code) -->
@@ -930,6 +931,16 @@
               <span style="font-size:14px;">Personaler <span style="color:var(--text3); font-size:12px;">(plant die Woche in PLANEN, entscheidet Meldungen und veröffentlicht; nur Admin ändert das, Admin hat es immer)</span></span>
             </label>
           </div>
+          <div class="field" id="edit-worker-sprinter-field" style="display:none;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+              <input type="checkbox" id="edit-worker-licence">
+              <span style="font-size:14px;">Führerschein <span style="color:var(--text3); font-size:12px;">(Klasse B)</span></span>
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:6px;">
+              <input type="checkbox" id="edit-worker-sprinter">
+              <span style="font-size:14px;">Sprinter-Erfahrung <span style="color:var(--text3); font-size:12px;">(beides zusammen: „Kann Sprinter fahren“)</span></span>
+            </label>
+          </div>
           <div class="field" id="edit-worker-team-field" style="display:none;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
               <input type="checkbox" id="edit-worker-team">
@@ -1020,7 +1031,7 @@
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=20"></script>
-  <script src="js/mitarbeiter.js?v=13"></script>
+  <script src="js/mitarbeiter.js?v=14"></script>
   <script src="js/stundenzettel.js?v=44"></script>
   <script src="js/protokoll.js?v=79"></script>
   <script src="js/erinnerung.js?v=15"></script>
@@ -1038,7 +1049,7 @@
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
   <script src="js/heute.js?v=13"></script>
-  <script src="js/dashboard.js?v=85"></script>
+  <script src="js/dashboard.js?v=86"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
   <script src="js/produkte.js?v=22"></script>
