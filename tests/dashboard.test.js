@@ -1017,3 +1017,35 @@ test('dashTrackLines: Einsatztage, Anwesenheit and internal ratings as text', ()
   assert.deepEqual(lines, ['2 Einsatztage gesamt, 1 diesen Monat, zuletzt 03.11.2026', '2× verspätet, 1× nicht erschienen', 'Bewertungen: 1 ⭐ · 0 👍 · 1 👎']);
   assert.deepEqual(JSON.parse(run(`JSON.stringify(dashTrackLines([], null, null, '2026-11-30'))`)), ['0 Einsatztage gesamt, 0 diesen Monat']);
 });
+
+test('3 h day logic: two short shifts of a day share the minimum (Monatsabschluss, person month, Nachkalkulation)', () => {
+  const s = (date, st, en, extra) => Object.assign({ user_id: 'a', shift_date: date, start_time: st + ':00', end_time: en + ':00', pause_mins: 0, status: 'offen', position_role: 'MA Minijob' }, extra || {});
+  ctx.__sh = [
+    s('2026-11-02', '08:00', '10:00'), s('2026-11-02', '10:45', '12:15'), // 45 min break: one Einsatz, 3.5 h
+    s('2026-11-03', '08:00', '09:00'), s('2026-11-03', '12:00', '13:00'), // 3 h break: two Einsätze, 3 h + 3 h
+    s('2026-11-04', '09:30', '10:00'), s('2026-11-04', '08:00', '09:00'), // one Einsatz under 3 h: 3 h, filled up on the first
+  ];
+  ctx.__users = [{ id: 'a', full_name: 'Zora Alt', role: 'MA', hourly_rate_conni: '10' }];
+  const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
+  assert.deepEqual([out.rows[0].mins, out.rows[0].pay], [750, 125]);
+  assert.equal(run('dashWorkerMoney(__sh, __users[0]).pay'), 125);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(__sh.map(function(x) { return dashShiftNetMins(x, dashDayPaid(__sh)); }))')), [120, 90, 180, 180, 30, 150]);
+  // without the list a shift still counts alone (3 h floor)
+  assert.equal(run('dashShiftNetMins(__sh[4])'), 180);
+  // Nachkalkulation: the protocols' shifts of a day are grouped by person and protocol date
+  ctx.__prot = [
+    { id: 'p1', job_no: '26-0001', date: '2026-11-05', action: 'Aufbau', shifts: [{ user_id: 'a', start_time: '08:00', end_time: '09:00', pause_mins: 0 }] },
+    { id: 'p2', job_no: '26-0001', date: '2026-11-05', action: 'Aufbau', shifts: [{ user_id: 'a', start_time: '09:30', end_time: '10:30', pause_mins: 0 }] },
+  ];
+  assert.equal(run('dashNachkalk(__prot, {}, null)[0].total.mins'), 180);
+});
+
+test('3 h day logic follows the setting „max. Pause zwischen Einsätzen“', () => {
+  ctx.appSetting = k => (k === 'min_hours_max_gap' ? 240 : undefined);
+  ctx.__sh = [
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '08:00', end_time: '09:00', pause_mins: 0 },
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '12:00', end_time: '13:00', pause_mins: 0 },
+    { user_id: 'b', shift_date: '2026-11-03', start_time: '12:00', end_time: '13:00', pause_mins: 0 }, // other person: own minimum
+  ];
+  assert.deepEqual(JSON.parse(run('JSON.stringify(__sh.map(function(x) { return dashShiftNetMins(x, dashDayPaid(__sh)); }))')), [120, 60, 180]);
+});

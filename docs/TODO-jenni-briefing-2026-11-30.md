@@ -31,7 +31,8 @@ Gegen den Code abgeglichen am 29./30.11. (Branch `redesign`; ein Kopf `778d423`)
 
 ## B. Priorität 1 bis zur Freigabe (07.–11.12.)
 
-- [ ] **B1 3-Stunden-Tageslogik (größte Lücke).**
+- [x] **B1 3-Stunden-Tageslogik (größte Lücke).**
+  ✅ 02.12.: verdrahtet ohne Fahrtzeiten (Patryk: nur die Pause zwischen Einsätzen). Stundenzettel (Tage, Woche, Badges, PDF, Verlauf), Büro (Monat der Person, Monatsabschluss, Bienen, Nachkalkulation-Stunden), Admin-Übersicht, Meine Stunden/Heute, SQL `income_shares` (Verdienst-Balken). Einstellung „Max. Pause zwischen Einsätzen“ (`min_hours_max_gap`, 60 Min.) unter Admin → Einstellungen → Abrechnung. Migration `20261221_drei_stunden_tag` nur auf testing. Noch pro Schicht: Protokoll-Kosten (`calcSplitShiftCosts`, `total_cost`), Netto-Spalte in der Protokoll-Ansicht und Protokoll-PDF (nur dieses Protokoll bekannt), AppDev-PDF.
   ⏳ 30.11.: Rechenkern `dayPaidMins` (formulas.js) mit Tests, NICHT verdrahtet (Stundenzettel, Dashboard, Monatsabschluss, SQL `greatest(180, …)` rechnen weiter pro Schicht). Offen: Fahrtzeit-Quelle, Einstellung maxGap, Abgleich Jenni/Conni, dann überall gleichzeitig umstellen.
   Heute pro Schicht: `Math.max(180, …)` in `js/utils.js:147`, `js/stundenzettel.js` (Zeilen ~459, 714, 834, 847, 869, 1587), `js/dashboard.js:2068`.
   Soll (Briefing S. 2): pro Person und Tag alle Protokolle plus Fahrten zwischen den Einsatzorten zusammenrechnen, Minimum 3 h einmal pro Arbeitstag.

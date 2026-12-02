@@ -19,7 +19,8 @@ var APP_SETTINGS_DEFAULTS = {
   billing_cutoff: 20,
   income_limit_minijob: 603,   // default Verdienstgrenze per month by Art der Anstellung (own limit on the person wins)
   income_limit_midijob: 2000,
-  inactive_months: 2,          // „Lange kein Einsatz“: everyone but Fest without a shift for this many months
+  inactive_months: 2,
+  min_hours_max_gap: 60,       // 3 h day logic: a break between two Einsätze up to this many minutes keeps them one Einsatz          // „Lange kein Einsatz“: everyone but Fest without a shift for this many months
   availability_for_all: false,
   department_mail_enabled: true,
   department_mail_test_mode: true,
@@ -143,6 +144,7 @@ function validateSettings(changes) {
     if (k === 'evening_push_hour' && (v !== Math.floor(v) || v < 15 || v > 22)) return k;
     if (k === 'billing_cutoff' && (v !== Math.floor(v) || v < 1 || v > 31)) return k;
     if (k === 'inactive_months' && (v !== Math.floor(v) || v < 1 || v > 24)) return k;
+    if (k === 'min_hours_max_gap' && (v !== Math.floor(v) || v < 0 || v > 600)) return k;
     if ((k === 'income_limit_minijob' || k === 'income_limit_midijob') && !(v >= 0 && v <= 100000)) return k;
     if (k === 'vehicle_rates' && !validVehicleRates(v)) return k;
     if (k === 'personnel_rates' && !validPersonnelRates(v)) return k;
@@ -236,6 +238,8 @@ async function renderSettingsTab() {
   html += '<div class="set-group"><div class="set-group-title">Abrechnung</div>' +
     '<label class="set-row"><span class="set-text"><b>Abrechnungsstichtag</b><small>Tag im Monat, ab dem Stunden zum nächsten Abrechnungsmonat zählen (gilt auf allen Geräten)</small></span>' +
     '<input type="number" min="1" max="31" step="1" id="set-billing_cutoff" class="meta-input set-num" value="' + appSetting('billing_cutoff') + '"></label>' +
+    '<label class="set-row"><span class="set-text"><b>Max. Pause zwischen Einsätzen (Min.)</b><small>3 Stunden gibt es einmal pro Arbeitstag. Bis zu dieser Pause zählen zwei Einsätze als einer, bei längerer Pause hat der nächste Einsatz sein eigenes Minimum.</small></span>' +
+    '<input type="number" min="0" max="600" step="5" id="set-min_hours_max_gap" class="meta-input set-num" value="' + appSetting('min_hours_max_gap') + '"></label>' +
     '<label class="set-row"><span class="set-text"><b>Verdienstgrenze Minijob (€/Monat)</b><small>Gilt für alle Minijobber ohne eigene Grenze</small></span>' +
     '<input type="number" min="0" max="100000" step="1" id="set-income_limit_minijob" class="meta-input set-num" value="' + appSetting('income_limit_minijob') + '"></label>' +
     '<label class="set-row"><span class="set-text"><b>Verdienstgrenze Midijob (€/Monat)</b><small>Gilt für alle Midijobber ohne eigene Grenze</small></span>' +
@@ -300,7 +304,7 @@ function _readSettingsForm() {
   changes.evening_push_hour = parseInt(document.getElementById('set-evening_push_hour').value, 10);
   var cut = document.getElementById('set-billing_cutoff').value;
   changes.billing_cutoff = cut === '' ? NaN : Number(cut);
-  ['income_limit_minijob', 'income_limit_midijob', 'inactive_months'].forEach(function(k) {
+  ['income_limit_minijob', 'income_limit_midijob', 'inactive_months', 'min_hours_max_gap'].forEach(function(k) {
     var el = document.getElementById('set-' + k);
     if (el && typeof el.value === 'string') changes[k] = el.value === '' ? NaN : Number(el.value); // not rendered → left out
   });
@@ -368,7 +372,7 @@ var SETTINGS_LABELS = { evening_push_hour: 'Uhrzeit Abend-Push', billing_cutoff:
   vehicle_rates: 'Fahrzeugsätze (jeder Name einmal, alle Beträge 0–100000 €)',
   personnel_rates: 'Stundensätze nach Beschäftigungsart (alle Felder 0–1000 €)',
   agency_rates: 'Agentursätze (alle Felder 0–1000 €)', employer_charges: 'Abgaben Arbeitgeber (0–100 %)',
-  department_routes: 'Abteilungs-Mails (Bereich → Abteilung)', department_emails: 'Abteilungs-Adressen (nur @peterluebbert.de)', inactive_months: 'Lange kein Einsatz (1–24 Monate)',
+  department_routes: 'Abteilungs-Mails (Bereich → Abteilung)', department_emails: 'Abteilungs-Adressen (nur @peterluebbert.de)', inactive_months: 'Lange kein Einsatz (1–24 Monate)', min_hours_max_gap: 'Max. Pause zwischen Einsätzen (0–600 Min.)',
   income_limit_minijob: 'Verdienstgrenze Minijob (0–100000 €)', income_limit_midijob: 'Verdienstgrenze Midijob (0–100000 €)' };
 
 // The new RPC is missing (migration 20261127 not applied yet): PostgREST answers PGRST202 / 404

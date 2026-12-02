@@ -231,3 +231,10 @@ test('routesWithoutAddress: a route to a department with an empty address is nam
   assert.deepEqual(S.routesWithoutAddress({ logistik: 'lager' }, { lager: 'lager@peterluebbert.de' }), []);
   assert.deepEqual(S.routesWithoutAddress(undefined, {}), []);
 });
+
+test('min_hours_max_gap: whole minutes 0–600', () => {
+  assert.equal(S.validateSettings({ min_hours_max_gap: 60 }), null);
+  assert.equal(S.validateSettings({ min_hours_max_gap: 0 }), null);
+  assert.equal(S.validateSettings({ min_hours_max_gap: 601 }), 'min_hours_max_gap');
+  assert.equal(S.validateSettings({ min_hours_max_gap: 2.5 }), 'min_hours_max_gap');
+});

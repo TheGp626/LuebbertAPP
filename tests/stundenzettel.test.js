@@ -4,8 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const read = f => fs.readFileSync(path.join(__dirname, '../js/' + f), 'utf8');
 const grabFrom = src => name => { const m = src.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\r?\\n}\\r?\\n')); if (!m) throw new Error(name + ' missing'); return m[0]; };
-const gu = grabFrom(read('utils.js')), gs = grabFrom(read('stundenzettel.js'));
-const load = (names, utilNames = []) => new Function(utilNames.map(gu).join('\n') + names.map(gs).join('\n') + '; return {' + names.join(',') + '};')();
+const gu = grabFrom(read('utils.js')), gs = grabFrom(read('stundenzettel.js')), gf = grabFrom(read('formulas.js'));
+// the 3 h day logic (formulas.js + utils.js) is always there, as in the app
+const DAY_LOGIC = ['dayPaidMins', 'dayMinOpts'].map(gf).join('\n') + ['dayShiftMins', 'sumMins'].map(gu).join('\n');
+const load = (names, utilNames = []) => new Function(DAY_LOGIC + utilNames.map(gu).join('\n') + names.map(gs).join('\n') + '; return {' + names.join(',') + '};')();
 
 const sh = (von, bis, dept, extra) => Object.assign({ von, bis, pause: '0', ort: '', al: '', dept }, extra || {});
 const week = (abt, dayShifts, extra) => Object.assign({
@@ -416,4 +418,17 @@ test('weekToEditorState: a synced day with no shifts still has one (empty) shift
   const st = weekToEditorState({ days: [{ shifts: [] }, { shifts: [{ von: '08:00', bis: '16:30' }] }] }, 'MA');
   assert.equal(st.shiftCounts[0], 1);
   assert.equal(st.shiftCounts[1], 1);
+});
+
+test('3 h day logic in the Stundenzettel: badges and week total share one minimum per day', () => {
+  const { shiftSummaryLine } = load(['shiftSummaryLine'], ['timeToMins']);
+  const day = new Function(DAY_LOGIC + '; return dayShiftMins;')();
+  const paid = day([{ von: '08:00', bis: '09:00', pause: 0 }, { von: '09:30', bis: '10:30', pause: '0' }, { von: '', bis: '' }]);
+  assert.deepEqual(paid, [120, 60, 0]);
+  assert.equal(shiftSummaryLine('08:00', '09:00', 0, paid[0]), '2 h netto');
+  assert.equal(shiftSummaryLine('09:30', '10:30', 0, paid[1]), '1 h netto');
+  assert.deepEqual(day([{ von: '08:00', bis: '09:00' }, { von: '12:00', bis: '13:00' }]), [180, 180]); // long break
+  const { splitWeekByDepts } = load(['splitWeekByDepts', 'editorDept'], ['timeToMins']);
+  const parts = splitWeekByDepts(week('MA', [[sh('08:00', '09:00', 'MA'), sh('09:30', '10:30', 'MA'), sh('14:00', '20:00', 'AL')]]));
+  assert.deepEqual(parts.map(p => [p.abt, p.total]), [['MA', '3'], ['AL', '6']]);
 });

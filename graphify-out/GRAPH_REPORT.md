@@ -1,22 +1,22 @@
-# Graph Report - LuebbertAPP  (2026-11-30)
+# Graph Report - LuebbertAPP  (2026-12-02)
 
 ## Corpus Check
-- 150 files · ~217,061 words
+- 155 files · ~239,401 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 5 file(s) not represented in the graph (top: .css 3, (none) 2)
+- Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 2066 nodes · 4584 edges · 111 communities (82 shown, 29 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 361 edges (avg confidence: 0.88)
+- 2078 nodes · 4611 edges · 113 communities (82 shown, 31 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 365 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5d39b8af`
+- Built from commit: `6942fcac`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- plan-ics.mjs
+- plRender
 - wochenplan.js
 - Timesheet Shifts
 - Project Folders
@@ -39,7 +39,7 @@
 - Monthly Billing Summary
 - Error Logging Client
 - saveProtDraft
-- notify-plan-change/notify.mjs
+- plToParsed
 - Push Reminder Setup
 - cleanup-folders/index.ts
 - Settings Tab
@@ -53,7 +53,7 @@
 - My Shifts View
 - buildProtPdfDoc
 - Cost Formulas
-- renderDashboardTable
+- dashNkJobHtml
 - Order Slot Matching
 - Error Reports Schema
 - Worker List Management
@@ -89,7 +89,7 @@
 - Supabase Client Config
 - Shift Role Backup
 - plText
-- 20261211_protokoll_verlauf.sql
+- public.shifts_overlap_guard
 - pad
 - Lübbert App
 - 20261204_planung_ein_schalter.sql
@@ -98,50 +98,51 @@
 - Lübbert App
 - public.ask_log
 - frage.js
-- loadDashInsights
+- public.department_mail_log
 - 20261030_ordner_auto_loeschen.sql
 - notify-folder/index.ts
 - saveDashProtEdit
 - public.material_pictures
 - nav.js
 - public.push_queue
+- escapeHtml
 
 ## God Nodes (most connected - your core abstractions)
-1. `saveProtDraft()` - 26 edges
-2. `wpMe()` - 25 edges
-3. `runDaily()` - 24 edges
+1. `runDaily()` - 27 edges
+2. `saveProtDraft()` - 26 edges
+3. `wpMe()` - 25 edges
 4. `_mcRender()` - 23 edges
-5. `fetchShiftsNow()` - 21 edges
+5. `renderProtPersonnel()` - 21 edges
 6. `calcProtCosts()` - 21 edges
 7. `saveProtokoll()` - 21 edges
-8. `renderProtPersonnel()` - 21 edges
+8. `fetchShiftsNow()` - 21 edges
 9. `openMaterialCheck()` - 20 edges
 10. `renderProtSectionNav()` - 19 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Task 4: AppDev mail wording` --references--> `sections()`  [INFERRED]
-  docs/superpowers/plans/2026-11-28-appdev-protokoll.md → supabase/functions/send-protocol-mail/mail.mjs
-- `E. Betrieb, IT, Datenschutz (Briefing Abschnitt 8, Jennis Mail)` --references--> `gmailConfigured()`  [INFERRED]
-  docs/TODO-jenni-briefing-2026-11-30.md → supabase/functions/_shared/gmail.ts
+- `Task 7: Table view on wide screens` --references--> `pnTableHtml()`  [INFERRED]
+  docs/superpowers/plans/2026-11-25-planen-flow.md → js/planen.js
+- `3. Quick Einsatz without Bestätigung` --references--> `plEditRow()`  [INFERRED]
+  docs/superpowers/specs/2026-11-25-planen-flow-design.md → js/planer.js
 - `Global Constraints` --references--> `produktSafeUrl()`  [INFERRED]
   docs/superpowers/plans/2026-11-28-material-bilder.md → js/produkte.js
-- `Task 6: Publish inside PLANEN` --references--> `wpCommitPlan()`  [INFERRED]
-  docs/superpowers/plans/2026-11-25-planen-flow.md → js/wochenplan.js
-- `Task 2: Every Auftrag phase reaches PLANEN ("MA?")` --references--> `wpLoadSlots()`  [INFERRED]
-  docs/superpowers/plans/2026-11-25-planen-flow.md → js/wochenplan.js
+- `E. Betrieb, IT, Datenschutz (Briefing Abschnitt 8, Jennis Mail)` --references--> `gmailConfigured()`  [INFERRED]
+  docs/TODO-jenni-briefing-2026-11-30.md → supabase/functions/_shared/gmail.ts
+- `Task 4: AppDev mail wording` --references--> `sections()`  [INFERRED]
+  docs/superpowers/plans/2026-11-28-appdev-protokoll.md → supabase/functions/send-protocol-mail/mail.mjs
 
 ## Import Cycles
 - None detected.
 
-## Communities (111 total, 29 thin omitted)
+## Communities (113 total, 31 thin omitted)
 
-### Community 0 - "plan-ics.mjs"
-Cohesion: 0.17
-Nodes (16): dedupeShifts(), parseToken(), windowStart(), CORS, RFC-5545, PLAN_WHEN_LABELS, planEventName(), planIcs() (+8 more)
+### Community 0 - "plRender"
+Cohesion: 0.19
+Nodes (13): 1. Every Auftrag phase reaches PLANEN, 3. Quick Einsatz without Bestätigung, 4. Draft created on open, 5. Planung may set MA numbers, 7. Table view on wide screens, Design (decided), plActive(), plBox() (+5 more)
 
 ### Community 1 - "wochenplan.js"
 Cohesion: 0.05
-Nodes (102): PLANEN flow Implementation Plan, 6. Publish inside PLANEN, planShiftFromDb(), initWochenplan(), wpAddDays(), wpAskVorbehalt(), wpAvailCalendarHtml(), wpAvailDayHtml() (+94 more)
+Nodes (96): initWochenplan(), wpAddDays(), wpAskVorbehalt(), wpAvailCalendarHtml(), wpAvailDayHtml(), wpAvailGrid(), wpAvailGridBounds(), wpAvailGridStep() (+88 more)
 
 ### Community 2 - "Timesheet Shifts"
 Cohesion: 0.06
@@ -156,8 +157,8 @@ Cohesion: 0.06
 Nodes (59): C. Priorität 2 (Stichtag 01.01.2027, alles nicht gebaut), minorShiftIssues(), mitAddMonths(), mitAdminDeletePhoto(), mitAfterLogin(), mitAfterUserCreated(), mitAssign(), mitAssignTo() (+51 more)
 
 ### Community 5 - "Plan Parsing Helpers"
-Cohesion: 0.07
-Nodes (49): A. Schnelle Fixes (Jennis Mail 29.11.), RFC-5545, nextOwnShift(), planAliasKey(), planBandColor(), planBands(), planCellLines(), planChangedFields() (+41 more)
+Cohesion: 0.05
+Nodes (62): PLANEN flow Implementation Plan, Review Focus, Task 1: Migration `20261205_planen_flow`, Task 6: Publish inside PLANEN, Task 7: Table view on wide screens, 6. Publish inside PLANEN, A. Schnelle Fixes (Jennis Mail 29.11.), dashMergePlanPeople() (+54 more)
 
 ### Community 6 - "PIN Authentication"
 Cohesion: 0.09
@@ -165,59 +166,59 @@ Nodes (48): allUsers, authPinMode(), authSessionChanged(), authStartState(), cac
 
 ### Community 7 - "Material Checklist"
 Cohesion: 0.07
-Nodes (70): Global Constraints, Material Pictures Implementation Plan, Review Focus, Task 1: Table, rollback, check, Task 2: Pure helpers, Task 3: List, thumbnail and picking sheet, Task 4: Release, closeMaterialCheck() (+62 more)
+Nodes (71): Global Constraints, Material Pictures Implementation Plan, Review Focus, Task 1: Table, rollback, check, Task 2: Pure helpers, Task 3: List, thumbnail and picking sheet, Task 4: Release, Design (+63 more)
 
 ### Community 8 - "Product Catalog Media"
 Cohesion: 0.07
-Nodes (56): Anti-goals, Approaches considered, Constraints, Design, Goals, Intent and why, Left to the builder, My calls (change if wrong) (+48 more)
+Nodes (55): Anti-goals, Approaches considered, Constraints, Goals, Intent and why, Left to the builder, My calls (change if wrong), Non-goals (+47 more)
 
 ### Community 9 - "Job Orders Board"
 Cohesion: 0.08
 Nodes (56): Anti-goals (would make this a failure even if it works), Approaches, Calls made while writing (check these), Constraints, Goals, Left to the builder, Non-goals, PLANEN: smooth flow from Auftrag to published week (+48 more)
 
 ### Community 10 - "Shared Utilities"
-Cohesion: 0.10
-Nodes (9): canSeeCosts(), escapeHtml(), jsAttrArg(), pdfPatch(), pdfText(), safeNote(), shiftNetHours(), timeToMins() (+1 more)
+Cohesion: 0.09
+Nodes (6): canSeeCosts(), pdfPatch(), pdfText(), shiftNetHours(), timeToMins(), userHasRole()
 
 ### Community 11 - "App Settings Schema"
-Cohesion: 0.06
-Nodes (28): public.apply_app_settings(), public.apply_app_settings(), app_users_pl_guard, app_users_pl_guard, public.sees_plan_interest(), public.sees_plan_interest(), public.app_role(), public.app_user_private (+20 more)
+Cohesion: 0.08
+Nodes (26): public.apply_app_settings(), public.apply_app_settings(), public.sees_plan_interest(), public.sees_plan_interest(), public.app_role(), public.app_user_private, public.user_directory(), public.apply_app_settings() (+18 more)
 
 ### Community 12 - "App Shell Settings"
 Cohesion: 0.09
 Nodes (33): addDepartment(), applyTheme(), closeSettingsModal(), closeSigModal(), deleteDepartment(), deptLabel(), exitToMenu(), formatEarnings() (+25 more)
 
 ### Community 13 - "plEditRow"
-Cohesion: 0.14
-Nodes (23): 1. Every Auftrag phase reaches PLANEN, 3. Quick Einsatz without Bestätigung, 4. Draft created on open, 5. Planung may set MA numbers, 7. Table view on wide screens, Design (decided), plAfterPublish(), plCanEdit() (+15 more)
+Cohesion: 0.23
+Nodes (14): plAfterPublish(), plCanEdit(), plCanOpen(), plCanPublish(), plDeleteWeek(), plIsAppWeek(), plLastChange(), plPublish() (+6 more)
 
 ### Community 14 - "Reminder Edge Function"
-Cohesion: 0.12
-Nodes (39): CORS, Db, Input, json(), runDaily(), runEvening(), runHoursCheck(), shiftDate() (+31 more)
+Cohesion: 0.10
+Nodes (41): CORS, Db, Input, json(), runDaily(), runEvening(), runHoursCheck(), shiftDate() (+33 more)
 
 ### Community 15 - "Protocol Form Helpers"
 Cohesion: 0.08
 Nodes (38): deleteProtHistory(), fetchAppUsers(), mailProtokoll(), markProtMailed(), mergeProtHistory(), populateAlPlSelects(), protAddPhotos(), protAlreadyMailed() (+30 more)
 
 ### Community 16 - "Push Subscriptions RLS"
-Cohesion: 0.10
-Nodes (20): public.auth_user_set_display_name(), public.app_users_pl_guard(), public.app_users_pl_guard(), public.register_push_subscription(), public.renew_calendar_token(), public.shifts_booking_guard(), protocol_shift_replaces_own, public.protocol_shift_replaces_own() (+12 more)
+Cohesion: 0.09
+Nodes (20): public.auth_user_set_display_name(), app_users_pl_guard, public.app_users_pl_guard(), app_users_pl_guard, public.app_users_pl_guard(), public.register_push_subscription(), public.renew_calendar_token(), public.shifts_booking_guard() (+12 more)
 
 ### Community 17 - "Department Mail Routing"
-Cohesion: 0.09
-Nodes (37): AREA_LABELS, AREA_ORDER, buildDepartmentBody(), buildDepartmentSubject(), DEFAULT_ROUTES, DEPARTMENT_EMAIL_RE, departmentFeedback(), departmentRecipient() (+29 more)
+Cohesion: 0.10
+Nodes (35): AREA_LABELS, AREA_ORDER, buildDepartmentBody(), buildDepartmentSubject(), DEFAULT_ROUTES, DEPARTMENT_EMAIL_RE, departmentFeedback(), departmentRecipient() (+27 more)
 
 ### Community 18 - "PIN Login Functions"
-Cohesion: 0.14
-Nodes (24): CORS, json(), serverError(), CORS, json(), serverError(), CORS, json() (+16 more)
+Cohesion: 0.07
+Nodes (40): dedupeShifts(), parseToken(), windowStart(), CORS, CORS, json(), serverError(), CORS (+32 more)
 
 ### Community 19 - "Admin KPI Dashboard"
 Cohesion: 0.16
 Nodes (26): adminBindChart(), adminDelta(), _adminDeltaHtml(), adminFmtNum(), adminFourthKpiHtml(), adminHashFor(), _adminIsAdmin(), adminIsPatryk() (+18 more)
 
 ### Community 20 - "Monthly Billing Summary"
-Cohesion: 0.16
-Nodes (24): dashBillingCutoff(), dashBillingRange(), dashBookMonth(), dashCloseKeys(), dashLoadMonthSummary(), dashLoadTracking(), dashMayApprove(), dashMayBook() (+16 more)
+Cohesion: 0.14
+Nodes (31): dashBees(), dashBillingCutoff(), dashBillingRange(), dashBookMonth(), dashDayPaid(), dashEligible(), dashInactive(), dashIsNightShift() (+23 more)
 
 ### Community 21 - "Error Logging Client"
 Cohesion: 0.17
@@ -227,9 +228,9 @@ Nodes (23): breadcrumb(), deviceString(), _errEnqueue(), _errInit(), errorContex
 Cohesion: 0.18
 Nodes (16): calcProtCosts(), onProtDriverName(), openProtCostSheet(), protApplyPlanPersonnel(), protApplyPlanTransports(), protAutoNight(), protDriverHint(), protRefreshDriverHints() (+8 more)
 
-### Community 23 - "notify-plan-change/notify.mjs"
-Cohesion: 0.83
-Nodes (3): buildPlanPushes(), ddmm(), planPushText()
+### Community 23 - "plToParsed"
+Cohesion: 0.27
+Nodes (10): plKind(), plKindTag(), plLines(), plPdfTable(), plRowKeys(), plRowTime(), plSorted(), plToParsed() (+2 more)
 
 ### Community 24 - "Push Reminder Setup"
 Cohesion: 0.21
@@ -248,8 +249,8 @@ Cohesion: 0.11
 Nodes (28): AppDev Protocol Implementation Plan, Global Constraints, Review Focus, Task 1: Gate and Aktion option, Task 2: Reduced form, Task 4: AppDev mail wording, Task 5: Release prep, protAppDevAllowed() (+20 more)
 
 ### Community 28 - "public.protocols"
-Cohesion: 0.13
-Nodes (16): protocols_job_no_idx, protocols_side_of_idx, public.shifts_side_guard(), shifts_side_guard, department_mail_log_protocol_idx, department_mail_log_sent_at_idx, public.department_mail_log, _att (+8 more)
+Cohesion: 0.11
+Nodes (21): protocols_job_no_idx, protocols_side_of_idx, public.shifts_side_guard(), shifts_side_guard, _att, protocol_attendance_person, protocol_attendance_user, public.attendance_alerts() (+13 more)
 
 ### Community 29 - "Order Staffing Schema"
 Cohesion: 0.17
@@ -281,11 +282,11 @@ Nodes (11): Task 3: AppDev PDF, buildProtPdfDoc(), getEffectivePersonnelRate(), 
 
 ### Community 36 - "Cost Formulas"
 Cohesion: 0.11
-Nodes (25): Abgleich 30.11. abends, Annahmen und Grenzen dieser Liste, B. Priorität 1 bis zur Freigabe (07.–11.12.), D. Priorität 3 (Januar bis Frühjahr), E. Betrieb, IT, Datenschutz (Briefing Abschnitt 8, Jennis Mail), F. Nicht-Code, Lübbert App: Aufgabenliste (Stand 30.11.2026), Regeln für den Bearbeiter (aus CLAUDE.md) (+17 more)
+Nodes (27): Abgleich 30.11. abends, Annahmen und Grenzen dieser Liste, B. Priorität 1 bis zur Freigabe (07.–11.12.), D. Priorität 3 (Januar bis Frühjahr), E. Betrieb, IT, Datenschutz (Briefing Abschnitt 8, Jennis Mail), F. Nicht-Code, Lübbert App: Aufgabenliste (Stand 30.11.2026), Regeln für den Bearbeiter (aus CLAUDE.md) (+19 more)
 
-### Community 37 - "renderDashboardTable"
-Cohesion: 0.16
-Nodes (15): dashMonthStats(), dashNachkalk(), dashNkEuro(), dashNkHours(), dashNkJobHtml(), dashNkRowHtml(), dashProtMatches(), dashProtToEntry() (+7 more)
+### Community 37 - "dashNkJobHtml"
+Cohesion: 0.32
+Nodes (8): dashBuildMonthWeeks(), dashDayOpts(), dashNachkalk(), dashNkEuro(), dashNkHours(), dashNkJobHtml(), dashNkRowHtml(), renderDashNachkalk()
 
 ### Community 38 - "Order Slot Matching"
 Cohesion: 0.25
@@ -300,8 +301,8 @@ Cohesion: 0.20
 Nodes (14): dashGroupLabel(), dashInactiveHtml(), dashIsFest(), dashMayManageStaff(), dashMayResetPin(), dashResetWorkerPin(), dashSelectedWorker(), dashWorkerList() (+6 more)
 
 ### Community 41 - "Plan Inbox Polling"
-Cohesion: 0.22
-Nodes (8): authPassed(), isPdf(), MAX_PDF_BYTES, parseAllowed(), pickPlanPdfs(), senderAllowed(), storagePath(), CORS
+Cohesion: 0.21
+Nodes (9): authPassed(), MAX_PDF_BYTES, parseAllowed(), PLAN_FILE_RE, planParts(), senderAllowed(), storagePath(), CORS (+1 more)
 
 ### Community 42 - "Shift Interest Cancellations"
 Cohesion: 0.22
@@ -320,8 +321,8 @@ Cohesion: 0.15
 Nodes (17): protAttendanceRows(), protCanRateStaff(), protFindDuplicate(), protJobNo(), protJobNoValid(), protLongerThanAl(), protMinorWarnings(), protMissingRatingComments() (+9 more)
 
 ### Community 46 - "planen.js"
-Cohesion: 0.07
-Nodes (58): Review Focus, Task 1: Migration `20261205_planen_flow`, Task 2: Every Auftrag phase reaches PLANEN ("MA?"), Task 4: Quick Einsatz, duplicate, Woche vorbereiten, Task 5: Draft on open, Planung sets MA numbers, Task 6: Publish inside PLANEN, Task 7: Table view on wide screens, initPlanen() (+50 more)
+Cohesion: 0.08
+Nodes (53): Task 4: Quick Einsatz, duplicate, Woche vorbereiten, Task 5: Draft on open, Planung sets MA numbers, initPlanen(), pnAlertsHtml(), pnAsked(), pnAskRef(), pnAskTarget(), pnAvatar() (+45 more)
 
 ### Community 47 - "On-Site Plans"
 Cohesion: 0.33
@@ -353,11 +354,11 @@ Nodes (7): app_users_sync_display_name, auth_user_set_display_name, public.app_u
 
 ### Community 54 - "plRender"
 Cohesion: 0.21
-Nodes (14): plActive(), plAddDays(), plBounds(), plBox(), plDayShort(), plIso(), plLoadPhases(), plMonday() (+6 more)
+Nodes (14): plAddDays(), plBounds(), plDayShort(), plE(), plEditRow(), plExportPdf(), plIso(), plJobPickHtml() (+6 more)
 
 ### Community 55 - "Monthly PDF Export"
-Cohesion: 0.28
-Nodes (9): dashBuildMonthWeeks(), dashCompressSigs(), dashDe(), dashDownload(), dashDrawMonth(), dashMonthCsv(), exportDashboardMonthlyPDF(), exportDashboardMonthlyPDFRun() (+1 more)
+Cohesion: 0.22
+Nodes (11): dashCloseKeys(), dashCompressSigs(), dashDe(), dashDownload(), dashDrawMonth(), dashMayBook(), dashMonthCsv(), exportDashboardMonthlyPDF() (+3 more)
 
 ### Community 56 - "View-As Role Switch"
 Cohesion: 0.44
@@ -392,8 +393,8 @@ Cohesion: 0.18
 Nodes (13): loadProtDraft(), loadProtFromHistory(), protDraftBelongsTo(), protPdfFileName(), protRefreshSide(), protRemovePhoto(), protServerSignature(), protSideCandidates() (+5 more)
 
 ### Community 64 - "plPlace"
-Cohesion: 0.15
-Nodes (25): plAddPerson(), plCancelDone(), plCancelDrop(), plCandidates(), plDraftSync(), plMeldungSet(), plMeldungTargets(), plMinorAtNight() (+17 more)
+Cohesion: 0.16
+Nodes (21): plAddPerson(), plCancelDone(), plCancelDrop(), plMeldungSet(), plMeldungTargets(), plMinorAtNight(), plPickedRole(), plPlace() (+13 more)
 
 ### Community 65 - "was drin ist"
 Cohesion: 0.17
@@ -404,16 +405,12 @@ Cohesion: 0.83
 Nodes (3): plan_inbox_handled_by_idx, plan_inbox_status_idx, public.plan_inbox
 
 ### Community 67 - "planer.js"
-Cohesion: 0.11
-Nodes (26): plApplied(), plAppliedFor(), plExportPdf(), plFilled(), plIsDriver(), plKind(), plKindTag(), plLines() (+18 more)
+Cohesion: 0.13
+Nodes (17): plApplied(), plAppliedFor(), plFilled(), plIsDriver(), plKindOfColor(), plNorm(), plOpenOther(), plOpenSlots() (+9 more)
 
 ### Community 74 - "plText"
-Cohesion: 0.21
-Nodes (15): Task 3: Auftrag sync with hand-edit protection, 2. Auftrag sync with hand-edit protection, plKindOfColor(), plManualAfter(), plMergeSlots(), plReplacePerson(), plRowFromSlot(), plRowsFromPlan() (+7 more)
-
-### Community 76 - "20261211_protokoll_verlauf.sql"
-Cohesion: 0.25
-Nodes (7): log_protocol_change, protocol_changes_protocol, protocols_drop_changes, protocols_first_mail, public.protocol_changes, public.protocols_drop_changes(), public.protocols_first_mail()
+Cohesion: 0.20
+Nodes (15): Task 2: Every Auftrag phase reaches PLANEN ("MA?"), Task 3: Auftrag sync with hand-edit protection, 2. Auftrag sync with hand-edit protection, plCandidates(), plCloseSheet(), plDeleteRow(), plDraftSync(), plManualAfter() (+7 more)
 
 ### Community 88 - "pad"
 Cohesion: 0.22
@@ -424,8 +421,8 @@ Cohesion: 0.22
 Nodes (9): loadLib(), needLib(), showToast(), easter egg, für entwickler, login, Lübbert App, sicherheit (+1 more)
 
 ### Community 92 - "dashboard.js"
-Cohesion: 0.09
-Nodes (38): addDashPeShift(), addDashProtTransport(), dashboardCurrentShifts, dashboardProtocols, dashboardWorkers, dashChangeLines(), dashChangeSubject(), dashChangeVal() (+30 more)
+Cohesion: 0.07
+Nodes (46): addDashPeShift(), addDashProtTransport(), dashboardCurrentShifts, dashboardProtocols, dashboardWorkers, dashChangeLines(), dashChangeSubject(), dashChangeVal() (+38 more)
 
 ### Community 93 - "renderRoleRatesList"
 Cohesion: 0.32
@@ -443,13 +440,13 @@ Nodes (7): ask_log_asked_by_idx, protocols_mark_edited, public.ask_log, public.p
 Cohesion: 0.70
 Nodes (4): frageAnswer(), frageCheck(), frageMeldung(), frageShow()
 
-### Community 101 - "loadDashInsights"
-Cohesion: 0.27
-Nodes (11): dashBees(), dashEligible(), dashInactive(), dashIsNightShift(), dashNightRanking(), dashNoNight(), dashPersonBtn(), dashShiftDate() (+3 more)
+### Community 101 - "public.department_mail_log"
+Cohesion: 0.83
+Nodes (3): department_mail_log_protocol_idx, department_mail_log_sent_at_idx, public.department_mail_log
 
 ### Community 105 - "notify-folder/index.ts"
-Cohesion: 0.11
-Nodes (18): CORS, ALERT_STATUSES, ATTENDANCE_LABELS, buildAttendancePushes(), ddmm(), CORS, buildFolderPushes(), ddmm() (+10 more)
+Cohesion: 0.10
+Nodes (21): CORS, ALERT_STATUSES, ATTENDANCE_LABELS, buildAttendancePushes(), ddmm(), CORS, buildFolderPushes(), ddmm() (+13 more)
 
 ### Community 106 - "saveDashProtEdit"
 Cohesion: 0.10
@@ -463,25 +460,29 @@ Nodes (3): material_pictures_linked_by_idx, material_pictures_product_idx, publi
 Cohesion: 0.33
 Nodes (11): navActiveSection(), navActiveTab(), navCurrentView(), navGo(), navHubPaint(), navHubSections(), navIcon(), navOpen() (+3 more)
 
+### Community 111 - "escapeHtml"
+Cohesion: 0.67
+Nodes (3): escapeHtml(), jsAttrArg(), safeNote()
+
 ## Knowledge Gaps
 - **2 isolated node(s):** `RFC-5545`, `RFC-5545`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 290 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 297 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **31 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `plPlace`, `Job Orders Board`, `ask-shift/index.ts`, `Cost Formulas`?**
-  _High betweenness centrality (0.088) - this node is a cross-community bridge._
+- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `renderProtSectionNav`, `Error Logging Client`?**
+  _High betweenness centrality (0.094) - this node is a cross-community bridge._
 - **What connects `RFC-5545`, `RFC-5545` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `wochenplan.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.050628610261637785 - nodes in this community are weakly interconnected._
-- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `renderProtSectionNav`, `Error Logging Client`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+  _Cohesion score 0.05494078819646671 - nodes in this community are weakly interconnected._
+- **Why does `shiftNetHours()` connect `Shared Utilities` to `buildProtPdfDoc`?**
+  _High betweenness centrality (0.087) - this node is a cross-community bridge._
 - **Should `Timesheet Shifts` be split into smaller, more focused modules?**
   _Cohesion score 0.060626858842370165 - nodes in this community are weakly interconnected._
-- **Why does `B. Priorität 1 bis zur Freigabe (07.–11.12.)` connect `Cost Formulas` to `notify-folder/index.ts`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
+- **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `Job Orders Board`, `plText`, `ask-shift/index.ts`, `Cost Formulas`?**
+  _High betweenness centrality (0.075) - this node is a cross-community bridge._
 - **Should `Project Folders` be split into smaller, more focused modules?**
   _Cohesion score 0.05574229691876751 - nodes in this community are weakly interconnected._
