@@ -311,7 +311,7 @@ function titleTap() {
 // The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none
 function ownPayRate(dept) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
-  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '') : null;
+  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', typeof localDateStr === 'function' ? localDateStr() : null) : null;
   return r > 0 ? r : null;
 }
 

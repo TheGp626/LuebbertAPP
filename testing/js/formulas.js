@@ -180,16 +180,74 @@ function isUnpaid(user, pos) {
   return UNPAID_TYPES.indexOf(t) !== -1;
 }
 
-// Pay per hour (Lohn Conni) for a shift in this position: the rate for that function, else the general Lohn; null = none
-function personPayRate(user, pos) {
-  if (isUnpaid(user, pos)) return null;
-  return personRoleRate(user, pos, 'rate_conni') || (user && parseFloat(user.hourly_rate_conni) > 0 ? parseFloat(user.hourly_rate_conni) : null);
+// ── Stufen (Vergütungsordnung 24.11.2026, gilt ab 01.01.2027) ──
+// app_users.pay_levels: [{ from: 'YYYY-MM-01', level, probation_until? }], a change always on the first of a month.
+// From PAY_LEVELS_FROM the level replaces the general Lohn (hourly_rate_conni); an own rate for the function
+// (role_rates) still wins (Patryk 02.12.2026). The rate follows the function in the shift: AL rate only as AL,
+// an AL working as MA gets the Senior rate. Fahrer and other functions: no level rate (as before).
+// shortcut: the rates are fixed here, not in Einstellungen; move them there when the Vergütungsordnung changes.
+var PAY_LEVELS = ['Schüler', 'Hand', 'Senior Hand', 'AL'];
+var PAY_LEVEL_RATES = {
+  angestellt: { 'Schüler': 15, Hand: 17, 'Senior Hand': 20, AL: 25 },
+  Rechnung:   { 'Schüler': 20, Hand: 20, 'Senior Hand': 25, AL: 35 } // Freelancer (Ausnahme)
+};
+var PAY_LEVELS_FROM = '2027-01-01';
+var _payLevels = {}; // user id → pay_levels, filled by loadPayLevels; a pay_levels on the user row itself wins
+
+function payLevelsOf(user) {
+  var l = user && (Array.isArray(user.pay_levels) ? user.pay_levels : _payLevels[user.id]);
+  return Array.isArray(l) ? l : [];
+}
+// The entry valid on a day (newest from ≤ date) or null
+function payLevelEntryAt(user, date) {
+  var hit = null;
+  payLevelsOf(user).forEach(function(e) { if (e && e.from && e.from <= date && PAY_LEVELS.indexOf(e.level) !== -1 && (!hit || e.from > hit.from)) hit = e; });
+  return hit;
+}
+function payLevelAt(user, date) { var e = payLevelEntryAt(user, date); return e ? e.level : null; }
+
+// Lohn by level for a shift on `date` in position `pos`; null before PAY_LEVELS_FROM, without level, unpaid or other functions
+function levelPayRate(user, pos, date) {
+  if (!date || date < PAY_LEVELS_FROM || isUnpaid(user, pos)) return null;
+  var level = payLevelAt(user, date), p = splitPosition(pos);
+  if (!level || (p.func !== 'MA' && p.func !== 'AL')) return null;
+  var type = p.type || (user && user.employment_type) || 'Minijob', table = PAY_LEVEL_RATES[type === 'Rechnung' ? 'Rechnung' : 'angestellt'];
+  if (p.func === 'AL') return table.AL;
+  return table[level === 'AL' ? 'Senior Hand' : level];
 }
 
-// Cost per hour (intern): the rate for that function, else the general internal rate, else the default for type and function
-function personCostRate(user, pos) {
-  return personRoleRate(user, pos, 'rate_internal') || (user && parseFloat(user.hourly_rate_internal) > 0 ? parseFloat(user.hourly_rate_internal) : null) ||
+// Pay per hour (Lohn Conni) for a shift in this position: the rate for that function, else (from 2027) the level,
+// else the general Lohn; null = none. date = the shift's day ('YYYY-MM-DD'); without it the level is not used.
+function personPayRate(user, pos, date) {
+  if (isUnpaid(user, pos)) return null;
+  return personRoleRate(user, pos, 'rate_conni') || levelPayRate(user, pos, date) ||
+    (user && parseFloat(user.hourly_rate_conni) > 0 ? parseFloat(user.hourly_rate_conni) : null);
+}
+
+// Internal cost by level: Minijob/Midijob = level Lohn + employer charges, Rechnung = the level rate itself
+function levelCostRate(user, pos, date) {
+  var r = levelPayRate(user, pos, date);
+  if (!r) return null;
+  var type = splitPosition(pos).type || (user && user.employment_type) || 'Minijob';
+  return INTERNAL_AUTO_TYPES.indexOf(type) !== -1 ? autoInternalRate(r, type) : r;
+}
+
+// Cost per hour (intern): the rate for that function, else (from 2027) by level, else the general internal rate, else the default
+function personCostRate(user, pos, date) {
+  return personRoleRate(user, pos, 'rate_internal') || levelCostRate(user, pos, date) ||
+    (user && parseFloat(user.hourly_rate_internal) > 0 ? parseFloat(user.hourly_rate_internal) : null) ||
     (pos ? personnelRate(pos) || null : null);
+}
+
+// Levels of everyone the caller may read (office: all, MA: own row); missing column → nothing (rates as before)
+function loadPayLevels() {
+  if (typeof supabaseClient === 'undefined') return Promise.resolve();
+  return supabaseClient.from('app_users').select('id, pay_levels').then(function(r) {
+    if (r.error) return;
+    var m = {};
+    (r.data || []).forEach(function(u) { if (Array.isArray(u.pay_levels) && u.pay_levels.length) m[u.id] = u.pay_levels; });
+    _payLevels = m;
+  }, function() {});
 }
 
 // Minijob/Midijob: Satz intern is always Lohn Conni + the employer charges Lübbert pays on top (Einstellungen,
