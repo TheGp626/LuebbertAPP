@@ -169,3 +169,11 @@ test('mitSetPayLevel: from the 1st of the month, same month replaced, Bewährung
   l = M.mitSetPayLevel(l, '2027-04', 'AL', false);
   assert.deepEqual(l.map(e => e.from + ' ' + e.level), ['2027-04-01 AL', '2027-01-01 Hand']);
 });
+
+test('mitNightTarget follows the Stufe when one is set (Senior Hand 8, Schüler:in none)', () => {
+  global.payLevelAt = (w, d) => { const e = (w.pay_levels || []).filter(x => x.from <= d).sort((a, b) => b.from.localeCompare(a.from))[0]; return e ? e.level : null; };
+  assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2025-03-01T00:00:00Z', pay_levels: [{ from: '2027-01-01', level: 'Senior Hand' }] }, 2027), 8);
+  assert.equal(M.mitNightTarget({ role: 'MA', created_at: '2025-03-01T00:00:00Z', pay_levels: [{ from: '2027-01-01', level: 'Schüler' }] }, 2027), null);
+  assert.equal(M.mitNightTarget({ role: 'AL', created_at: '2025-03-01T00:00:00Z', pay_levels: [] }, 2027), 10); // no level → app role
+  delete global.payLevelAt;
+});

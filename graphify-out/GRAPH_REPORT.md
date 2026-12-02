@@ -1,7 +1,7 @@
 # Graph Report - LuebbertAPP  (2026-12-02)
 
 ## Corpus Check
-- 159 files · ~244,189 words
+- 159 files · ~244,257 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c1e64147`
+- Built from commit: `b56217ad`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -111,10 +111,10 @@
 2. `saveProtDraft()` - 26 edges
 3. `wpMe()` - 25 edges
 4. `_mcRender()` - 23 edges
-5. `renderProtPersonnel()` - 21 edges
+5. `fetchShiftsNow()` - 21 edges
 6. `calcProtCosts()` - 21 edges
 7. `saveProtokoll()` - 21 edges
-8. `fetchShiftsNow()` - 21 edges
+8. `renderProtPersonnel()` - 21 edges
 9. `openMaterialCheck()` - 20 edges
 10. `renderProtSectionNav()` - 19 edges
 
@@ -127,8 +127,8 @@
   docs/superpowers/plans/2026-11-28-appdev-protokoll.md → supabase/functions/send-protocol-mail/mail.mjs
 - `Global Constraints` --references--> `produktSafeUrl()`  [INFERRED]
   docs/superpowers/plans/2026-11-28-material-bilder.md → js/produkte.js
-- `Task 3: List, thumbnail and picking sheet` --references--> `closePinSheet()`  [INFERRED]
-  docs/superpowers/plans/2026-11-28-material-bilder.md → js/auth.js
+- `A. Schnelle Fixes (Jennis Mail 29.11.)` --references--> `ordAskPick()`  [INFERRED]
+  docs/TODO-jenni-briefing-2026-11-30.md → js/auftraege.js
 
 ## Import Cycles
 - None detected.
@@ -472,16 +472,16 @@ Nodes (11): CORS, ALERT_STATUSES, ATTENDANCE_LABELS, buildAttendancePushes(), dd
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `renderProtSectionNav`, `Error Logging Client`?**
-  _High betweenness centrality (0.085) - this node is a cross-community bridge._
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
 - **What connects `RFC-5545`, `RFC-5545` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `wochenplan.js` be split into smaller, more focused modules?**
   _Cohesion score 0.0512287988923503 - nodes in this community are weakly interconnected._
 - **Why does `shiftNetHours()` connect `Shared Utilities` to `buildProtPdfDoc`?**
-  _High betweenness centrality (0.076) - this node is a cross-community bridge._
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
 - **Should `Timesheet Shifts` be split into smaller, more focused modules?**
   _Cohesion score 0.060626858842370165 - nodes in this community are weakly interconnected._
-- **Why does `B. Priorität 1 bis zur Freigabe (07.–11.12.)` connect `Cost Formulas` to `pushTo`, `Shared Utilities`, `Lübbert App: Aufgabenliste (Stand 30.11.2026)`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+- **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `Job Orders Board`, `ask-shift/index.ts`, `plSaveSheet`, `Lübbert App: Aufgabenliste (Stand 30.11.2026)`?**
+  _High betweenness centrality (0.070) - this node is a cross-community bridge._
 - **Should `Project Folders` be split into smaller, more focused modules?**
   _Cohesion score 0.05574229691876751 - nodes in this community are weakly interconnected._
