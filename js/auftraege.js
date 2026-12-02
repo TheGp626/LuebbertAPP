@@ -530,9 +530,9 @@ function ordInboxHtml(box, avail) {
   '</section>';
 }
 
-// Same rule as wpSlotFits / public.fits_plan_slot: AL places for AL/PL/Admin, Fahrer places only with „Kann Fahrer“
+// Same rule as wpSlotFits / public.fits_plan_slot: AL places for AL/PL/Admin or the function AL, Fahrer places only with „Kann Fahrer“
 function ordFitsSlot(role, u) {
-  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(u.role) !== -1;
+  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(u.role) !== -1 || (typeof hasFunction === 'function' && hasFunction(u, 'AL'));
   if (role === 'Fahrer') return !!u.can_drive;
   return true;
 }

@@ -13,7 +13,7 @@
 
   <link rel="stylesheet" href="css/style.css?v=46">
   <link rel="stylesheet" href="css/ui.css?v=57">
-  <link rel="stylesheet" href="css/werk.css?v=36">
+  <link rel="stylesheet" href="css/werk.css?v=38">
 </head>
 
 <body>
@@ -381,6 +381,9 @@
                 <option value="">Alle Mitarbeiter</option>
                 <option value="nosurname">Ohne Nachname</option>
                 <option value="nophoto">Ohne Profilbild</option>
+                <option value="fn:AL">Kann Aufbauleitung</option>
+                <option value="fn:Senior Hand">Senior Hand</option>
+                <option value="fn:Fahrer">Kann Fahrer</option>
                 <option value="sprinter">Kann Sprinter fahren</option>
               </select>
               <div id="dash-worker-list" class="ui-list"></div>
@@ -882,146 +885,123 @@
   </div>
 
   <!-- ══════════ MITARBEITER BEARBEITEN MODAL ══════════ -->
-  <div id="edit-worker-modal" class="sig-modal ui-sheet" style="--sheet-w:460px">
-    <div class="sig-modal-inner" style="max-height:90vh; display:flex; flex-direction:column;">
-      <div style="overflow-y:auto; flex:1; padding-bottom:8px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-          <h3 style="margin:0; font-size:17px;">Mitarbeiter bearbeiten</h3>
-          <button onclick="closeEditWorker()" style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--text2);">✕</button>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:14px;">
-          <div style="display:flex; gap:10px;">
-            <div class="field" style="flex:1;">
-              <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Vorname</label>
-              <input type="text" id="edit-worker-firstname" class="meta-input" placeholder="Vorname">
-            </div>
-            <div class="field" style="flex:1;">
-              <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Nachname</label>
-              <input type="text" id="edit-worker-lastname" class="meta-input" placeholder="Nachname">
-            </div>
-          </div>
-          <div class="field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Rolle</label>
-            <select id="edit-worker-role" class="meta-input">
-              <option value="MA">MA (Mitarbeiter)</option>
-              <option value="AL">AL (Aufbauleitung)</option>
-              <option value="PL">PL (Projektleitung)</option>
-              <option value="Buchhaltung">Buchhaltung</option>
-              <option value="Admin">Admin</option>
-              <option value="Gast">Gast (nur Produkte &amp; Ordner)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;" for="edit-worker-type">Beschäftigungsart</label>
-            <select id="edit-worker-type" class="meta-input" onchange="dashSyncInternal('edit')">
-              <option value="Minijob">Minijob</option>
-              <option value="Midijob">Midijob</option>
-              <option value="Rechnung">Rechnungsschreiber</option>
-              <option value="Fest">Festangestellt</option>
-              <option value="Praktikum">Praktikum (ohne Stundensatz)</option>
-            </select>
-          </div>
-          <div class="field" id="edit-worker-planung-field" style="display:none;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-sees-interest">
-              <span style="font-size:14px;">Personaler <span style="color:var(--text3); font-size:12px;">(plant die Woche in PLANEN, entscheidet Meldungen und veröffentlicht; nur Admin ändert das, Admin hat es immer)</span></span>
-            </label>
-          </div>
-          <div class="field" id="edit-worker-level-field" style="display:none;">
-            <label>Stufe <span style="color:var(--text3); font-size:12px;">(Vergütungsordnung, Satz ab 01.01.2027; ein eigener Satz pro Funktion oben geht vor)</span></label>
-            <div id="edit-worker-level-list" class="ui-sub" style="margin:4px 0 8px;"></div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <select id="edit-worker-level" class="meta-input" aria-label="Stufe" style="flex:1 1 140px;">
-                <option value="Schüler">Schüler:in (unter 18)</option><option value="Hand">Hand</option>
-                <option value="Senior Hand">Senior Hand</option><option value="AL">Aufbauleitung</option>
-              </select>
-              <input type="month" id="edit-worker-level-month" class="meta-input" aria-label="ab Monat" style="flex:1 1 140px;">
-              <label style="display:flex; align-items:center; gap:6px; font-size:13px;"><input type="checkbox" id="edit-worker-level-probation"> Bewährung 1 Monat</label>
-              <button type="button" class="ui-btn dash-small-btn" onclick="mitAddPayLevel()">Stufe setzen</button>
-            </div>
-          </div>
-          <div class="field" id="edit-worker-sprinter-field" style="display:none;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-licence">
-              <span style="font-size:14px;">Führerschein <span style="color:var(--text3); font-size:12px;">(Klasse B)</span></span>
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:6px;">
-              <input type="checkbox" id="edit-worker-sprinter">
-              <span style="font-size:14px;">Sprinter-Erfahrung <span style="color:var(--text3); font-size:12px;">(beides zusammen: „Kann Sprinter fahren“)</span></span>
-            </label>
-          </div>
-          <div class="field" id="edit-worker-team-field" style="display:none;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-team">
-              <span style="font-size:14px;">Personalteam <span style="color:var(--text3); font-size:12px;">(bekommt die Meldungen zu Ausfällen, sieht Anwesenheit und interne Bewertungen; nur Admin ändert das)</span></span>
-            </label>
-          </div>
-          <div class="field">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-avail">
-              <span style="font-size:14px;">Verfügbarkeit eintragen <span style="color:var(--text3); font-size:12px;">(Tage blocken im Wochenplan)</span></span>
-            </label>
-          </div>
-          <div class="field" id="edit-worker-paused-field" style="display:none;">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;" for="edit-worker-paused">Pausiert bis <span style="font-size:12px;">(leer = nicht pausiert; bis dahin nicht in „hat Zeit“, wird nicht gefragt, bleibt gespeichert)</span></label>
-            <input type="date" id="edit-worker-paused" class="meta-input">
-          </div>
-          <div class="field" id="edit-worker-term-field" style="display:none;">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;" for="edit-worker-term">Befristet bis <span style="font-size:12px;">(leer = unbefristet; 3 Monate vorher erscheint sie im Kasten „Befristung endet“)</span></label>
-            <input type="date" id="edit-worker-term" class="meta-input">
-          </div>
-          <div class="field" id="edit-worker-minor-field" style="display:none;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-minor" onchange="mitMinorToggle()">
-              <span style="font-size:14px;">Unter 18 <span style="color:var(--text3); font-size:12px;">(immer Minijob; nur 6–20 Uhr, max. 8 Std am Tag und 40 Std die Woche, Pausen nach Jugendschutz; nur Admin und Buchhaltung sehen den Haken)</span></span>
-            </label>
-            <label id="edit-worker-birth-field" style="display:none; margin-top:6px;">
-              <span style="font-size:12px; color:var(--text3); display:block; margin-bottom:4px;">Geburtstag (am 18. Geburtstag geht der Haken von selbst weg)</span>
-              <input type="date" id="edit-worker-birth" class="meta-input">
-            </label>
-          </div>
-          <div class="field">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-worker-can-drive">
-              <span style="font-size:14px;">Kann Fahrer <span style="color:var(--text3); font-size:12px;">(darf sich auf offene Fahrer-Schichten melden)</span></span>
-            </label>
-          </div>
-          <div class="field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Abteilung (Standard)</label>
-            <input type="text" id="edit-worker-dept" class="meta-input" placeholder="z.B. MA">
-          </div>
-          <div class="cost-only" style="display:flex; gap:10px;">
-            <div class="field" style="flex:1;">
-              <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Lohn Conni (€/h)</label>
-              <input type="number" id="edit-worker-rate-conni" class="meta-input" step="0.50" min="0" placeholder="z.B. 21.50" oninput="dashSyncInternal('edit')">
-            </div>
-            <div class="field" style="flex:1;">
-              <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Satz intern (€/h)</label>
-              <input type="number" id="edit-worker-rate-internal" class="meta-input" step="0.50" min="0" placeholder="Mini/Midi: automatisch +25 %">
-            </div>
-          </div>
-          <div class="cost-only field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Eigene Verdienstgrenze (€, leer = Standard)</label>
-            <input type="number" id="edit-worker-income-limit" class="meta-input" step="1" min="0" placeholder="z.B. 520">
-          </div>
-          <div class="field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">E-Mail (für Protokoll-Mails)</label>
-            <input type="email" id="edit-worker-email" class="meta-input" placeholder="name@peterluebbert.de">
-          </div>
-          <div class="cost-only field">
-            <label style="font-size:12px; color:var(--text3); margin-bottom:4px; display:block;">Rollen &amp; Stundensätze</label>
-            <div id="edit-worker-role-rates" style="display:flex;flex-direction:column;gap:4px;"></div>
-            <button type="button" onclick="addRoleRateRow()" style="margin-top:6px;font-size:12px;padding:4px 10px;border:0.5px solid var(--accent);border-radius:var(--radius);background:var(--accent-bg);color:var(--accent-text);cursor:pointer;">+ Rolle hinzufügen</button>
-          </div>
-        </div>
+  <div id="edit-worker-modal" class="sig-modal ui-sheet ew" style="--sheet-w:480px">
+    <div class="sig-modal-inner" style="max-height:92vh; display:flex; flex-direction:column;">
+      <div class="ui-sheet-head">
+        <h3 class="ui-title" style="font-size:18px; margin:0;">Mitarbeiter bearbeiten</h3>
+        <button type="button" class="ui-icon-btn" onclick="closeEditWorker()" aria-label="Schließen"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div style="display:flex; gap:10px; margin-top:16px; flex-shrink:0;">
-        <button class="btn primary" style="flex:1;" onclick="saveEditWorker()">Speichern</button>
-        <button class="btn" style="flex:1;" onclick="closeEditWorker()">Abbrechen</button>
+      <div class="ew-scroll">
+
+        <details class="ew-group" open>
+          <summary><span class="ew-title">Person</span><span class="ew-sum" id="ew-sum-person"></span></summary>
+          <div class="ew-body">
+            <div class="ew-row2">
+              <label class="ui-field"><span>Vorname</span><input type="text" id="edit-worker-firstname" autocomplete="off"></label>
+              <label class="ui-field"><span>Nachname</span><input type="text" id="edit-worker-lastname" autocomplete="off"></label>
+            </div>
+            <label class="ui-field"><span>E-Mail</span><input type="email" id="edit-worker-email" placeholder="name@peterluebbert.de"><small class="ew-hint">Für Protokoll-Mails</small></label>
+            <div id="edit-worker-minor-field" style="display:none;">
+              <label class="ew-switch"><span><b>Unter 18</b><small>Immer Minijob, nur 6–20 Uhr, max. 8 Std am Tag, Pausen nach Jugendschutz</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-minor" onchange="mitMinorToggle()"></label>
+              <label class="ui-field" id="edit-worker-birth-field" style="display:none;"><span>Geburtstag</span><input type="date" id="edit-worker-birth"><small class="ew-hint">Am 18. Geburtstag geht „unter 18“ von selbst weg</small></label>
+            </div>
+          </div>
+        </details>
+
+        <details class="ew-group" open>
+          <summary><span class="ew-title">Einsatz</span><span class="ew-sum" id="ew-sum-work"></span></summary>
+          <div class="ew-body">
+            <div class="ew-label" id="ew-functions-label">Kann arbeiten als</div>
+            <div class="ew-chips" id="edit-worker-functions" role="group" aria-labelledby="ew-functions-label"></div>
+            <input type="checkbox" id="edit-worker-can-drive" hidden>
+            <div id="edit-worker-sprinter-field" style="display:none;">
+              <input type="checkbox" id="edit-worker-sprinter" hidden>
+              <label class="ew-switch"><span><b>Führerschein</b><small>Klasse B; mit „Sprinter“ oben zählt die Person als „kann Sprinter fahren“</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-licence"></label>
+            </div>
+            <div id="edit-worker-level-field" style="display:none;">
+              <div class="ew-label">Stufe <small>Satz ab 01.01.2027 · ein eigener Satz pro Funktion geht vor</small></div>
+              <div id="edit-worker-level-list" class="ew-levels"></div>
+              <div class="ew-level-add">
+                <select id="edit-worker-level" aria-label="Stufe">
+                  <option value="Schüler">Schüler:in</option><option value="Hand">Hand</option>
+                  <option value="Senior Hand">Senior Hand</option><option value="AL">Aufbauleitung</option>
+                </select>
+                <input type="month" id="edit-worker-level-month" aria-label="ab Monat">
+                <label class="ew-check"><input type="checkbox" id="edit-worker-level-probation"> Bewährung 1 Monat</label>
+                <button type="button" class="ui-btn dash-small-btn" onclick="mitAddPayLevel()">Stufe setzen</button>
+              </div>
+            </div>
+            <label class="ui-field"><span>Abteilung</span><input type="text" id="edit-worker-dept" placeholder="z. B. MA"><small class="ew-hint">Vorschlag im Stundenzettel</small></label>
+            <label class="ew-switch"><span><b>Verfügbarkeit eintragen</b><small>Darf im Wochenplan Tage blocken</small></span>
+              <input type="checkbox" class="ui-switch" id="edit-worker-avail"></label>
+          </div>
+        </details>
+
+        <details class="ew-group">
+          <summary><span class="ew-title">Anstellung &amp; Lohn</span><span class="ew-sum" id="ew-sum-pay"></span></summary>
+          <div class="ew-body">
+            <label class="ui-field"><span>Beschäftigungsart</span>
+              <select id="edit-worker-type" onchange="dashSyncInternal('edit')">
+                <option value="Minijob">Minijob</option>
+                <option value="Midijob">Midijob</option>
+                <option value="Rechnung">Rechnungsschreiber</option>
+                <option value="Fest">Festangestellt</option>
+                <option value="Praktikum">Praktikum (ohne Stundensatz)</option>
+              </select></label>
+            <div class="cost-only ew-row2">
+              <label class="ui-field"><span>Lohn Conni €/h</span><input type="number" id="edit-worker-rate-conni" step="0.50" min="0" placeholder="z. B. 17" oninput="dashSyncInternal('edit')"></label>
+              <label class="ui-field"><span>Satz intern €/h</span><input type="number" id="edit-worker-rate-internal" step="0.50" min="0" placeholder="automatisch"></label>
+            </div>
+            <label class="cost-only ui-field"><span>Eigene Verdienstgrenze €</span><input type="number" id="edit-worker-income-limit" step="1" min="0"><small class="ew-hint">Leer = Standard der Beschäftigungsart</small></label>
+            <div class="cost-only">
+              <div class="ew-label">Eigene Sätze pro Funktion</div>
+              <div id="edit-worker-role-rates" style="display:flex;flex-direction:column;gap:4px;"></div>
+              <button type="button" class="ui-btn dash-small-btn" style="margin-top:6px;" onclick="addRoleRateRow()">+ Satz hinzufügen</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="ew-group" id="ew-group-status">
+          <summary><span class="ew-title">Status</span><span class="ew-sum" id="ew-sum-status"></span></summary>
+          <div class="ew-body">
+            <label class="ui-field" id="edit-worker-paused-field" style="display:none;"><span>Pausiert bis</span><input type="date" id="edit-worker-paused"><small class="ew-hint">Bis dahin nicht gefragt und nicht in „hat Zeit“; leer = nicht pausiert</small></label>
+            <label class="ui-field" id="edit-worker-term-field" style="display:none;"><span>Befristet bis</span><input type="date" id="edit-worker-term"><small class="ew-hint">3 Monate vorher steht die Person im Kasten „Befristung endet“; leer = unbefristet</small></label>
+          </div>
+        </details>
+
+        <details class="ew-group">
+          <summary><span class="ew-title">Rechte in der App</span><span class="ew-sum" id="ew-sum-rights"></span></summary>
+          <div class="ew-body">
+            <label class="ui-field"><span>Rolle</span>
+              <select id="edit-worker-role">
+                <option value="MA">Mitarbeiter:in</option>
+                <option value="AL">Aufbauleitung</option>
+                <option value="PL">Projektleitung</option>
+                <option value="Buchhaltung">Buchhaltung</option>
+                <option value="Admin">Admin</option>
+                <option value="Gast">Gast (nur Produkte und Ordner)</option>
+              </select><small class="ew-hint">Bestimmt, was die Person in der App sieht</small></label>
+            <div id="edit-worker-planung-field" style="display:none;">
+              <label class="ew-switch"><span><b>Personaler</b><small>Plant die Woche, entscheidet Meldungen, veröffentlicht</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-sees-interest"></label>
+            </div>
+            <div id="edit-worker-team-field" style="display:none;">
+              <label class="ew-switch"><span><b>Personalteam</b><small>Bekommt die Meldungen zu Ausfällen, sieht Anwesenheit und Bewertungen</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-team"></label>
+            </div>
+          </div>
+        </details>
+
       </div>
-      <div style="margin-top:12px; text-align:center; border-top:0.5px solid var(--border2); padding-top:12px; flex-shrink:0;">
-        <button type="button" id="edit-worker-photo-btn" onclick="mitAdminDeletePhoto()" style="display:none;font-size:12px;padding:5px 14px;margin-right:8px;border:0.5px solid var(--border2);border-radius:var(--radius);background:none;color:var(--text2);cursor:pointer;">Profilbild löschen</button>
-        <button onclick="deactivateWorker()" style="font-size:12px;padding:5px 14px;border:0.5px solid var(--danger);border-radius:var(--radius);background:none;color:var(--danger);cursor:pointer;">Mitarbeiter deaktivieren</button>
+      <div class="ui-sheet-actions">
+        <button class="ui-btn ui-btn-primary" onclick="saveEditWorker()">Speichern</button>
+        <button class="ui-btn" onclick="closeEditWorker()">Abbrechen</button>
+      </div>
+      <div class="ew-danger">
+        <button type="button" id="edit-worker-photo-btn" class="ui-btn dash-small-btn" onclick="mitAdminDeletePhoto()" style="display:none;">Profilbild löschen</button>
+        <button type="button" class="ui-btn dash-small-btn ui-btn-danger" onclick="deactivateWorker()">Mitarbeiter deaktivieren</button>
       </div>
     </div>
   </div>
@@ -1034,31 +1014,31 @@
   <script src="js/auth.js?v=52"></script>
   <script src="js/viewas.js?v=1"></script>
   <script src="js/logo.js?v=10"></script>
-  <script src="js/formulas.js?v=27"></script>
+  <script src="js/formulas.js?v=28"></script>
   <script src="js/utils.js?v=29"></script>
   <script src="js/ui.js?v=11"></script>
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=23"></script>
-  <script src="js/mitarbeiter.js?v=17"></script>
+  <script src="js/mitarbeiter.js?v=18"></script>
   <script src="js/stundenzettel.js?v=45"></script>
-  <script src="js/protokoll.js?v=80"></script>
+  <script src="js/protokoll.js?v=81"></script>
   <script src="js/erinnerung.js?v=15"></script>
   <script src="js/plan-pdf.js?v=3"></script>
   <script src="js/plan-parser.js?v=29"></script>
   <script src="js/order-parser.js?v=12"></script>
   <script src="js/order-slots.js?v=6"></script>
   <script src="js/planer.js?v=18"></script>
-  <script src="js/auftraege.js?v=22"></script>
+  <script src="js/auftraege.js?v=23"></script>
   <script src="js/planen.js?v=11"></script>
   <script src="js/frage.js?v=1"></script>
-  <script src="js/wochenplan.js?v=46"></script>
+  <script src="js/wochenplan.js?v=47"></script>
   <script src="js/material.js?v=7"></script>
   <script src="js/home.js?v=14"></script>
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
   <script src="js/heute.js?v=13"></script>
-  <script src="js/dashboard.js?v=87"></script>
+  <script src="js/dashboard.js?v=88"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
   <script src="js/produkte.js?v=22"></script>

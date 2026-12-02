@@ -177,3 +177,14 @@ test('mitNightTarget follows the Stufe when one is set (Senior Hand 8, Schüler:
   assert.equal(M.mitNightTarget({ role: 'AL', created_at: '2025-03-01T00:00:00Z', pay_levels: [] }, 2027), 10); // no level → app role
   delete global.payLevelAt;
 });
+
+test('mitEditSummaryText: one line per group, nothing set → plain defaults', () => {
+  const t = M.mitEditSummaryText({ email: '', minor: true, functions: ['Hand', 'Fahrer'], level: 'Senior Hand', avail: false, type: 'Minijob',
+    rate: '17.5', limit: '', paused: '2026-12-24', term: '', role: 'Aufbauleitung', personaler: false, team: true });
+  assert.equal(t.person, 'keine E-Mail · unter 18');
+  assert.equal(t.work, 'Hand, Fahrer · Stufe Senior Hand');
+  assert.equal(t.pay, 'Minijob · 17,5 €/h');
+  assert.equal(t.status, 'pausiert bis 24.12.2026');
+  assert.equal(t.rights, 'Aufbauleitung · Personalteam');
+  assert.equal(M.mitEditSummaryText({ functions: [], role: 'MA' }).status, 'aktiv, unbefristet');
+});

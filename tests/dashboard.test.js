@@ -1057,3 +1057,16 @@ test('dashWorkerList: filter „Kann Sprinter fahren“ needs Führerschein and 
   assert.deepEqual(out.map(x => [x.id, x.sprinter]), [['a', true]]);
   assert.equal(plain(ctx.dashWorkerList(w, {}, '', '')).length, 3);
 });
+
+test('dashWorkerList: filter by function (fn:AL), from the functions list', () => {
+  const w = [{ id: 'k', full_name: 'Kacper K', functions: ['AL', 'Fahrer'] }, { id: 'h', full_name: 'Hana H', functions: ['Hand'] }, { id: 'o', full_name: 'Olaf O' }];
+  assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', 'fn:AL')).map(x => x.id), ['k']);
+  assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', 'fn:Fahrer')).map(x => x.id), ['k']);
+});
+
+test('protDefaultFunction: only AL → AL, only Fahrer → Fahrer, also Hand → keep MA', () => {
+  assert.equal(run('protDefaultFunction({ functions: ["AL", "Fahrer"] })'), 'AL');
+  assert.equal(run('protDefaultFunction({ functions: ["Fahrer"] })'), 'Fahrer');
+  assert.equal(run('protDefaultFunction({ functions: ["Hand", "AL"] })'), null);
+  assert.equal(run('protDefaultFunction({ id: "x" })'), null);
+});
