@@ -15,7 +15,7 @@
 
   <link rel="stylesheet" href="css/style.css?v=46">
   <link rel="stylesheet" href="css/ui.css?v=57">
-  <link rel="stylesheet" href="css/werk.css?v=38">
+  <link rel="stylesheet" href="css/werk.css?v=39">
 </head>
 
 <body>
@@ -90,6 +90,7 @@
         <div id="heute-office"></div>
         <div id="heute-week"></div>
         <div id="heute-todo"></div>
+        <div id="heute-fahrertag"></div>
         <div id="heute-ausfall"></div>
         <div id="heute-month"></div>
         <div class="w-foot">Lübbert App v2.0</div>
@@ -993,6 +994,10 @@
               <label class="ew-switch"><span><b>Personalteam</b><small>Plant die Woche, entscheidet Meldungen, bekommt die Ausfall-Meldungen, sieht Anwesenheit und Bewertungen</small></span>
                 <input type="checkbox" class="ui-switch" id="edit-worker-team" onchange="document.getElementById('edit-worker-sees-interest').checked = this.checked"></label>
             </div>
+            <div id="edit-worker-drivers-field" style="display:none;">
+              <label class="ew-switch"><span><b>Gibt Fahrertage frei</b><small>Sieht die Fahrertage auf Heute und gibt sie frei</small></span>
+                <input type="checkbox" class="ui-switch" id="edit-worker-drivers"></label>
+            </div>
           </div>
         </details>
 
@@ -1022,7 +1027,7 @@
   <script src="js/nav.js?v=13"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=23"></script>
-  <script src="js/mitarbeiter.js?v=20"></script>
+  <script src="js/mitarbeiter.js?v=21"></script>
   <script src="js/stundenzettel.js?v=45"></script>
   <script src="js/protokoll.js?v=81"></script>
   <script src="js/erinnerung.js?v=15"></script>
@@ -1039,8 +1044,9 @@
   <script src="js/home.js?v=14"></script>
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
-  <script src="js/heute.js?v=14"></script>
-  <script src="js/dashboard.js?v=88"></script>
+  <script src="js/heute.js?v=15"></script>
+  <script src="js/fahrertag.js?v=2"></script>
+  <script src="js/dashboard.js?v=89"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
   <script src="js/produkte.js?v=22"></script>

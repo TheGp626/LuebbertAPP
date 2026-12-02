@@ -186,7 +186,7 @@ function mitEditSummaryText(v) {
     work: join([v.functions.length ? v.functions.join(', ') : 'noch keine Funktion', v.level ? 'Stufe ' + v.level : '', v.avail ? 'trägt Verfügbarkeit ein' : '']),
     pay: join([v.type, v.rate ? String(v.rate).replace('.', ',') + ' €/h' : '', v.limit ? 'Grenze ' + v.limit + ' €' : '']),
     status: join([v.paused ? 'pausiert bis ' + mitDe(v.paused) : '', v.term ? 'befristet bis ' + mitDe(v.term) : '']) || 'aktiv, unbefristet',
-    rights: join([v.role, v.team ? 'Personalteam' : ''])
+    rights: join([v.role, v.team ? 'Personalteam' : '', v.drivers ? 'gibt Fahrertage frei' : ''])
   };
 }
 function mitEditSummary() {
@@ -200,7 +200,7 @@ function mitEditSummary() {
     level: cur ? mitLevelLabel(cur.level) : '', avail: on('edit-worker-avail'), type: sel('edit-worker-type'),
     rate: money ? val('edit-worker-rate-conni') : '', limit: money ? val('edit-worker-income-limit') : '',
     paused: val('edit-worker-paused'), term: val('edit-worker-term'),
-    role: sel('edit-worker-role'), team: on('edit-worker-team') });
+    role: sel('edit-worker-role'), team: on('edit-worker-team'), drivers: on('edit-worker-drivers') });
   Object.keys(t).forEach(function(k) { var el = document.getElementById('ew-sum-' + k); if (el) el.textContent = t[k]; });
 }
 function mitWireEditSummary() {
@@ -764,7 +764,7 @@ function mitMinorToggle() {
 
 // „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved.
 // Same for „Personalteam“ (migration personalteam), shown to Admin only (the database lets only Admin change it)
-var _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded, _mitLevelsLoaded, _mitLevels, _mitFunctionsLoaded, _mitFunctions;
+var _mitDriversLoaded, _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded, _mitLevelsLoaded, _mitLevels, _mitFunctionsLoaded, _mitFunctions;
 function mitLoadPaused(worker) {
   // Funktionen as chips (migration funktionen); before it only Fahrer (can_drive) and Sprinter (sprinter_experience) exist
   _mitFunctionsLoaded = worker && Array.isArray(worker.functions) ? JSON.stringify(worker.functions) : undefined;
@@ -782,6 +782,9 @@ function mitLoadPaused(worker) {
   _mitSprinterLoaded = worker && 'driving_licence' in worker ? { driving_licence: !!worker.driving_licence, sprinter_experience: !!worker.sprinter_experience } : undefined;
   if (sf) sf.style.display = _mitSprinterLoaded === undefined ? 'none' : '';
   if (_mitSprinterLoaded) { document.getElementById('edit-worker-licence').checked = _mitSprinterLoaded.driving_licence; document.getElementById('edit-worker-sprinter').checked = _mitSprinterLoaded.sprinter_experience; }
+  var df = document.getElementById('edit-worker-drivers-field'), db = document.getElementById('edit-worker-drivers');
+  _mitDriversLoaded = worker && 'approves_drivers' in worker && mitIsAdmin() ? !!worker.approves_drivers : undefined; // Admin only (database too)
+  if (df && db) { df.style.display = _mitDriversLoaded === undefined ? 'none' : ''; db.checked = !!_mitDriversLoaded; }
   var mf = document.getElementById('edit-worker-team-field'), mb = document.getElementById('edit-worker-team');
   _mitTeamLoaded = worker && 'personalteam' in worker && mitIsAdmin() ? !!worker.personalteam : undefined;
   if (mf && mb) { mf.style.display = _mitTeamLoaded === undefined ? 'none' : ''; mb.checked = !!_mitTeamLoaded; }
@@ -835,6 +838,8 @@ async function mitSaveEditExtras(workerId) {
   if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
   var mb = document.getElementById('edit-worker-team');
   if (_mitTeamLoaded !== undefined && mb && mb.checked !== _mitTeamLoaded) patch.personalteam = mb.checked;
+  var dbx = document.getElementById('edit-worker-drivers');
+  if (_mitDriversLoaded !== undefined && dbx && dbx.checked !== _mitDriversLoaded) patch.approves_drivers = dbx.checked;
   if (_mitLevelsLoaded !== undefined && JSON.stringify(_mitLevels) !== _mitLevelsLoaded) patch.pay_levels = _mitLevels;
   if (_mitFunctionsLoaded !== undefined && JSON.stringify(_mitFunctions) !== _mitFunctionsLoaded) patch.functions = _mitFunctions;
   [['edit-worker-licence', 'driving_licence'], ['edit-worker-sprinter', 'sprinter_experience']].forEach(function(f) {
