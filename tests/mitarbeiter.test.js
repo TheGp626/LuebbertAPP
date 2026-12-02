@@ -188,3 +188,12 @@ test('mitEditSummaryText: one line per group, nothing set → plain defaults', (
   assert.equal(t.rights, 'Aufbauleitung · Personalteam');
   assert.equal(M.mitEditSummaryText({ functions: [], role: 'MA' }).status, 'aktiv, unbefristet');
 });
+
+test('mitFunctionsForLevel: the level sets Hand / Senior Hand / AL, Fahrer and Sprinter stay', () => {
+  global.PERSON_FUNCTIONS = ['Hand', 'Senior Hand', 'AL', 'Fahrer', 'Sprinter'];
+  assert.deepEqual(M.mitFunctionsForLevel(['Hand', 'Fahrer'], 'Senior Hand'), ['Hand', 'Senior Hand', 'Fahrer']);
+  assert.deepEqual(M.mitFunctionsForLevel(['Fahrer'], 'AL'), ['Hand', 'Senior Hand', 'AL', 'Fahrer']);
+  assert.deepEqual(M.mitFunctionsForLevel(['Hand', 'Senior Hand', 'AL', 'Sprinter'], 'Hand'), ['Hand', 'Sprinter']); // back to Hand
+  assert.deepEqual(M.mitFunctionsForLevel([], 'Schüler'), ['Hand']);
+  delete global.PERSON_FUNCTIONS;
+});
