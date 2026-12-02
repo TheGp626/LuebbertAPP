@@ -284,7 +284,6 @@ async function renderHeute() {
   if (userRole === 'Gast') return; // guests only see Produkte and Ordner, never plan or office figures
   renderHeuteMonth(seq);
   renderHeuteAusfall(seq);
-  if (typeof renderHeuteFahrertag === 'function') renderHeuteFahrertag(seq);
   if (userRole === 'MA' || userRole === 'AL') return renderHeuteCrew(seq);
   return renderHeuteOffice(seq); // PL, Admin, Buchhaltung
 }

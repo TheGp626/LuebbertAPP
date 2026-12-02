@@ -393,7 +393,8 @@ function handleSession(user) {
     settingsReady.then(function() { if (typeof loadErinnerungen === 'function') loadErinnerungen(); });
     // Employee list for the Protokoll pickers and rates — only readable with a session (no anon access)
     if (userChanged && typeof fetchAppUsers === 'function') fetchAppUsers();
-    if (userChanged && typeof loadPayLevels === 'function') loadPayLevels(); // Stufen (from 2027): office all, MA own
+    if (userChanged && typeof loadPayLevels === 'function') loadPayLevels() // Stufen (from 2027) and Funktionen: office all, MA own
+      .then(function() { if (typeof fahrInitAccess === 'function') return fahrInitAccess(); }); // then the Fahrten tab
     if (userChanged && typeof mitAfterLogin === 'function') mitAfterLogin(); // unter 18, Profilbilder, Foto-Hinweis
     if (userChanged && typeof frageCheck === 'function') setTimeout(function() { frageCheck(true); }, 2500); // „Hast du Zeit?“ Ja/Nein (js/frage.js)
     // A ?open=wochenplan link goes through selectMode(), which already initialises the plan
@@ -453,6 +454,7 @@ function moduleAllowedForRole(m, role) {
   if (m === 'auftraege') return role === 'Admin' || role === 'PL' || !!(typeof window !== 'undefined' && window.currentUserSeesInterest);
   if (m === 'dashboard') return ['AL', 'PL', 'Buchhaltung', 'Admin'].indexOf(role) !== -1;
   if (m === 'admin') return role === 'Admin';
+  if (m === 'fahrten') return typeof fahrMayOpen === 'function' && fahrMayOpen(); // Fahrer function or „Gibt Fahrertage frei“
   return true;
 }
 

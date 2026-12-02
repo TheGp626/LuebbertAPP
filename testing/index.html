@@ -15,7 +15,7 @@
 
   <link rel="stylesheet" href="css/style.css?v=46">
   <link rel="stylesheet" href="css/ui.css?v=57">
-  <link rel="stylesheet" href="css/werk.css?v=39">
+  <link rel="stylesheet" href="css/werk.css?v=40">
 </head>
 
 <body>
@@ -90,7 +90,6 @@
         <div id="heute-office"></div>
         <div id="heute-week"></div>
         <div id="heute-todo"></div>
-        <div id="heute-fahrertag"></div>
         <div id="heute-ausfall"></div>
         <div id="heute-month"></div>
         <div class="w-foot">Lübbert App v2.0</div>
@@ -287,6 +286,10 @@
     </div>
 
     <!-- ══════════ ADMIN PAGE (/admin, Admin only, js/admin.js) ══════════ -->
+    <div class="page" id="page-fahrten" style="overflow-y:auto; -webkit-overflow-scrolling:touch;">
+      <div class="ui-page"><div id="fahrten-body"></div></div>
+    </div>
+
     <div class="page" id="page-admin">
       <div class="admin-wrap">
         <div class="ui-seg admin-tabs" role="tablist" aria-label="Admin">
@@ -1018,13 +1021,13 @@
   <script src="js/problem.js?v=2"></script>
   <script src="vendor/supabase-js-2.119.0.js"></script>
   <script src="js/supabase-config.js?v=10"></script>
-  <script src="js/auth.js?v=52"></script>
+  <script src="js/auth.js?v=53"></script>
   <script src="js/viewas.js?v=1"></script>
   <script src="js/logo.js?v=10"></script>
   <script src="js/formulas.js?v=28"></script>
   <script src="js/utils.js?v=29"></script>
-  <script src="js/ui.js?v=11"></script>
-  <script src="js/nav.js?v=13"></script>
+  <script src="js/ui.js?v=12"></script>
+  <script src="js/nav.js?v=14"></script>
   <script src="js/changelog.js?v=2"></script>
   <script src="js/settings.js?v=23"></script>
   <script src="js/mitarbeiter.js?v=21"></script>
@@ -1044,14 +1047,14 @@
   <script src="js/home.js?v=14"></script>
   <script src="js/vorort.js?v=2"></script>
   <script src="js/meine.js?v=6"></script>
-  <script src="js/heute.js?v=15"></script>
-  <script src="js/fahrertag.js?v=2"></script>
+  <script src="js/heute.js?v=16"></script>
+  <script src="js/fahrertag.js?v=3"></script>
   <script src="js/dashboard.js?v=89"></script>
   <script src="js/fehler.js?v=3"></script>
   <script src="js/admin.js?v=5"></script>
   <script src="js/produkte.js?v=22"></script>
   <script src="js/ordner.js?v=46"></script>
-  <script src="js/app.js?v=42"></script>
+  <script src="js/app.js?v=43"></script>
 </body>
 
 </html>

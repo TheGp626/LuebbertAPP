@@ -1,5 +1,5 @@
 /**
- * Fahrertag (Patryk 02.12.2026, Briefing B4): drivers enter their own day on Heute, the same day and while driving:
+ * Fahrertag (Patryk 02.12.2026, Briefing B4): drivers enter their own day in the tab „Fahrten“, the same day and while driving:
  * start, stops (place, an, ab), Feierabend and the vehicle. Stored as their own shift (function Fahrer) with
  * shifts.stops / shifts.vehicle (migration 20261229); it counts once Daniel or Sonja („Gibt Fahrertage frei“) approved it.
  * The Protokoll's driver hours are not used here (a placeholder there).
@@ -38,11 +38,19 @@ function fahrLine(s) {
   return [en ? st + '–' + en : (st ? 'läuft seit ' + st : 'noch kein Beginn'), fahrRoute(s.stops), s.vehicle || ''].filter(Boolean).join(' · ');
 }
 
-// ── Heute: card for drivers, list for the approvers ──
+// ── Tab „Fahrten“: own days for drivers, the list to approve for „Gibt Fahrertage frei“ ──
 var _fahrApprover; // undefined = not asked yet this login
 
 function fahrIsDriver() {
   return typeof currentUser !== 'undefined' && !!currentUser && typeof hasFunction === 'function' && hasFunction({ id: currentUser.id, can_drive: window.currentUserCanDrive }, 'Fahrer');
+}
+function fahrMayOpen() { return fahrIsDriver() || _fahrApprover === true; }
+
+// After login (functions loaded): ask once whether the person approves driver days, then repaint the tab bar
+async function fahrInitAccess() {
+  _fahrApprover = undefined;
+  try { var a = await supabaseClient.rpc('approves_drivers'); _fahrApprover = !a.error && a.data === true; } catch (e) { _fahrApprover = false; }
+  if (typeof navPaint === 'function') navPaint();
 }
 
 async function fahrLoadDay(date) {
@@ -52,32 +60,45 @@ async function fahrLoadDay(date) {
   return (r.data || [])[0] || null;
 }
 
-async function renderHeuteFahrertag(seq) {
-  var box = document.getElementById('heute-fahrertag');
+function fahrDm(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(iso + 'T12:00:00').getDay()] + ' ' + p[2] + '.' + p[1] + '.' : ''; }
+
+async function renderFahrten() {
+  var box = document.getElementById('fahrten-body');
   if (!box || typeof supabaseClient === 'undefined' || !currentUser) return;
   var html = '';
   try {
     if (fahrIsDriver()) {
-      var day = await fahrLoadDay(localDateStr());
-      html += '<div class="w-label">Fahrertag</div>' + heuteRow('openFahrertag()', day ? escapeHtml(fahrLine(day)) : 'Fahrertag starten',
-        day ? (day.approved_at ? 'freigegeben' : 'tippen zum Weiter-Eintragen') : 'Beginn, Stopps und Feierabend eintragen', '') +
-        '<button type="button" class="ui-textbtn" style="margin:4px 2px 0;" onclick="openFahrertag(fahrYesterday())">Früheren Tag eintragen</button>';
+      var today = localDateStr(), from = new Date(); from.setDate(from.getDate() - 14);
+      var r = await supabaseClient.from('shifts').select('id, shift_date, start_time, end_time, stops, vehicle, approved_at')
+        .eq('user_id', currentUser.id).is('protocol_id', null).like('position_role', 'Fahrer%')
+        .gte('shift_date', localDateStr(from)).lte('shift_date', today).order('shift_date', { ascending: false }).limit(30);
+      var days = (r.data || []), t = days.filter(function(d) { return d.shift_date === today; })[0];
+      html += '<div class="fahr-today">' +
+        '<div class="fahr-today-line">' + (t ? escapeHtml(fahrLine(t)) : 'Heute noch kein Fahrertag') + '</div>' +
+        (t && t.approved_at ? '<span class="ui-pill ui-pill-ok">freigegeben</span>'
+          : '<button type="button" class="ui-btn ui-btn-primary ui-btn-block" onclick="openFahrertag()">' + (t ? (t.end_time ? 'Tag bearbeiten' : 'Weiter eintragen') : 'Fahrertag starten') + '</button>') +
+        '</div>';
+      var past = days.filter(function(d) { return d.shift_date !== today; });
+      html += '<div class="w-label">Letzte 14 Tage</div>' + (past.length ? past.map(function(d) {
+        return '<button type="button" class="w-row" onclick="openFahrertag(\'' + d.shift_date + '\')"><span>' + escapeHtml(fahrDm(d.shift_date)) +
+          '<small>' + escapeHtml(fahrLine(d)) + '</small></span>' +
+          '<span class="ui-pill' + (d.approved_at ? ' ui-pill-ok">freigegeben' : !d.end_time ? '">läuft' : ' ui-pill-warn">wartet') + '</span></button>';
+      }).join('') : '<div class="ui-sub" style="padding:4px 2px;">Keine Einträge.</div>') +
+        '<button type="button" class="ui-btn" style="margin-top:10px;" onclick="openFahrertag(fahrYesterday())">Anderen Tag eintragen</button>';
     }
-    if (_fahrApprover === undefined) { var a = await supabaseClient.rpc('approves_drivers'); _fahrApprover = !a.error && a.data === true; }
+    if (_fahrApprover === undefined) await fahrInitAccess();
     if (_fahrApprover) {
       var p = await supabaseClient.rpc('driver_days_pending', { p_days: 31 });
-      if (!p.error && (p.data || []).length) {
-        html += '<div class="w-label">Fahrertage freigeben</div>' + p.data.map(function(d) {
-          var done = !!d.end_time;
-          return '<div class="w-row fahr-pend"><span>' + escapeHtml(d.name || '') + ' · ' + escapeHtml(heuteDm(d.shift_date)) +
-            '<small>' + escapeHtml(fahrLine(d)) + '</small></span>' + (done
-            ? '<button type="button" class="ui-btn dash-small-btn" onclick="fahrApprove(\'' + jsAttrArg(d.id) + '\')">Freigeben</button>'
-            : '<span class="ui-pill">läuft noch</span>') + '</div>';
-        }).join('');
-      }
+      var rows = (!p.error && p.data) || [];
+      html += '<div class="w-label">Fahrertage freigeben</div>' + (rows.length ? rows.map(function(d) {
+        return '<div class="w-row fahr-pend"><span>' + escapeHtml(d.name || '') + ' · ' + escapeHtml(fahrDm(d.shift_date)) +
+          '<small>' + escapeHtml(fahrLine(d)) + '</small></span>' + (d.end_time
+          ? '<button type="button" class="ui-btn dash-small-btn" onclick="fahrApprove(\'' + jsAttrArg(d.id) + '\')">Freigeben</button>'
+          : '<span class="ui-pill">läuft noch</span>') + '</div>';
+      }).join('') : '<div class="ui-sub" style="padding:4px 2px;">Nichts offen.</div>');
     }
-  } catch (e) { console.warn('Fahrertag:', e); }
-  if (seq === undefined || seq === _heuteSeq) box.innerHTML = html;
+  } catch (e) { console.warn('Fahrten:', e); html += '<div class="ui-sub">Fahrten konnten nicht geladen werden.</div>'; }
+  box.innerHTML = html;
 }
 
 function fahrYesterday() { var d = new Date(); d.setDate(d.getDate() - 1); return localDateStr(d); }
@@ -86,7 +107,7 @@ async function fahrApprove(id) {
   var r = await supabaseClient.rpc('approve_driver_days', { p_ids: [id] });
   if (r.error || !r.data) { showToast('Nicht freigegeben' + (r.error ? ': ' + r.error.message : ' – Tag noch nicht beendet?')); return; }
   showToast('Fahrertag freigegeben');
-  renderHeuteFahrertag();
+  renderFahrten();
 }
 
 // ── Sheet: one day with stops ──
@@ -196,7 +217,7 @@ async function fahrSave() {
   _fahr.id = r.data[0].id;
   showToast(_fahr.end ? 'Fahrertag gespeichert – wartet auf Freigabe' : 'Gespeichert – später einfach weiter eintragen');
   fahrSheet().classList.remove('open');
-  if (typeof renderHeuteFahrertag === 'function') renderHeuteFahrertag();
+  renderFahrten();
 }
 
 if (typeof module !== 'undefined' && module.exports) {
