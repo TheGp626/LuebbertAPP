@@ -139,7 +139,15 @@ function parseDayDate(dd) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-// Net hours of one shift entry incl. the 3h minimum billing floor
+// Paid minutes of each shift of one day ([{ von, bis, pause }]) with the 3 h day logic (formulas.js dayPaidMins), same order
+function dayShiftMins(shifts) {
+  return dayPaidMins((shifts || []).map(function(sh) { return { start: sh.von, end: sh.bis, pause: sh.pause }; }), dayMinOpts()).paid;
+}
+function sumMins(arr) {
+  return arr.reduce(function(a, m) { return a + m; }, 0);
+}
+
+// Net hours of one shift entry incl. the 3h minimum billing floor (one shift alone; a whole day: dayShiftMins)
 function shiftNetHours(sh) {
   var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
   if (v === null || b === null) return 0;

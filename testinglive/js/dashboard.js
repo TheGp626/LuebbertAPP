@@ -202,8 +202,15 @@ function incomeLimitShare(earned, limit) {
   return { pct: Math.round(earned / limit * 100), over: earned > limit };
 }
 
-// Net minutes of one booked shift, same rules as the table (overnight, minimum booking floor)
-function dashShiftNetMins(s) {
+// 3 h day logic (formulas.js dayPaidMins) for booked shifts: Map row → paid minutes. Pass every shift of the people
+// and days concerned (a month, a person's month), so a second Einsatz of the same day shares the minimum.
+function dashDayOpts() { var o = dayMinOpts(); if (!BUCHHALTUNG_MIN_HOURS_ENABLED) o.min = 0; return o; }
+function dashDayPaid(list) { return shiftsDayPaid(list, dashShiftDate, dashDayOpts()); }
+
+// Net minutes of one booked shift, same rules as the table (overnight, minimum booking floor).
+// paid (dashDayPaid of the list the shift came from): its share of the day; without it the shift counts alone.
+function dashShiftNetMins(s, paid) {
+  if (paid && paid.has(s)) return paid.get(s);
   var st = s.start_time ? s.start_time.substring(0, 5) : null, en = s.end_time ? s.end_time.substring(0, 5) : null;
   if (!st || !en) return 0;
   var a = st.split(':').map(Number), b = en.split(':').map(Number);
@@ -284,8 +291,8 @@ function dashInactive(shifts, workers, today, minDays) {
 
 // Top 3 by net hours in one billing month
 function dashBees(shifts, workers, key, cutoff) {
-  var mins = {};
-  dashShiftsInMonth(shifts, key, cutoff).forEach(function(s) { if (s.user_id) mins[s.user_id] = (mins[s.user_id] || 0) + dashShiftNetMins(s); });
+  var mins = {}, month = dashShiftsInMonth(shifts, key, cutoff), paid = dashDayPaid(month);
+  month.forEach(function(s) { if (s.user_id) mins[s.user_id] = (mins[s.user_id] || 0) + dashShiftNetMins(s, paid); });
   return dashEligible(workers, shifts).filter(function(w) { return mins[w.id] > 0; })
     .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', mins: mins[w.id] }; })
     .sort(function(a, b) { return b.mins - a.mins || a.name.localeCompare(b.name, 'de'); }).slice(0, 3);
@@ -953,7 +960,9 @@ var DASH_NK_PHASES = [['setup', 'Aufbau'], ['teardown', 'Abbau'], ['other', 'Son
 // { jobNo, name, from, to, phases: { setup|teardown|other: agg }, total: agg, protocols: [{ id, date, action }] }
 // agg = { count, people, mins, cost, transport, planned }; people are counted once per phase and once in the total
 function dashNachkalk(protocols, staffing, transportCost) {
-  var jobs = {};
+  var jobs = {}, dates = new Map(), all = [];
+  (protocols || []).forEach(function(p) { (p.shifts || []).forEach(function(s) { dates.set(s, p.date); all.push(s); }); });
+  var paid = shiftsDayPaid(all, function(s) { return dates.get(s); }, dashDayOpts()); // filled-up time on the day's first Einsatz
   var blank = function() { return { count: 0, people: 0, mins: 0, cost: 0, transport: 0, planned: null, _who: {} }; };
   (protocols || []).forEach(function(p) {
     var no = protProjectNo(p.job_no); // "26-0394.02" counts for project 26-0394
@@ -969,7 +978,7 @@ function dashNachkalk(protocols, staffing, transportCost) {
     [ph, j.total].forEach(function(a) {
       a.count++; a.cost += cost; a.transport += tr;
       (p.shifts || []).forEach(function(s) {
-        a.mins += dashShiftNetMins(s);
+        a.mins += dashShiftNetMins(s, paid);
         var who = s.user_id || ('n:' + String(s.temp_worker_name || '').trim().toLowerCase());
         if (who !== 'n:' && !a._who[who]) { a._who[who] = true; a.people++; }
       });
@@ -1162,9 +1171,9 @@ async function renderWorkerShifts() {
 // Pay and internal cost of a person's shifts, each with the rate for its position → { pay, cost (null = no rate at all),
 // payRates, costRates (distinct, sorted), byPos ('MA 6 h · AL 10,5 h' when more than one function), unpaid (shifts without pay rate) }
 function dashWorkerMoney(shifts, worker) {
-  var pay = 0, cost = 0, anyPay = false, anyCost = false, unpaid = 0, pr = {}, cr = {}, pos = {};
+  var pay = 0, cost = 0, anyPay = false, anyCost = false, unpaid = 0, pr = {}, cr = {}, pos = {}, paid = dashDayPaid(shifts);
   (shifts || []).forEach(function(s) {
-    var m = dashShiftNetMins(s), p = personPayRate(worker, s.position_role), c = personCostRate(worker, s.position_role);
+    var m = dashShiftNetMins(s, paid), p = personPayRate(worker, s.position_role), c = personCostRate(worker, s.position_role);
     var fn = splitPosition(s.position_role).func || '—';
     pos[fn] = (pos[fn] || 0) + m;
     if (p) { anyPay = true; pay += m / 60 * p; pr[p] = true; } else unpaid++;
@@ -1207,12 +1216,13 @@ function dashBillingRange(key, cutoff) {
 function dashMonthSummary(shifts, users, key, cutoff) {
   var byId = {}, rows = {};
   (users || []).forEach(function(u) { byId[u.id] = u; });
-  dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff).forEach(function(s) {
+  var month = dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff), paid = dashDayPaid(month);
+  month.forEach(function(s) {
     var u = byId[s.user_id];
     var r = rows[s.user_id] = rows[s.user_id] || { id: s.user_id, name: u ? u.full_name : 'Unbekannt (' + s.user_id + ')', role: u ? u.role || '' : '',
       shifts: 0, open: 0, mins: 0, rate: null, payAcc: 0, rated: false,
       limit: u && parseFloat(u.income_limit) > 0 ? parseFloat(u.income_limit) : null };
-    var m = dashShiftNetMins(s), rate = u ? personPayRate(u, s.position_role) : null; // MA and AL hours can have different pay
+    var m = dashShiftNetMins(s, paid), rate = u ? personPayRate(u, s.position_role) : null; // MA and AL hours can have different pay
     r.shifts++;
     if (s.status !== 'eingetragen') r.open++;
     r.mins += m;
@@ -1442,11 +1452,11 @@ function dashShortDay(iso) {
   return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + p[2] + '.' + p[1] + '.';
 }
 
-function dashShiftRowHtml(s, canEdit) {
+function dashShiftRowHtml(s, canEdit, paid) {
   const booked = s.status === 'eingetragen';
   const st = s.start_time ? s.start_time.substring(0, 5) : '';
   const en = s.end_time ? s.end_time.substring(0, 5) : '';
-  const netMins = dashShiftNetMins(s);
+  const netMins = dashShiftNetMins(s, paid);
   const place = s.protocols ? ((s.protocols.projects && s.protocols.projects.name) || 'Protokoll') : (s.ort || 'Manuell erfasst');
   const meta = [st ? st + '–' + (en || '?') : 'ohne Zeiten', s.pause_mins ? s.pause_mins + ' min Pause' : '',
     netMins > 0 ? (netMins / 60).toFixed(2).replace('.', ',') + ' h' : '', s.position_role || ''].filter(Boolean).join(' · ');
@@ -1481,7 +1491,8 @@ function dashRenderWorkerMonth() {
   const open = list.filter(s => s.status !== 'eingetragen' && !dashNeedsApproval(s)).length;
   const pending = list.filter(dashNeedsApproval);
 
-  const mins = list.reduce((n, s) => n + dashShiftNetMins(s), 0);
+  const paid = dashDayPaid(list);
+  const mins = list.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
   const hrs = mins / 60;
   const eur = n => n.toFixed(2).replace('.', ',') + ' €';
   // Pay and cost per shift with the rate for its function (MA / AL / Fahrer can differ)
@@ -1505,7 +1516,7 @@ function dashRenderWorkerMonth() {
   if (actions) html += `<div class="dash-shift-actions">${actions}</div>`;
 
   html += list.length
-    ? `<div class="dash-shift-list">${list.map(s => dashShiftRowHtml(s, canEdit)).join('')}</div>`
+    ? `<div class="dash-shift-list">${list.map(s => dashShiftRowHtml(s, canEdit, paid)).join('')}</div>`
     : uiEmptyHtml('Keine Schichten', label ? 'Im Abrechnungsmonat ' + label + ' ist nichts erfasst.' : 'Für diese Person sind noch keine Schichten erfasst.');
   cont.innerHTML = html;
 
@@ -3018,13 +3029,7 @@ function dashBuildMonthWeeks(shifts, mKey, workerName) {
     const w = userWeeks[wStr];
     var wMins = 0;
     w.days.forEach(function(dd) {
-      dd.shifts.forEach(function(sh) {
-        const v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
-        if (v !== null && b !== null) {
-          const effB = b < v ? b + 1440 : b;
-          if (effB > v) wMins += (BUCHHALTUNG_MIN_HOURS_ENABLED ? Math.max(BUCHHALTUNG_MIN_HOURS * 60, effB - v - p) : effB - v - p);
-        }
-      });
+      wMins += sumMins(dayPaidMins(dd.shifts.map(function(sh) { return { start: sh.von, end: sh.bis, pause: sh.pause }; }), dashDayOpts()).paid);
     });
     const wTot = wMins / 60;
     w.total = wTot % 1 === 0 ? wTot.toFixed(0) : wTot.toFixed(2);

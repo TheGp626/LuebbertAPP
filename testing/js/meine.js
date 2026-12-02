@@ -14,8 +14,8 @@ function meineAddMonths(key, delta) {
 function meineShiftDate(s) { return (s.protocols && s.protocols.date) || s.shift_date || null; }
 
 // Net minutes like the dashboard and the Monatsabschluss (dashShiftNetMins when loaded)
-function meineNetMins(s) {
-  if (typeof dashShiftNetMins === 'function') return dashShiftNetMins(s);
+function meineNetMins(s, paid) {
+  if (typeof dashShiftNetMins === 'function') return dashShiftNetMins(s, paid);
   var st = (s.start_time || '').slice(0, 5), en = (s.end_time || '').slice(0, 5);
   if (!st || !en) return 0;
   var a = st.split(':').map(Number), b = en.split(':').map(Number), s0 = a[0] * 60 + a[1], e0 = b[0] * 60 + b[1];
@@ -27,17 +27,23 @@ function meineNetMins(s) {
 // → rows newest first: { date, von, bis, pause, mins, place, al, source 'protokoll'|'selbst', booked } and
 //   { date, place, pending: true } for planned days up to today that have no hours yet
 function meineRows(shifts, planned, range, todayStr) {
-  var seen = {}, rows = [], hasDate = {};
+  var seen = {}, rows = [], hasDate = {}, kept = [];
   (shifts || []).forEach(function(s) {
     var d = meineShiftDate(s);
     if (!d || d < range.from || d > range.to) return;
     var k = (s.protocol_id || 'manual') + '|' + s.start_time + '|' + s.end_time + '|' + d;
     if (seen[k]) return;
-    seen[k] = true; hasDate[d] = true;
+    seen[k] = true;
+    kept.push(s);
+  });
+  var paid = typeof dashDayPaid === 'function' ? dashDayPaid(kept) : null; // 3 h once per day, like the Monatsabschluss
+  kept.forEach(function(s) {
+    var d = meineShiftDate(s);
+    hasDate[d] = true;
     var p = s.protocols || {}, proj = p.projects || {};
     rows.push({
       date: d, von: (s.start_time || '').slice(0, 5), bis: (s.end_time || '').slice(0, 5),
-      pause: parseInt(s.pause_mins, 10) || 0, mins: meineNetMins(s),
+      pause: parseInt(s.pause_mins, 10) || 0, mins: meineNetMins(s, paid),
       place: proj.name || proj.location || s.ort || '', al: p.al_name_fallback || p.pl_name_fallback || '',
       source: s.protocol_id ? 'protokoll' : 'selbst', booked: s.status === 'eingetragen'
     });

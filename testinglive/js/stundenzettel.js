@@ -451,15 +451,7 @@ async function fetchShiftsNow() {
       mergeLocalShiftExtras(weekObj, oldEntries);
 
       var wTotal = 0;
-      weekObj.days.forEach(function(dd) {
-        dd.shifts.forEach(function(sh) {
-          var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause)||0;
-          var effB = (b<v) ? b+1440 : b;
-          if (v!==null && b!==null && effB>v) {
-            wTotal += Math.max(180, effB - v - p) / 60;
-          }
-        });
-      });
+      weekObj.days.forEach(function(dd) { wTotal += sumMins(dayShiftMins(dd.shifts)) / 60; });
       weekObj.total = wTotal % 1 === 0 ? wTotal.toFixed(0) : wTotal.toFixed(2);
 
       // Split by dept and save separate cards (same as saveWeek())
@@ -703,16 +695,12 @@ function selectDay(i) {
 function updateBubble(dayIdx) {
   var bubble = document.getElementById('bubble-' + dayIdx);
   if (!bubble) return;
-  var totalMins = 0, shifts = [], signed = 0;
+  var shifts = [], signed = 0;
   for (var s = 0; s < (shiftCounts[dayIdx] || 1); s++) {
-    var data = getShiftData(dayIdx, s);
-    shifts.push(data);
+    shifts.push(getShiftData(dayIdx, s));
     if (shownSig(dayIdx + '-' + s)) signed++;
-    var von = timeToMins(data.von), bis = timeToMins(data.bis);
-    var pause = parseInt(data.pause) || 0;
-    var effB = (bis < von) ? bis + 1440 : bis;
-    if (von !== null && bis !== null && effB > von) totalMins += Math.max(180, effB - von - pause);
   }
+  var totalMins = sumMins(dayShiftMins(shifts));
   var status = dayStatus(shifts, signed);
   var tile = document.getElementById('dayw-' + dayIdx);
   if (tile) tile.className = 'ui-day' + (activeDayIdx === dayIdx ? ' ui-day-active' : '') + (status !== 'empty' ? ' ui-dot-' + status : '') + stundenTileExtra(dayIdx);
@@ -825,18 +813,19 @@ function removeShift(dayIdx, shiftIdx) {
 }
 
 // ── CALC ──
-// "7,5 h netto · 30 min Pause"; same rules as the day tiles (minimum 3 h, over midnight). '' while Von/Bis is missing
-function shiftSummaryLine(von, bis, pauseMins) {
+// "7,5 h netto · 30 min Pause"; same rules as the day tiles (minimum 3 h, over midnight). '' while Von/Bis is missing.
+// paidMins: the shift's share of the day (dayShiftMins); without it the shift counts alone
+function shiftSummaryLine(von, bis, pauseMins, paidMins) {
   var v = timeToMins(von), b = timeToMins(bis);
   if (v === null || b === null) return '';
   var effB = b < v ? b + 1440 : b;
   if (effB <= v) return '';
-  var pause = parseInt(pauseMins) || 0, h = Math.max(180, effB - v - pause) / 60;
+  var pause = parseInt(pauseMins) || 0, h = (paidMins != null ? paidMins : Math.max(180, effB - v - pause)) / 60;
   return (h % 1 === 0 ? h.toFixed(0) : h.toFixed(1).replace('.', ',')) + ' h netto' + (pause > 0 ? ' · ' + pause + ' min Pause' : '');
 }
 
 function calcDay(dayIdx) {
-  var totalMins = 0;
+  var rows = [];
   for (var s = 0; s < (shiftCounts[dayIdx] || 1); s++) {
     var vonEl = document.getElementById('von-' + dayIdx + '-' + s), bisEl = document.getElementById('bis-' + dayIdx + '-' + s);
     var badge = document.getElementById('pbadge-' + dayIdx + '-' + s), pauseEl = document.getElementById('pause-' + dayIdx + '-' + s);
@@ -844,15 +833,17 @@ function calcDay(dayIdx) {
     var von = timeToMins(vonEl.value), bis = timeToMins(bisEl.value);
     var effB = (bis < von) ? bis + 1440 : bis;
     if (von !== null && bis !== null && effB > von) {
-      var raw = effB - von, pause = autoPause(raw, ownIsMinor()), net = Math.max(180, raw - pause);
+      var pause = autoPause(effB - von, ownIsMinor());
       if (pauseEl) pauseEl.value = pause;
-      if (badge) badge.textContent = shiftSummaryLine(vonEl.value, bisEl.value, pause);
-      totalMins += net;
+      rows.push({ von: vonEl.value, bis: bisEl.value, pause: pause, badge: badge });
     } else {
       if (pauseEl) pauseEl.value = 0;
       if (badge) badge.textContent = 'Von und Bis eintragen – die Pause wird automatisch berechnet';
     }
   }
+  // Badges only once the whole day is known: a second short shift shares the day's 3 h minimum
+  var paid = dayShiftMins(rows);
+  rows.forEach(function(r, i) { if (r.badge) r.badge.textContent = shiftSummaryLine(r.von, r.bis, r.pause, paid[i]); });
   updateBubble(dayIdx);
   calcTotal();
 }
@@ -861,17 +852,15 @@ function calcTotal() {
   var total = 0;
   var byDept = {};
   for (var i = 0; i < DAYS.length; i++) {
-    for (var s = 0; s < (shiftCounts[i] || 1); s++) {
-      var data = getShiftData(i, s);
-      var von = timeToMins(data.von), bis = timeToMins(data.bis), pause = parseInt(data.pause) || 0;
-      var effB = (bis < von) ? bis + 1440 : bis;
-      if (von !== null && bis !== null && effB > von) {
-        var hrs = Math.max(180, effB - von - pause) / 60;
-        total += hrs;
-        var d = data.dept || selectedAbt;
-        byDept[d] = (byDept[d] || 0) + hrs;
-      }
-    }
+    var dayData = [];
+    for (var s = 0; s < (shiftCounts[i] || 1); s++) dayData.push(getShiftData(i, s));
+    var paid = dayShiftMins(dayData);
+    dayData.forEach(function(data, k) {
+      if (!paid[k]) return;
+      var hrs = paid[k] / 60, d = data.dept || selectedAbt;
+      total += hrs;
+      byDept[d] = (byDept[d] || 0) + hrs;
+    });
   }
   var t = document.getElementById('total-hours');
   if (t) t.textContent = total % 1 === 0 ? total.toFixed(0) : total.toFixed(2);
@@ -1023,9 +1012,9 @@ function weekBillingSplit(w) {
     var d = parseDayDate(dd);
     if (!d) return;
     var shifts = dd.shifts || [dd]; // legacy single-shift day format
-    var hrs = 0, eur = 0;
-    shifts.forEach(function (sh) {
-      var h = shiftNetHours(sh);
+    var hrs = 0, eur = 0, paid = dayShiftMins(shifts);
+    shifts.forEach(function (sh, k) {
+      var h = paid[k] / 60;
       hrs += h;
       eur += h * (getDeptWage(editorDept(sh.dept || w.abt)) || 0); // pay at the device's wage per department
     });
@@ -1579,14 +1568,9 @@ function splitWeekByDepts(w) {
       return { day: dd.day, date: dd.date, isoDate: dd.isoDate,
         shifts: (dd.shifts || []).filter(function(sh) { return editorDept(sh.dept || w.abt) === dept && sh.von && sh.bis; }) };
     });
+    // Each department card is its own Stundenzettel: the day logic runs on the card's shifts (same as its PDF rows)
     var deptMins = 0;
-    filteredDays.forEach(function(dd) {
-      dd.shifts.forEach(function(sh) {
-        var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
-        var effB = (b < v) ? b + 1440 : b;
-        if (v !== null && b !== null && effB > v) deptMins += Math.max(180, effB - v - p);
-      });
-    });
+    filteredDays.forEach(function(dd) { deptMins += sumMins(dayShiftMins(dd.shifts)); });
     var deptTotal = deptMins / 60;
     return Object.assign({}, w, { abt: dept, days: filteredDays, total: deptTotal % 1 === 0 ? deptTotal.toFixed(0) : deptTotal.toFixed(2) });
   });
@@ -1648,7 +1632,7 @@ async function exportMonthlyPDF(mKey) {
       return;
     }
     var hours = 0;
-    fDays.forEach(function (dd) { dd.shifts.forEach(function (sh) { hours += shiftNetHours(sh); }); });
+    fDays.forEach(function (dd) { hours += sumMins(dayShiftMins(dd.shifts)) / 60; });
     if (hours <= 0) return;
     monthW.push(Object.assign({}, w, { days: fDays, total: hours % 1 === 0 ? hours.toFixed(0) : hours.toFixed(2) }));
     mTot += hours;
@@ -1730,7 +1714,7 @@ function drawPDFContent(doc, data, ml, cw) {
   data.days.forEach(function (dd, idx) {
     // legacy entries stored the shift inline on the day object instead of a shifts array
     var actS = (dd.shifts || [dd]).filter(function (sh) { return sh.von && sh.bis; }); if (!actS.length) return;
-    var dRows = actS.length;
+    var dRows = actS.length, dPaid = dayShiftMins(actS);
     if (y + dRows * 10 > 268) { doc.addPage(); y = 20; doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 8, 'F'); doc.setTextColor(255); doc.setFontSize(8); doc.setFont('helvetica', 'bold'); var hcx = ml + 2; hd.forEach(function (h, i) { doc.text(h, hcx, y + 5.5); hcx += cols[i]; }); doc.setTextColor(0); y += 8; }
     for (var r = 0; r < dRows; r++) {
       if (idx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
@@ -1743,9 +1727,7 @@ function drawPDFContent(doc, data, ml, cw) {
       doc.text(truncatePdf(doc, deptDisp, cols[2] - 2), cx, y + 5.5); cx += cols[2];
       doc.text(actS[r].von + '–' + actS[r].bis, cx, y + 5.5); cx += cols[3];
       doc.text(parseInt(actS[r].pause) > 0 ? actS[r].pause + 'm' : '—', cx, y + 5.5); cx += cols[4];
-      var sv = timeToMins(actS[r].von), sb = timeToMins(actS[r].bis), sp = parseInt(actS[r].pause) || 0;
-      var seffB = (sb < sv) ? sb + 1440 : sb;
-      var shNet = (sv !== null && sb !== null && seffB > sv) ? Math.max(3, (seffB - sv - sp) / 60) : 0;
+      var shNet = dPaid[r] / 60;
       var shStr = shNet % 1 === 0 ? shNet.toFixed(0) : shNet.toFixed(2);
       doc.setFont('helvetica', 'bold'); doc.text(shNet > 0 ? shStr + 'h' : '—', cx, y + 5.5);
       cx += cols[5]; doc.setFont('helvetica', 'normal');

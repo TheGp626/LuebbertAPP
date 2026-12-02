@@ -119,7 +119,7 @@ function personRoleRate(user, pos, field) {
   return hit ? parseFloat(hit[field]) : null;
 }
 
-// ── 3-Stunden-Tageslogik (Briefing 26.11.2026, S. 2) ── not wired in yet: today every shift has its own 3 h floor.
+// ── 3-Stunden-Tageslogik (Briefing 26.11.2026, S. 2): the 3 h minimum once per Einsatz of a working day, not per shift.
 // entries: one person's shifts of one working day [{ start: 'HH:MM', end: 'HH:MM', pause, travel }] (any order; end before
 // start = over midnight; travel = minutes of driving from the previous site, Arbeitszeit). opts: { min: 180, maxGap: 60 }.
 // The gap between two shifts minus travel is an unpaid break; a break up to maxGap keeps them one Einsatz, a longer one starts
@@ -146,6 +146,30 @@ function dayPaidMins(entries, opts) {
   });
   blocks.forEach(function(bl) { if (bl.mins > 0 && bl.mins < min) paid[bl.first] += min - bl.mins; });
   return { paid: paid, total: paid.reduce(function(s, m) { return s + m; }, 0) };
+}
+
+// Options for dayPaidMins from the settings: max. Pause zwischen Einsätzen (Admin → Einstellungen, default 60 min)
+function dayMinOpts() {
+  var g = (typeof appSetting === 'function') ? appSetting('min_hours_max_gap') : null;
+  return { min: 180, maxGap: typeof g === 'number' && g >= 0 ? g : 60 };
+}
+
+// Paid minutes of booked shifts (rows of the table shifts) under the day logic, grouped by person (account, else the
+// free-text name) and day; dateOf(row) → 'YYYY-MM-DD'. → Map row → minutes. Rows without date or person stand alone.
+// shortcut: only the rows passed in are grouped; a person's shift of the same day that was not loaded gets no say.
+function shiftsDayPaid(rows, dateOf, opts) {
+  var groups = {}, out = new Map();
+  (rows || []).forEach(function(s, i) {
+    var who = s.user_id || String(s.temp_worker_name || '').trim().toLowerCase(), d = dateOf(s);
+    var k = who && d ? who + '|' + d : '#' + i;
+    (groups[k] = groups[k] || []).push(s);
+  });
+  Object.keys(groups).forEach(function(k) {
+    var list = groups[k];
+    var r = dayPaidMins(list.map(function(s) { return { start: s.start_time, end: s.end_time, pause: s.pause_mins }; }), opts || dayMinOpts());
+    list.forEach(function(s, i) { out.set(s, r.paid[i]); });
+  });
+  return out;
 }
 
 // No pay per hour (Briefing 26.11.2026): the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
