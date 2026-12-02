@@ -1,17 +1,17 @@
 # Graph Report - LuebbertAPP  (2026-12-02)
 
 ## Corpus Check
-- 163 files · ~246,157 words
+- 164 files · ~246,472 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 2134 nodes · 4746 edges · 115 communities (83 shown, 32 thin omitted)
+- 2137 nodes · 4748 edges · 117 communities (84 shown, 33 thin omitted)
 - Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 371 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `348d7d4c`
+- Built from commit: `ebfd50d7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -70,7 +70,7 @@
 - Plan Shifts Checks Schema
 - renderProtPersonnel
 - Auth Display Names
-- notify-plan-change/notify.mjs
+- plan-ics.mjs
 - plSaveSheet
 - View-As Role Switch
 - Plan PDF Reader
@@ -94,6 +94,7 @@
 - Lübbert App
 - 20261204_planung_ein_schalter.sql
 - dashboard.js
+- notify-attendance/index.ts
 - Lübbert App
 - public.ask_log
 - frage.js
@@ -120,21 +121,21 @@
 10. `renderProtSectionNav()` - 19 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `3. Quick Einsatz without Bestätigung` --references--> `plEditRow()`  [INFERRED]
-  docs/superpowers/specs/2026-11-25-planen-flow-design.md → js/planer.js
 - `B. Priorität 1 bis zur Freigabe (07.–11.12.)` --references--> `autoPause()`  [INFERRED]
   docs/TODO-jenni-briefing-2026-11-30.md → js/utils.js
-- `Task 4: AppDev mail wording` --references--> `sections()`  [INFERRED]
-  docs/superpowers/plans/2026-11-28-appdev-protokoll.md → supabase/functions/send-protocol-mail/mail.mjs
 - `E. Betrieb, IT, Datenschutz (Briefing Abschnitt 8, Jennis Mail)` --references--> `gmailConfigured()`  [INFERRED]
   docs/TODO-jenni-briefing-2026-11-30.md → supabase/functions/_shared/gmail.ts
+- `3. Quick Einsatz without Bestätigung` --references--> `plEditRow()`  [INFERRED]
+  docs/superpowers/specs/2026-11-25-planen-flow-design.md → js/planer.js
+- `Task 4: AppDev mail wording` --references--> `sections()`  [INFERRED]
+  docs/superpowers/plans/2026-11-28-appdev-protokoll.md → supabase/functions/send-protocol-mail/mail.mjs
 - `Global Constraints` --references--> `produktSafeUrl()`  [INFERRED]
   docs/superpowers/plans/2026-11-28-material-bilder.md → js/produkte.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (115 total, 32 thin omitted)
+## Communities (117 total, 33 thin omitted)
 
 ### Community 0 - "plEditRow"
 Cohesion: 0.23
@@ -209,8 +210,8 @@ Cohesion: 0.11
 Nodes (33): AREA_LABELS, AREA_ORDER, buildDepartmentBody(), buildDepartmentSubject(), DEFAULT_ROUTES, DEPARTMENT_EMAIL_RE, departmentFeedback(), departmentRecipient() (+25 more)
 
 ### Community 18 - "PIN Login Functions"
-Cohesion: 0.07
-Nodes (40): dedupeShifts(), parseToken(), windowStart(), CORS, CORS, json(), serverError(), CORS (+32 more)
+Cohesion: 0.14
+Nodes (24): CORS, json(), serverError(), CORS, json(), serverError(), CORS, json() (+16 more)
 
 ### Community 19 - "Admin KPI Dashboard"
 Cohesion: 0.16
@@ -352,9 +353,9 @@ Nodes (17): onProtPersonnelName(), protAttLabel(), protClampPause(), protDefault
 Cohesion: 0.27
 Nodes (7): app_users_sync_display_name, auth_user_set_display_name, public.app_users_sync_display_name(), public.login_names(), public.pin_lockouts, public.pin_register_failure(), public.pin_reset_log
 
-### Community 54 - "notify-plan-change/notify.mjs"
-Cohesion: 0.83
-Nodes (3): buildPlanPushes(), ddmm(), planPushText()
+### Community 54 - "plan-ics.mjs"
+Cohesion: 0.17
+Nodes (16): dedupeShifts(), parseToken(), windowStart(), CORS, RFC-5545, PLAN_WHEN_LABELS, planEventName(), planIcs() (+8 more)
 
 ### Community 55 - "plSaveSheet"
 Cohesion: 0.14
@@ -428,6 +429,10 @@ Nodes (9): loadLib(), needLib(), showToast(), easter egg, für entwickler, login
 Cohesion: 0.10
 Nodes (32): addDashPeShift(), addDashProtTransport(), addRoleRateRow(), dashboardCurrentShifts, dashboardProtocols, dashboardWorkers, dashChangeLines(), dashChangeSubject() (+24 more)
 
+### Community 93 - "notify-attendance/index.ts"
+Cohesion: 0.36
+Nodes (5): CORS, ALERT_STATUSES, ATTENDANCE_LABELS, buildAttendancePushes(), ddmm()
+
 ### Community 94 - "Lübbert App"
 Cohesion: 0.33
 Nodes (5): Branches, builds, databases, Checking the UI (keep image tokens low), Database queries (keep answers small), graphify, Lübbert App
@@ -445,8 +450,8 @@ Cohesion: 0.15
 Nodes (12): public.income_shares_day(), app_users_personalteam_admin_only, public.attendance_alerts(), public.is_personalteam(), public.personalteam_admin_only(), public.deregister_inactive(), public.inactivity_notices, public.inactivity_watch() (+4 more)
 
 ### Community 105 - "notify-folder/index.ts"
-Cohesion: 0.09
-Nodes (21): chunk(), dueFolderTrees(), hasUpcomingJob(), pathsNotIn(), storagePaths(), CORS, CORS, ALERT_STATUSES (+13 more)
+Cohesion: 0.11
+Nodes (19): chunk(), dueFolderTrees(), hasUpcomingJob(), pathsNotIn(), storagePaths(), CORS, CORS, buildFolderPushes() (+11 more)
 
 ### Community 106 - "renderDashboardTable"
 Cohesion: 0.25
@@ -470,23 +475,23 @@ Nodes (14): deleteProtHistory(), mailProtokoll(), markProtMailed(), mergeProtHis
 
 ## Knowledge Gaps
 - **2 isolated node(s):** `RFC-5545`, `RFC-5545`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 304 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **32 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 306 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `Error Logging Client`?**
-  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+  _High betweenness centrality (0.088) - this node is a cross-community bridge._
 - **What connects `RFC-5545`, `RFC-5545` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `wochenplan.js` be split into smaller, more focused modules?**
   _Cohesion score 0.0512287988923503 - nodes in this community are weakly interconnected._
 - **Why does `shiftNetHours()` connect `Shared Utilities` to `buildProtPdfDoc`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+  _High betweenness centrality (0.082) - this node is a cross-community bridge._
 - **Should `Timesheet Shifts` be split into smaller, more focused modules?**
   _Cohesion score 0.060626858842370165 - nodes in this community are weakly interconnected._
 - **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `Job Orders Board`, `ask-shift/index.ts`, `Cost Formulas`, `plSaveSheet`?**
-  _High betweenness centrality (0.082) - this node is a cross-community bridge._
+  _High betweenness centrality (0.078) - this node is a cross-community bridge._
 - **Should `Project Folders` be split into smaller, more focused modules?**
   _Cohesion score 0.05574229691876751 - nodes in this community are weakly interconnected._

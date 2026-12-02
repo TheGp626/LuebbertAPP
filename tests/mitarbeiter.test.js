@@ -180,7 +180,7 @@ test('mitNightTarget follows the Stufe when one is set (Senior Hand 8, Schüler:
 
 test('mitEditSummaryText: one line per group, nothing set → plain defaults', () => {
   const t = M.mitEditSummaryText({ email: '', minor: true, functions: ['Hand', 'Fahrer'], level: 'Senior Hand', avail: false, type: 'Minijob',
-    rate: '17.5', limit: '', paused: '2026-12-24', term: '', role: 'Aufbauleitung', personaler: false, team: true });
+    rate: '17.5', limit: '', paused: '2026-12-24', term: '', role: 'Aufbauleitung', team: true });
   assert.equal(t.person, 'keine E-Mail · unter 18');
   assert.equal(t.work, 'Hand, Fahrer · Stufe Senior Hand');
   assert.equal(t.pay, 'Minijob · 17,5 €/h');

@@ -15,7 +15,7 @@
   "46": "planen.js",
   "48": "AppDev protocol (short design)",
   "52": "renderProtPersonnel",
-  "54": "notify-plan-change/notify.mjs",
+  "54": "plan-ics.mjs",
   "55": "plSaveSheet",
   "58": "saveProtDraft",
   "63": "loadProtFromHistory",
@@ -29,6 +29,7 @@
   "90": "Lübbert App",
   "91": "20261204_planung_ein_schalter.sql",
   "92": "dashboard.js",
+  "93": "notify-attendance/index.ts",
   "94": "Lübbert App",
   "95": "20261130_gast_ohne_interne_dokumente.sql",
   "96": "public.plan_reminder_log",
@@ -49,6 +50,7 @@
   "111": "20261223_sprinter.sql",
   "112": "20261220_ordner_push_recht.sql",
   "113": "pushTo",
+  "114": "20261228_personalteam_eins.sql",
   "115": "20261226_auto_abmeldung_cron.sql",
   "116": "protSaveArchive"
 }
