@@ -1096,8 +1096,8 @@ async function loadDashboardWorkers() {
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
-    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels, functions');
-    if (uErr && /personalteam|driving_licence|sprinter_experience|pay_levels|functions/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
+    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels, functions, approves_drivers');
+    if (uErr && /personalteam|driving_licence|sprinter_experience|pay_levels|functions|approves_drivers/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
     if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
     if (uErr) throw uErr;
     
@@ -1475,7 +1475,8 @@ function dashShiftRowHtml(s, canEdit, paid) {
   const main = canEdit
     ? `<button type="button" class="dash-shift-main" onclick="openShiftEdit('${escapeHtml(s.id)}')" aria-label="Schicht ${escapeHtml(dashShortDay(dashShiftDate(s)))} bearbeiten">${body}</button>`
     : `<div class="dash-shift-main">${body}</div>`;
-  const approve = dashNeedsApproval(s) && dashMayApprove(typeof userRole !== 'undefined' ? userRole : null)
+  const driverDay = s.self_entered && splitPosition(s.position_role).func === 'Fahrer'; // Fahrertag: only „Gibt Fahrertage frei“ approves (on Heute)
+  const approve = dashNeedsApproval(s) && !driverDay && dashMayApprove(typeof userRole !== 'undefined' ? userRole : null)
     ? `<button type="button" class="ui-btn dash-small-btn" onclick="approveShifts(['${escapeHtml(s.id)}'])">Freigeben</button>` : '';
   return `<div class="dash-shift${s.status === 'eingetragen' ? ' dash-shift-booked' : ''}">${main}${approve}` +
     (canEdit && dashNeedsApproval(s) ? `<span class="ui-pill ui-pill-warn">erst freigeben</span>` : canEdit
