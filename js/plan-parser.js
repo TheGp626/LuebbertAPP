@@ -275,6 +275,16 @@ function planParse(pages) {
     var was = b.cells[1], wann = b.cells[2], wer = b.cells[3], ap = b.cells[4];
     var prev = shifts[shifts.length - 1];
     // Row without location continues the shift above (e.g. a second area or a page break)
+    // except an Abbau row under an Aufbau: it is its own shift (own team and AL, own protocol) at the same place
+    var teardownRow = /^\s*(teil)?abbau\b/i.test(wann[0] || '') && prev && !prev.wann.some(function(l) { return /^\s*(teil)?abbau\b/i.test(l); });
+    if (!datum.length && prev && prev.date === date && teardownRow) {
+      shifts.push({
+        date: date, venue: prev.venue, location: prev.location.slice(),
+        title: was[0] || prev.title, details: was.slice(1), wann: wann, werLines: wer,
+        ap: ap.join(' ') || prev.ap, color: b.color, page: b.page
+      });
+      return;
+    }
     if (!datum.length && prev && prev.date === date) {
       prev.details = prev.details.concat(was);
       prev.wann = prev.wann.concat(wann);

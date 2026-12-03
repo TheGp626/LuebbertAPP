@@ -843,3 +843,44 @@ test('planPlace: venue and room, without street and postcode', () => {
   assert.equal(P.planPlace({ venue: 'Messe', location: ['Messedamm 22', '14055 Berlin'] }), 'Messe, Messedamm 22');
   assert.equal(P.planPlace({ venue: '', location: [] }), '');
 });
+// Two bands on one day; the second has an empty Datum cell (continuation row)
+function synthTwoRows(rowA, rowB) {
+  const items = [], hlines = [];
+  const col = [10, 100, 200, 300, 400];
+  ['Datum', 'Was', 'Wann', 'Wer', 'AP'].forEach((k, i) => items.push({ s: k, x: col[i], y: 10, h: 10 }));
+  hlines.push({ x0: 10, x1: 450, y: 30 });
+  items.push({ s: 'Montag 02.11.26', x: 12, y: 33, h: 10 });
+  hlines.push({ x0: 10, x1: 450, y: 50 });
+  let y = 53;
+  [rowA, rowB].forEach(cells => {
+    const n = Math.max(1, ...cells.map(c => c.length));
+    cells.forEach((lines, c) => lines.forEach((s, i) => items.push({ s, x: col[c] + 2, y: y + i * 12, h: 10 })));
+    y += n * 12 + 4;
+    hlines.push({ x0: 10, x1: 450, y });
+    y += 3;
+  });
+  return [{ items, hlines, fills: [] }];
+}
+
+test('planParse: an Abbau row without location under an Aufbau is its own shift with its own AL', () => {
+  const r = P.planParse(synthTwoRows(
+    [['Estrel', 'CH II'], ['Gala'], ['Aufbau: 9 Uhr'], ['Anna (AL)', 'Ben'], ['Sabine']],
+    [[], [], ['Abbau: 23.30 Uhr'], ['Carl (AL)', 'Dora'], []]));
+  assert.equal(r.shifts.length, 2);
+  const [a, b] = r.shifts;
+  assert.deepEqual(a.people.map(p => p.name + ':' + p.role), ['Anna:AL', 'Ben:MA']);
+  assert.deepEqual(b.people.map(p => p.name + ':' + p.role), ['Carl:AL', 'Dora:MA']);
+  assert.equal(b.venue, 'Estrel');
+  assert.deepEqual(b.location, ['CH II']);
+  assert.equal(b.title, 'Gala');
+  assert.equal(b.ap, 'Sabine');
+  assert.notEqual(a.key, b.key);
+});
+
+test('planParse: a continuation row that is no Abbau still joins the shift above', () => {
+  const r = P.planParse(synthTwoRows(
+    [['Estrel'], ['Gala', 'Tische'], ['Aufbau: 9 Uhr'], ['Anna (AL)'], []],
+    [[], ['Stühle'], ['Deko: 12 Uhr'], ['Ben'], []]));
+  assert.equal(r.shifts.length, 1);
+  assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Anna', 'Ben']);
+});
