@@ -105,7 +105,9 @@ function homePlanStart(s) {
 function homeCheckinHtml(day, c, planStart) {
   var came = c && checkinStart(c.came_at, planStart), left = c && quarterTime(c.left_at);
   var btn = function(kind, label) { return '<button type="button" class="w-btn w-btn-accent" onclick="homeCheckin(\'' + escapeHtml(day) + '\', \'' + kind + '\')">' + label + '</button>'; };
-  if (!came) return btn('came_at', 'Ich bin da');
+  // Most come on time: „Ich gehe“ alone (early leave) keeps the planned start in the protocol
+  if (!came && !left) return btn('came_at', 'Ich bin da') + btn('left_at', 'Ich gehe').replace(' w-btn-accent', '');
+  if (!came) return '<span>Gegangen <b>' + left + '</b> · Beginn wie geplant</span>';
   if (!left) return '<span>Da seit <b>' + came + '</b></span>' + btn('left_at', 'Ich gehe');
   return '<span>Da <b>' + came + ' – ' + left + '</b> · geht so ins Protokoll</span>';
 }
@@ -205,5 +207,6 @@ function renderHome() {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { firstName: firstName, homeNextAllowed: homeNextAllowed, dashViewFromStored: dashViewFromStored,
-    nextShiftCacheValue: nextShiftCacheValue, readNextShiftCache: readNextShiftCache, homeIsToday: homeIsToday, homeAddress: homeAddress, homeMapsUrl: homeMapsUrl };
+    nextShiftCacheValue: nextShiftCacheValue, readNextShiftCache: readNextShiftCache, homeIsToday: homeIsToday, homeAddress: homeAddress, homeMapsUrl: homeMapsUrl,
+    homeCheckinHtml: homeCheckinHtml };
 }
