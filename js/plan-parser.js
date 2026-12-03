@@ -75,7 +75,7 @@ function planCellLines(items) {
   });
   // Excel splits a word into pieces where the formatting changes mid-word ("Holz" + bold "hoch" + "tisch"):
   // pieces that touch (no gap, no space at the seam) belong together, everything else gets a space
-  return lines.map(function(l) {
+  var out = lines.map(function(l) {
     var parts = l.parts.sort(function(a, b) { return a.x - b.x; });
     var out = '';
     parts.forEach(function(p, i) {
@@ -84,8 +84,12 @@ function planCellLines(items) {
       var touching = prev && gap > -1 && gap < 0.8 && !/\s$/.test(prev.s) && !/^\s/.test(p.s);
       out += (i === 0 || touching ? '' : ' ') + p.s.trim();
     });
-    return out.replace(/\s+/g, ' ').trim();
-  }).filter(Boolean);
+    return { y: l.y, text: out.replace(/\s+/g, ' ').trim() };
+  }).filter(function(l) { return l.text; });
+  // the strings, plus .ys = each line's y (planSplitTeardown matches Wer lines to the Wann line beside them)
+  var res = out.map(function(l) { return l.text; });
+  Object.defineProperty(res, 'ys', { value: out.map(function(l) { return l.y; }), writable: true });
+  return res;
 }
 
 function planBandColor(page, cols, y0, y1) {
@@ -120,6 +124,7 @@ function planBands(pages) {
         if (c >= 0) cells[c].push(it);
       });
       var text = cells.map(planCellLines);
+      text.forEach(function(t) { t.ys = t.ys.map(function(y) { return y + pi * 100000; }); });
       if (!text.some(function(t) { return t.length; })) continue;
       bands.push({ page: pi + 1, y0: y0, y1: y1, cells: text, color: planBandColor(page, cols, y0, y1) });
     }
@@ -194,8 +199,8 @@ function planParseWer(lines) {
       group = { role: PLAN_AGENCY[key] || (key === 'lagercrew' ? 'Lager' : g[2]), left: parseInt(g[1], 10), note: g[3] ? g[3].trim() : null };
       return;
     }
-    // "3 MA", "1 AL", "1 MA (AL)"
-    var o = /^(\d+)\s*(AL|MA|Fahrer)\b\s*(?:\(([^)]*)\))?\s*$/i.exec(line);
+    // "3 MA", "1 AL", "1 MA (AL)", "1 (AL)"
+    var o = /^(\d+)\s*(AL|MA|Fahrer)\b\s*(?:\(([^)]*)\))?\s*$/i.exec(line) || /^(\d+)\s*()\((AL|MA|Fahrer)\)\s*$/i.exec(line);
     if (o) {
       closeGroup();
       open.push({ role: planRoleFromTag(o[3]) || planRoleFromTag(o[2]) || o[2], count: parseInt(o[1], 10), note: null });
@@ -255,7 +260,12 @@ function planSplitTeardown(shifts) {
     });
     out.push(s);
     if (at === -1) return;
-    out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), werLines: s.werLines.slice(), wann: s.wann.slice(at) }));
+    // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
+    var y = (s.wannY || [])[at], werY = s.werY || [], low = function(i) { return y != null && werY[i] != null && werY[i] >= y - 2; };
+    var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
+    out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), wann: s.wann.slice(at),
+      werLines: down.length ? down : s.werLines.slice() }));
+    if (down.length) s.werLines = up;
     s.wann = s.wann.slice(0, at);
   });
   return out;
@@ -298,7 +308,7 @@ function planParse(pages) {
       shifts.push({
         date: date, venue: prev.venue, location: prev.location.slice(),
         title: was[0] || prev.title, details: was.slice(1), wann: wann, werLines: wer,
-        ap: ap.join(' ') || prev.ap, color: b.color, page: b.page
+        ap: ap.join(' ') || prev.ap, color: b.color, page: b.page, wannY: wann.ys || [], werY: wer.ys || []
       });
       return;
     }
@@ -306,6 +316,8 @@ function planParse(pages) {
       prev.details = prev.details.concat(was);
       prev.wann = prev.wann.concat(wann);
       prev.werLines = prev.werLines.concat(wer);
+      prev.wannY = prev.wannY.concat(wann.ys || []);
+      prev.werY = prev.werY.concat(wer.ys || []);
       if (!prev.ap && ap.length) prev.ap = ap.join(' ');
       return;
     }
@@ -313,7 +325,7 @@ function planParse(pages) {
     shifts.push({
       date: date, venue: first, location: datum.slice(1),
       title: was[0] || '', details: was.slice(1), wann: wann, werLines: wer,
-      ap: ap.join(' ') || null, color: b.color, page: b.page
+      ap: ap.join(' ') || null, color: b.color, page: b.page, wannY: wann.ys || [], werY: wer.ys || []
     });
   });
   shifts = planSplitTeardown(shifts);
@@ -326,7 +338,7 @@ function planParse(pages) {
     s.details = s.details.map(planStripPhones).filter(Boolean);
     s.wann = s.wann.map(planStripPhones).filter(Boolean);
     var w = planParseWer(s.werLines);
-    delete s.werLines;
+    delete s.werLines; delete s.wannY; delete s.werY;
     s.people = w.people; s.open = w.open; s.notes = w.notes;
     // "siehe oben" = same team as the shift above on that day
     if (w.sameAsAbove && byDate[s.date]) {

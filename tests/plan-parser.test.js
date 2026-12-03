@@ -902,3 +902,20 @@ test('planParse: an empty "Abbau:" line or a delivery "vor Abbau" does not split
   assert.equal(P.planParse(synthShift(['Estrel'], ['Deko'], ['Aufbau: bis 11 Uhr', 'Abbau:'], ['Anna (AL)'], [])).shifts.length, 1);
   assert.equal(P.planParse(synthShift(['Estrel'], ['Deko'], ['Anlieferung: vor Abbau Funkhaus', 'Aufbau: 15 Uhr'], ['Anna (AL)'], [])).shifts.length, 1);
 });
+
+test('planParse: the Wer lines beside and below the Abbau line are the Abbau team (KW 50 Galadinner)', () => {
+  const r = P.planParse(synthShift(['Estrel', 'CH II'], ['PM | Galadinner'],
+    ['Aufbau: 9 Uhr', 'Anlieferung Bar & Deko: ca. 12 Uhr', '', 'Abbau Galadinner: 23.30 - 7.30 Uhr', '(Nacht von Freitag zu Samstag)'],
+    ['Kacper (AL)', 'Robin', 'Sabine (9.30 - 13.30 Uhr)', '1 (AL)', 'xx MA'], []));
+  assert.equal(r.shifts.length, 2);
+  const [a, b] = r.shifts;
+  assert.deepEqual(a.people.map(p => p.name), ['Kacper', 'Robin', 'Sabine']);
+  assert.deepEqual(b.people, []);
+  assert.deepEqual(b.open.map(o => o.role + ':' + o.count), ['AL:1']);
+});
+
+test('planParseWer: "1 (AL)" is one open AL slot, not a person named 1', () => {
+  const w = P.planParseWer(['1 (AL)', '2 (MA)']);
+  assert.deepEqual(w.people, []);
+  assert.deepEqual(w.open.map(o => o.role + ':' + o.count), ['AL:1', 'MA:2']);
+});
