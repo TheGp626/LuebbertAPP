@@ -1,17 +1,17 @@
 # Graph Report - LuebbertAPP  (2026-12-03)
 
 ## Corpus Check
-- 166 files · ~250,638 words
+- 166 files · ~250,753 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 2167 nodes · 4834 edges · 119 communities (90 shown, 29 thin omitted)
+- 2167 nodes · 4835 edges · 119 communities (90 shown, 29 thin omitted)
 - Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 378 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2f72d94d`
+- Built from commit: `0756c5c9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -161,7 +161,7 @@ Nodes (71): C. Priorität 2 (Stichtag 01.01.2027, alles nicht gebaut), minorShif
 
 ### Community 5 - "Plan Parsing Helpers"
 Cohesion: 0.07
-Nodes (50): A. Schnelle Fixes (Jennis Mail 29.11.), RFC-5545, nextOwnShift(), planAliasKey(), planBandColor(), planBands(), planCellLines(), planChangedFields() (+42 more)
+Nodes (51): A. Schnelle Fixes (Jennis Mail 29.11.), RFC-5545, nextOwnShift(), planAliasKey(), planBandColor(), planBands(), planCellLines(), planChangedFields() (+43 more)
 
 ### Community 6 - "PIN Authentication"
 Cohesion: 0.09
@@ -501,23 +501,23 @@ Nodes (3): escapeHtml(), jsAttrArg(), safeNote()
 
 ## Knowledge Gaps
 - **2 isolated node(s):** `RFC-5545`, `RFC-5545`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 307 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 306 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `Error Logging Client`?**
-  _High betweenness centrality (0.090) - this node is a cross-community bridge._
+- **Why does `Lübbert App: Aufgabenliste (Stand 30.11.2026)` connect `Cost Formulas` to `Employee Management`, `Plan Parsing Helpers`?**
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **What connects `RFC-5545`, `RFC-5545` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `wochenplan.js` be split into smaller, more focused modules?**
   _Cohesion score 0.050628610261637785 - nodes in this community are weakly interconnected._
-- **Why does `shiftNetHours()` connect `Shared Utilities` to `buildProtPdfDoc`?**
-  _High betweenness centrality (0.082) - this node is a cross-community bridge._
+- **Why does `A. Schnelle Fixes (Jennis Mail 29.11.)` connect `Plan Parsing Helpers` to `Job Orders Board`, `plSaveSheet`, `ask-shift/index.ts`, `Cost Formulas`?**
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Should `Timesheet Shifts` be split into smaller, more focused modules?**
   _Cohesion score 0.060626858842370165 - nodes in this community are weakly interconnected._
-- **Why does `B. Priorität 1 bis zur Freigabe (07.–11.12.)` connect `Cost Formulas` to `pushTo`?**
-  _High betweenness centrality (0.063) - this node is a cross-community bridge._
+- **Why does `Task 3: AppDev PDF` connect `buildProtPdfDoc` to `Shared Utilities`, `Error Logging Client`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Should `Project Folders` be split into smaller, more focused modules?**
   _Cohesion score 0.05574229691876751 - nodes in this community are weakly interconnected._
