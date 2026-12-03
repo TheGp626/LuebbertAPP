@@ -1421,3 +1421,28 @@ test('protShiftChanges: a booked shift of someone now krank is kept and reported
   const ch = plain(run('protShiftChanges')(old, personnel, [], '2026-10-28'));
   assert.deepEqual([ch.deletes, ch.kept], [['s2'], ['s1']]);
 });
+
+// ── „Ich bin da / Ich gehe“ (Jenni 03.12.2026) ──
+test('quarterTime rounds the tap to the nearest 15 minutes', () => {
+  assert.equal(run("quarterTime('2026-12-03T07:52:00')"), '07:45');
+  assert.equal(run("quarterTime('2026-12-03T07:53:00')"), '08:00');
+  assert.equal(run("quarterTime('2026-12-03T23:55:00')"), '00:00');
+  assert.equal(run('quarterTime(null)'), '');
+});
+
+test('protCheckinPlan: empty or AL-copied times take the check-in, once; own times and absent people stay', () => {
+  ctx.__p = [
+    { userId: 'al', start: '07:00', end: '', pause: '0' },
+    { userId: 'a', start: '07:00', end: '' },              // follows the AL → replaced
+    { userId: 'b', start: '06:30', end: '' },              // typed by the AL → stays, end still filled
+    { userId: 'c', start: '', end: '', ciStart: true },    // already taken once → start not again
+    { userId: 'd', start: '', end: '', att: 'krank' },     // did not work
+    { tempName: 'X', start: '', end: '' }];
+  ctx.__r = [{ user_id: 'al', came_at: '2026-12-03T06:58:00', left_at: null },
+    { user_id: 'a', came_at: '2026-12-03T07:20:00', left_at: '2026-12-03T16:05:00' },
+    { user_id: 'b', came_at: '2026-12-03T07:10:00', left_at: '2026-12-03T15:50:00' },
+    { user_id: 'c', came_at: '2026-12-03T08:00:00', left_at: null },
+    { user_id: 'd', came_at: '2026-12-03T08:00:00', left_at: null }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]),
+    [[1, 'start', '07:15'], [1, 'end', '16:00'], [2, 'end', '15:45']]);
+});

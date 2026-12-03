@@ -144,3 +144,13 @@ test('pnQuickRows: „Was“ over several lines = title + material lines (Patryk
   const one = plain(ctx.pnQuickRows({ venue: 'X', was: '4 Sofas', kind: 'intern', need: 1, setupDate: '2026-12-01', setupTime: '', teardownDate: '', teardownTime: '' }, WEEK, 'P1'));
   assert.equal(one.rows[0].details, null);
 });
+
+test('pnBadgeOf: Stufe on the Einsatz day, „Neu“ under 3 shifts', () => {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/formulas.js'), 'utf8'), ctx, { filename: 'formulas.js' });
+  const b = { shifts: 2, pay_levels: [{ from: '2027-01-01', level: 'Hand' }, { from: '2027-03-01', level: 'Senior Hand' }] };
+  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2026-12-20')), { level: null, neu: true });
+  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2027-02-10')), { level: 'Hand', neu: true });
+  assert.deepEqual(plain(ctx.pnBadgeOf(Object.assign({}, b, { shifts: 3 }), '2027-03-01')), { level: 'Senior Hand', neu: false });
+  assert.deepEqual(plain(ctx.pnBadgeOf(undefined, '2027-03-01')), { level: null, neu: false }); // no data (before the migration): nothing shown
+  assert.equal(ctx.pnBadgeCls({ level: 'AL', neu: true }), ' pn-lvl-3 pn-seat-new');
+});

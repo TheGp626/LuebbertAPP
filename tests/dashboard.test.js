@@ -1070,3 +1070,21 @@ test('protDefaultFunction: only AL → AL, only Fahrer → Fahrer, also Hand →
   assert.equal(run('protDefaultFunction({ functions: ["Hand", "AL"] })'), null);
   assert.equal(run('protDefaultFunction({ id: "x" })'), null);
 });
+
+// ── Monatsübersicht for Conni's Buchhaltung (Jenni 03.12.2026): rate and Verdienst per row and in total ──
+test('dashDrawMonth lists €/h and Verdienst on the summary page', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../js/stundenzettel.js'), 'utf8');
+  for (const n of ['editorDept', 'shiftSyncRole', 'splitWeekByDepts', 'pdfPageRate']) {
+    vm.runInContext(src.match(new RegExp('function ' + n + '\\([\\s\\S]*?\\r?\\n}\\r?\\n'))[0], ctx);
+  }
+  const texts = [];
+  ctx.__doc = new Proxy({}, { get: (_, k) => k === 'text' ? t => texts.push(t) : () => {} });
+  run('drawPDFContent = function() {}; billingCutoff = 0;');
+  ctx.__m = { mTot: 10, mLab: 'Dezember 2026', monthW: [{ weekStart: '2026-W49', weekLabel: 'KW 49 · 30.11. – 06.12.', abt: 'MA',
+    total: '10', days: [{ isoDate: '2026-12-01', shifts: [{ von: '08:00', bis: '18:00', pause: '0', dept: 'MA' }] }] }] };
+  run(`dashDrawMonth(__doc, __m, '2026-12', 'Anna', 0, true, { id: 'u1', employment_type: 'Minijob', role_rates: [{ role: 'MA Minijob', rate_conni: '15' }] })`);
+  assert.ok(texts.includes('15,00 €'), texts.join('|'));
+  assert.ok(texts.includes('150,00 €'));
+  assert.ok(texts.includes('Verdienst gesamt:'));
+  assert.equal(ctx._pdfRateUser, null); // restored for the next export
+});

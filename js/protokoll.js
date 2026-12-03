@@ -401,6 +401,7 @@ function initProtokoll() {
   renderProtPersonnel();
   renderProtCategories();
   calcProtCosts();
+  protApplyCheckins();
   setTimeout(redrawProtSig, 50);
   // Restored draft: action segment, section checks and textarea heights follow the loaded values
   syncProtActionSeg();
@@ -963,6 +964,40 @@ function protApplyPlanPersonnel(rows) {
   saveProtDraft();
   if (typeof calcProtCosts === 'function') calcProtCosts();
   return true;
+}
+
+// „Ich bin da / Ich gehe“ of the crew (checkins, Jenni 03.12.2026) → [{ idx, field, time, flag }] to put in, the AL row first.
+// A time goes in once per field (ciStart / ciEnd mark it) and only where it is empty or still the AL's copied time.
+function protCheckinPlan(personnel, rows) {
+  var by = {}, out = [], al = personnel[0] || {};
+  (rows || []).forEach(function(c) { by[c.user_id] = c; });
+  personnel.forEach(function(p, idx) {
+    var c = p.userId && !protIsAbsent(p) && by[p.userId];
+    if (!c) return;
+    [['start', 'came_at', 'ciStart'], ['end', 'left_at', 'ciEnd']].forEach(function(f) {
+      var t = quarterTime(c[f[1]]);
+      if (t && !p[f[2]] && (!p[f[0]] || (idx > 0 && p[f[0]] === al[f[0]]))) out.push({ idx: idx, field: f[0], time: t, flag: f[2] });
+    });
+  });
+  return out;
+}
+
+// Loads the check-ins of the protocol's day and puts them in. A sent protocol being edited is left alone;
+// before the migration, offline or without the right to read them nothing happens.
+async function protApplyCheckins() {
+  var date = (document.getElementById('prot-date') || {}).value;
+  var ids = protState.personnel.map(function(p) { return p.userId; }).filter(Boolean);
+  if (!date || protState.editingId || !ids.length || typeof supabaseClient === 'undefined') return;
+  var r;
+  try { r = await supabaseClient.from('checkins').select('user_id, came_at, left_at').eq('day', date).in('user_id', ids); } catch (e) { return; }
+  if (!r || r.error || (document.getElementById('prot-date') || {}).value !== date) return;
+  var todo = protCheckinPlan(protState.personnel, r.data);
+  // the AL row first: its change is copied to the rows that follow it, the others' own check-ins then win
+  todo.forEach(function(t) {
+    var p = protState.personnel[t.idx];
+    if (p && p.userId) { updateProtPersonnel(t.idx, t.field, t.time); p[t.flag] = true; }
+  });
+  if (todo.length) { renderProtPersonnel(); saveProtDraft(); if (typeof calcProtCosts === 'function') calcProtCosts(); showToast('Zeiten aus „Ich bin da / Ich gehe“ übernommen'); }
 }
 
 function updateProtRating(idx, field, val) {
