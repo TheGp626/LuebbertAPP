@@ -1,4 +1,4 @@
-/* ══ Werkstatt "Heute" start page: next shift hero, this week, to-do rows ══
+/* Werkstatt "Heute" start page: next shift hero, this week, to-do rows
    Pure helpers first (testable with node --test); the DOM part follows below.
    The hero card itself comes from home.js (homeNextHtml), this file adds the week strip and the rows. */
 
@@ -88,7 +88,7 @@ function heuteMonthModel(row, limit, range, todayStr) {
     left: lim && pay != null ? Math.max(0, Math.round((lim - pay) * 100) / 100) : null, daysLeft: daysLeft };
 }
 
-/* ── DOM part (browser only) ── */
+/* DOM part (browser only) */
 
 var _heuteSeq = 0;
 
@@ -177,8 +177,8 @@ async function renderHeuteMonth(seq) {
   var fallback = typeof mitDefaultLimit === 'function' ? mitDefaultLimit(user) : null;
   var m = heuteMonthModel(sum.rows[0] || null, fallback, range, localDateStr());
   var bar = m.pct != null ? '<div class="w-month-bar w-month-' + m.level + '"><i style="width:' + Math.min(100, m.pct) + '%"></i></div>' +
-    '<div class="w-month-limit">' + (m.level === 'over' ? 'Über deiner Verdienstgrenze von ' + heuteEuro(m.limit) + ' — sag bitte im Büro Bescheid.'
-      : m.pct + ' % von ' + heuteEuro(m.limit) + ' · noch ' + heuteEuro(m.left) + ' frei') + '</div>' : '';
+    '<div class="w-month-limit">' + (m.level === 'over' ? 'Über deiner Verdienstgrenze von ' + fmtEuro(m.limit) + ' — sag bitte im Büro Bescheid.'
+      : m.pct + ' % von ' + fmtEuro(m.limit) + ' · noch ' + fmtEuro(m.left) + ' frei') + '</div>' : '';
   box.innerHTML = '<div class="w-label">Dein Monat</div><div class="w-month" role="button" tabindex="0" onclick="selectMode(\'stunden\')">' +
     '<div class="w-month-top"><span class="w-tag">Abrechnung ' + escapeHtml(bk.label.split(' ')[0]) + ' · ' + heuteDm(range.from) + '–' + heuteDm(range.to) + '</span>' +
     '<span class="w-month-days">' + (m.daysLeft ? 'noch ' + m.daysLeft + (m.daysLeft === 1 ? ' Tag' : ' Tage') : 'letzter Tag') + '</span></div>' +
@@ -188,7 +188,6 @@ async function renderHeuteMonth(seq) {
 }
 
 function heuteCount(res) { return res && !res.error && typeof res.count === 'number' ? res.count : 0; }
-function heuteEuro(n) { return (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
 function heuteDm(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.'; }
 
 // Office part: PL/Admin see today's plan and what waits for them; Buchhaltung sees the current billing period.
@@ -212,7 +211,7 @@ async function renderHeuteOffice(seq) {
       if (seq !== _heuteSeq || !currentUser || currentUser.id !== me || b[0].error) return;
       var prots = b[0].data || [], sum = prots.reduce(function(t, p) { return t + (Number(p.total_cost) || 0); }, 0);
       html = '<div class="w-hero"><span class="w-tag">Abrechnung ' + heuteDm(range.from) + '–' + heuteDm(range.to) + '</span>' +
-        '<div class="w-hero-title w-num">' + heuteEuro(sum) + '</div>' +
+        '<div class="w-hero-title w-num">' + fmtEuro(sum) + '</div>' +
         '<div class="w-hero-sub">' + prots.length + (prots.length === 1 ? ' Protokoll' : ' Protokolle') + ' in diesem Zeitraum</div>' +
         '<div class="w-hero-foot"><span></span><button type="button" class="w-btn w-btn-accent" onclick="selectMode(\'dashboard\', \'prot\')">Protokolle</button></div></div>';
       var unbooked = b[1].error ? 0 : heuteUnbookedProtocols(prots, b[1].data);

@@ -1,4 +1,4 @@
-/* ══ Lübbert design layer (rework 2026-11-24, branch redesign; CI 2026-11-26) ══
+/* Lübbert design layer
    Concept: the calm back-of-house of an event-interiors brand, after the Lübbert brand guide (January 2026):
    teal #56ADC2 and grey #7D7F80 from the logo, and the petal shape (two round corners, two tight ones) as the
    one signature form: main button, hero card, active tab.
@@ -68,7 +68,7 @@
     U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ── Tokens (light) + remap of the old tokens ── */
+/* Tokens (light) + remap of the old tokens */
 :root {
   --w-paper: #EDF1F1;      /* mist: page */
   --w-card: #FFFFFF;       /* surfaces */
@@ -123,7 +123,7 @@
   }
 }
 
-/* ── Base ── */
+/* Base */
 html, body { background: var(--w-paper); }
 body, button, input, select, textarea { font-family: var(--w-font); }
 body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px; }
@@ -131,7 +131,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 ::selection { background: var(--w-accent-bg); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
-/* ── Logo (brand guide: never altered, minimum 32 px; the white version on dark) ── */
+/* Logo (brand guide: never altered, minimum 32 px; the white version on dark) */
 .w-logo { display: block; height: auto; }
 .w-logo-home { width: 140px; margin: 2px 0 18px; }
 .w-logo-dark { display: none; }
@@ -142,7 +142,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
   [data-theme="auto"] .w-logo-dark { display: block; }
 }
 
-/* ── Type: light Poppins for titles and figures; labels in sentence case ── */
+/* Type: light Poppins for titles and figures; labels in sentence case */
 .w-date { font-size: 14px; font-weight: 500; color: var(--w-muted); }
 .w-title { font-family: var(--w-display); font-size: 40px; font-weight: 300; letter-spacing: -.01em; line-height: 1.05; margin: 2px 0 18px; color: var(--w-ink); }
 .w-label, .ui-label { font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--w-muted); margin: 22px 2px 8px; }
@@ -150,7 +150,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .ui-title { font-family: var(--w-display); font-weight: 400; letter-spacing: 0; }
 .ui-num { font-family: var(--w-display); font-weight: 300; }
 
-/* ── Surfaces ── */
+/* Surfaces */
 .w-card { background: var(--w-card); border: 0; border-radius: var(--w-r-card); padding: var(--w-s4); }
 /* Hero = the one petal surface: the next shift, in Lübbert teal */
 .w-hero { background: var(--w-hero); color: var(--w-on-hero); border-radius: var(--w-petal); padding: 18px 18px 16px; }
@@ -172,7 +172,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .w-row:active { background: var(--w-tint); }
 .w-row-arrow { font-weight: 400; color: var(--w-muted); }
 
-/* ── Buttons: quiet by default, the main action is a teal petal ── */
+/* Buttons: quiet by default, the main action is a teal petal */
 .w-btn, .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 10px 18px;
   background: var(--w-card); color: var(--w-ink); border: 1px solid var(--w-soft); border-radius: var(--w-r-ctl);
   font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; transition: background var(--w-fast); }
@@ -186,7 +186,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .ui-btn-danger { color: var(--w-danger); }
 .ui-icon-btn { color: var(--w-muted); border-radius: var(--w-r-ctl); }
 
-/* ── Week strip (Heute) ── */
+/* Week strip (Heute) */
 .w-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .w-week > div { border: 0; border-radius: var(--w-r-ctl); text-align: center; padding: 7px 0; background: var(--w-card);
   font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--w-muted); position: relative; }
@@ -196,7 +196,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .w-week > .today { background: var(--w-ink); color: var(--w-card); border-radius: var(--w-petal-sm); }
 .w-week > .today b { color: var(--w-card); }
 
-/* ── Banner, empty state ── */
+/* Banner, empty state */
 .w-banner { display: flex; align-items: center; gap: 12px; background: var(--w-warn-bg); color: var(--w-warn);
   border: 0; border-radius: var(--w-r-card); padding: 12px 14px; margin: 0 0 12px; font-size: 15px; font-weight: 600; }
 .w-banner > span { flex: 1; min-width: 0; }
@@ -210,7 +210,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .w-av { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: -6px; border-radius: 50%;
   background: var(--w-on-hero); color: var(--w-hero-strong); font-size: 11px; font-weight: 700; box-shadow: 0 0 0 2px var(--w-hero); }
 
-/* ── App frame: top bar, bottom tab bar, "Mehr" sheet (js/nav.js) ── */
+/* App frame: top bar, bottom tab bar, "Mehr" sheet (js/nav.js) */
 .ui-topbar { background: var(--w-paper); border-bottom: 0; padding: 12px 8px 6px 18px; }
 .ui-topbar-mid { text-align: left; }
 .ui-topbar-title { font-family: var(--w-display); font-size: 24px; font-weight: 400; letter-spacing: 0; }
@@ -252,7 +252,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .w-more-hint { margin: 12px 4px 0; font-size: 14px; color: var(--w-muted); }
 .w-more-reset { background: none; border: 0; padding: 0; color: var(--w-accent-text); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
-/* ── Heute (js/heute.js, js/home.js) ── */
+/* Heute (js/heute.js, js/home.js) */
 .w-heute { padding-top: 24px; }
 .w-heute .w-title { cursor: default; -webkit-user-select: none; user-select: none; }
 .w-heute .w-hero { margin-bottom: 10px; }
@@ -265,7 +265,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .w-banner-rows .w-row { font-size: 15px; min-height: 48px; }
 .w-foot { text-align: center; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--w-muted); margin-top: 32px; }
 
-/* ── Shared components of the existing screens ── */
+/* Shared components of the existing screens */
 .ui-card { background: var(--w-card); border: 0; border-radius: var(--w-r-card); }
 .ui-hero { background: var(--w-card); border: 0; border-radius: var(--w-petal); box-shadow: inset 4px 0 0 var(--w-accent); }
 
@@ -341,7 +341,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .ui-chip { border: 0; border-radius: var(--w-r-tag); font-weight: 600; background: var(--w-card); color: var(--w-ink); }
 .ui-chip-on { background: var(--w-accent-bg); color: var(--w-accent-text); }
 
-/* ── Wochenplan ── */
+/* Wochenplan */
 #wp-main > .wp-titlebar { justify-content: flex-end; margin-bottom: 0; }
 #wp-main > .wp-titlebar h2 { display: none; }
 #wp-upload-btn { margin-bottom: 12px; }
@@ -365,7 +365,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .wp-hint { background: var(--w-card); border: 0; border-radius: var(--w-r-card); }
 .wp-removed { border-radius: var(--w-r-card); border: 0; box-shadow: inset 3px 0 0 var(--w-danger); }
 
-/* ── Stundenzettel: tiles without frames; selected = graphite petal ── */
+/* Stundenzettel: tiles without frames; selected = graphite petal */
 .ui-weeknav { background: var(--w-card); border: 0; border-radius: var(--w-r-card); }
 .ui-weeknav-label { font-weight: 700; }
 .ui-day { border: 0; border-radius: var(--w-r-ctl); background: var(--w-card); color: var(--w-muted); font-weight: 600; padding: 7px 0; }
@@ -380,7 +380,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .stunden-total .ui-num span { font-size: 16px; font-weight: 600; color: var(--w-muted); text-transform: none; letter-spacing: 0; }
 .stunden-link { font-weight: 700; color: var(--w-accent-text); }
 
-/* ── Protokoll as a step-by-step flow (js/protokoll.js protGoStep) ── */
+/* Protokoll as a step-by-step flow (js/protokoll.js protGoStep) */
 .prot-stepped .ui-section { display: none; }
 .prot-stepped .ui-section.prot-step-on { display: block; }
 .prot-nav-wrap { background: var(--w-paper); border-bottom: 0; }
@@ -397,7 +397,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .prot-stepped .ui-section-head .ui-label { font-family: var(--w-display); font-size: 28px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--w-ink); }
 #prot-next-btn { margin-left: auto; }
 
-/* ── Office screens (Übersicht, Personal, Aufträge) ── */
+/* Office screens (Übersicht, Personal, Aufträge) */
 .ord-h { display: none; }
 .ord-summary { margin-top: 4px; font-weight: 600; }
 .ord-day { font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--w-muted); }
@@ -412,7 +412,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .dash-worker-row > .ui-row-title { font-weight: 700; }
 .dash-nk { border: 0 !important; border-radius: var(--w-r-card) !important; background: var(--w-card); }
 
-/* ── Produkte + Projektordner ── */
+/* Produkte + Projektordner */
 .produkt-card { border: 0; border-radius: var(--w-r-card); padding: 8px; background: var(--w-card); }
 .produkt-thumb, .produkt-pdf-thumb, .produkt-video-thumb-wrap { border-radius: 10px; }
 .produkt-pdf-thumb { background: var(--w-paper); }
@@ -439,7 +439,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .w-month-limit { font-size: 13px; font-weight: 500; color: var(--w-muted); margin-top: 8px; }
 .w-month-over + .w-month-limit { color: var(--w-danger); }
 
-/* ── Ordner: "Alle Pläne" (js/ordner.js) ── */
+/* Ordner: "Alle Pläne" (js/ordner.js) */
 .ordner-seg { margin-bottom: 12px; }
 .ordner-plan-group { margin-bottom: 10px; }
 .ordner-plan-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 18px 4px 4px; margin: 0;
@@ -448,7 +448,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .ordner-plan-head span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ordner-plan-head em { font-style: normal; font-size: 13px; font-weight: 500; color: var(--w-muted); flex: 0 0 auto; }
 
-/* ── Admin page (js/admin.js) ── */
+/* Admin page (js/admin.js) */
 .admin-hero { background: var(--w-hero) !important; color: var(--w-on-hero); border: 0; border-radius: var(--w-petal) !important; }
 .admin-hero::after { display: none; }
 .admin-big { font-family: var(--w-display); font-weight: 200; font-size: 72px; letter-spacing: -.01em; }
@@ -461,7 +461,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .admin-col-now .admin-col-bar { background: repeating-linear-gradient(135deg, var(--w-accent) 0 6px, var(--w-accent-bg) 6px 9px); }
 .admin-col-track { border-bottom-color: var(--w-soft); }
 
-/* ── Personal: panels as one white group, softer dividers ── */
+/* Personal: panels as one white group, softer dividers */
 .dash-panels > details:not([hidden]) ~ details { border-top-color: var(--w-soft); }
 .meta-input { border: 1px solid var(--w-field); border-radius: var(--w-r-ctl); background: var(--w-card); }
 
@@ -480,7 +480,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .stunden-times input[type=time] { min-width: 0; font-family: var(--w-display); font-weight: 400; }
 #ordner-detail-title { display: none; } /* the top bar already names the folder */
 
-/* ── Meine Stunden (js/meine.js) ── */
+/* Meine Stunden (js/meine.js) */
 .meine { padding-top: 4px; padding-bottom: 40px; }
 .meine-period { display: flex; align-items: center; gap: 8px; margin: 4px 0 18px; }
 .meine-period-mid { flex: 1; text-align: center; }
@@ -514,7 +514,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .meine-help { font-size: 14px; color: var(--w-muted); margin: 22px 4px 0; line-height: 1.5; }
 .meine-help .stunden-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--w-accent-text); text-decoration: underline; cursor: pointer; }
 
-/* ── Protokoll: "Für welchen Einsatz?" (js/protokoll.js protRenderPick) ── */
+/* Protokoll: "Für welchen Einsatz?" (js/protokoll.js protRenderPick) */
 #prot-pick:empty { display: none; }
 .prot-pick-title { font-family: var(--w-display); font-size: 20px; font-weight: 400; margin: 2px 2px 10px; }
 .prot-pick-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--w-card); color: var(--w-ink);
@@ -529,7 +529,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .prot-pick-or { text-align: center; font-size: 13px; color: var(--w-muted); margin: 14px 0 18px; }
 .prot-step-count { display: none; } /* the step chips already show where you are */
 
-/* ── Protokoll-Übersicht on the phone: one compact row per protocol instead of a label table ──
+/* Protokoll-Übersicht on the phone: one compact row per protocol instead of a label table
    date | project, action + AL | cost ; PDF and Details as small buttons on the right of the second line */
 @media (max-width: 767px) {
   #protocol-table, #protocol-table tbody { display: block; }
@@ -557,7 +557,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
   #protocol-table .dash-yy { display: block; font-size: 12px; color: var(--w-muted); font-family: var(--w-font); }
 }
 
-/* ── Wide screens (office at the desk): the tab bar becomes a left sidebar with every page ── */
+/* Wide screens (office at the desk): the tab bar becomes a left sidebar with every page */
 @media (min-width: 1024px) {
   body.w-has-tabbar .app { padding-left: 104px; box-sizing: border-box; }
   .w-tabbar { position: fixed; left: 0; top: 0; bottom: 0; width: 104px; flex-direction: column; align-items: stretch; gap: 2px;
@@ -604,7 +604,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .prot-restart-btn:active { background: var(--w-tint); }
 .meine-pdf { margin-top: 18px; }
 
-/* ── Vor Ort: Aufbauplan + Material abhaken as two big tiles (js/vorort.js) ── */
+/* Vor Ort: Aufbauplan + Material abhaken as two big tiles (js/vorort.js) */
 .vo { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
 .vo-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; padding: 14px; text-align: left;
   background: var(--w-card); color: var(--w-ink); border: 0; border-radius: var(--w-r-card); font: inherit; cursor: pointer; }
@@ -625,14 +625,14 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 .view-as-chip { position: fixed; bottom: calc(var(--w-tabbar-h) + 14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 9000; background: var(--w-warn); color: #fff;
   border: 0; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,.18); cursor: pointer; }
 
-/* ── Sections of a tab (js/nav.js navHubPaint) ── */
+/* Sections of a tab (js/nav.js navHubPaint) */
 .w-hub { flex-shrink: 0; background: var(--w-paper); padding: 4px 16px 8px; }
 .w-hub[hidden] { display: none; }
 .w-hub .ui-seg { max-width: 720px; margin: 0 auto; }
 #ordner-seg { display: none; } /* Pläne | Ordner is now the Unterlagen segment on top */
 @media (min-width: 1024px) { .w-hub { padding-left: 28px; padding-right: 28px; } }
 
-/* ── Ich (js/meine.js renderMeineFrame) ── */
+/* Ich (js/meine.js renderMeineFrame) */
 .meine-me { display: flex; align-items: center; gap: 14px; margin: 6px 0 22px; }
 .meine-me:empty { display: none; }
 .meine-av { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: var(--w-petal-sm);
@@ -655,7 +655,7 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
 body:not(.w-has-tabbar) .view-as-chip { bottom: calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) { .view-as-chip { bottom: 20px; left: calc(50% + 52px); } }
 
-/* ── Mitarbeiter bearbeiten (.ew): five folding groups, each header shows what is set inside (js/mitarbeiter.js ewSummarize) ── */
+/* Mitarbeiter bearbeiten (.ew): five folding groups, each header shows what is set inside (js/mitarbeiter.js ewSummarize) */
 .ew .ew-scroll { overflow-y: auto; flex: 1; margin: 0 -4px; padding: 0 4px 8px; }
 .ew-group { border-bottom: 1px solid var(--w-line); }
 .ew-group > summary { list-style: none; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 12px;
@@ -689,7 +689,7 @@ body:not(.w-has-tabbar) .view-as-chip { bottom: calc(16px + env(safe-area-inset-
 .ew-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--w-ink); }
 .ew-danger { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--w-line); }
 
-/* ── Fahrertag (js/fahrertag.js): stops with an/ab times ── */
+/* Fahrertag (js/fahrertag.js): stops with an/ab times */
 #fahr-sheet .fahr-time-row { display: flex; gap: 8px; align-items: center; }
 #fahr-sheet .fahr-time-row input { flex: 1; width: auto; min-width: 0; }
 #fahr-sheet .fahr-stop { padding: 10px 0; border-bottom: 1px solid var(--w-line); }

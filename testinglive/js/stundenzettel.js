@@ -2,7 +2,7 @@
  * Stundenzettel Module Logic
  */
 
-// ── DATA STORES ──
+// Data stores
 var shiftSigCanvases = {};
 var shiftSigData = {};
 var shiftValues = {};
@@ -10,7 +10,7 @@ var shiftCounts = {};
 var activeDayIdx = null;
 var historyChart = null;
 
-// ── SHIFT HELPERS ──
+// Shift helpers
 function saveCurrentDayToCache() {
   var i = activeDayIdx;
   if (i === null) return;
@@ -55,7 +55,7 @@ function getShiftData(dayIdx, shiftIdx) {
   return { von: sv.von || '', bis: sv.bis || '', pause: sv.pause || '0', ort: sv.ort || '', al: sv.al || '', dept: sv.dept || selectedAbt, sig: shiftSigData[key] || null, isProtocol: sv.isProtocol || false, protocolId: sv.protocolId || null };
 }
 
-// ── PER-USER STORAGE ──
+// Per-user storage
 // Weeks live in localStorage 'stundenzettel:<userId>' — on a shared device every user has their own history.
 // The old shared key 'stundenzettel' is only migrated (see migrateLegacyStore), never read or pushed otherwise.
 function szStoreKey() {
@@ -165,7 +165,7 @@ function shiftSyncRole(dept, type) {
   return positionKey(splitPosition(dept).func, type);
 }
 
-// ── EDITOR STATE ──
+// Editor state
 var _editorBaseline = null; // snapshot of the editor right after it was filled/saved → "untouched" check
 var _editorWeek = null;
 
@@ -572,7 +572,7 @@ function getWeekString(d) {
   return yr + '-W' + (weekNum < 10 ? '0'+weekNum : weekNum);
 }
 
-// ── UI RENDERING ──
+// UI rendering
 // ISO week `delta` weeks away from 'YYYY-Www' (via the Thursday of the target week)
 function shiftWeekVal(val, delta) {
   var mon = getMondayFromWeekVal(val);
@@ -812,7 +812,7 @@ function removeShift(dayIdx, shiftIdx) {
   renderDayEditorArea();
 }
 
-// ── CALC ──
+// Calc
 // "7,5 h netto · 30 min Pause"; same rules as the day tiles (minimum 3 h, over midnight). '' while Von/Bis is missing.
 // paidMins: the shift's share of the day (dayShiftMins); without it the shift counts alone
 function shiftSummaryLine(von, bis, pauseMins, paidMins) {
@@ -890,7 +890,7 @@ function calcTotal() {
   }
 }
 
-// ── SIGNATURE ──
+// Signature
 function openSignaturePad(dayIdx, shiftIdx) {
   if (isShiftLocked(dayIdx, shiftIdx)) { showToast('🔒 Bereits abgezeichnet – nur AL/PL können das ändern.'); return; }
   var key = dayIdx + '-' + shiftIdx;
@@ -939,7 +939,7 @@ function redrawShiftSig(key) {
   updateShiftLockState(key);
 }
 
-// ── SIGNED-SHIFT LOCK ──
+// Signed-shift lock
 // Once the AL has signed a shift, MA users may no longer change its times.
 // AL/PL/Buchhaltung/Admin keep edit rights so mistakes can still be corrected.
 function canEditSignedShifts() {
@@ -1002,7 +1002,7 @@ function clearShiftSig(d, s) {
   var key = d + '-' + s; shiftSigData[key] = null; redrawShiftSig(key);
 }
 
-// ── HISTORY ──
+// History
 // Splits a stored week day-by-day into billing periods (cutoff-aware).
 // Returns { periodKey: { label, hours } }. A week crossing the cutoff (e.g.
 // Mon 16. – Sun 22. with cutoff 20) contributes to BOTH periods.
@@ -1133,7 +1133,7 @@ function deleteWeekFromMenu(key) {
   deleteWeek({ stopPropagation: function () {} }, key);
 }
 
-// ── WEEK STORAGE HELPERS ──
+// Week storage helpers
 // localStorage 'stundenzettel' holds one entry per week ("2026-W44") or, for
 // weeks with several departments, one per department ("2026-W44:AL frei").
 
@@ -1249,7 +1249,7 @@ function planWeekSync(existing, desired) {
   return { deleteIds: deleteIds, insert: insert };
 }
 
-// ── DATA COLLECT / SAVE ──
+// Data collect / save
 function collectData() {
   saveCurrentDayToCache();
   var v = document.getElementById('inp-week').value || currentWeekVal(), mon = getMondayFromWeekVal(v);
@@ -1266,8 +1266,7 @@ function collectData() {
   return { name: document.getElementById('inp-name').value || '', abt: used.length === 1 ? used[0] : selectedAbt, weekStart: v, weekLabel: weekLabelFromVal(v), days: days, total: document.getElementById('total-hours').textContent, saved: new Date().toISOString(), depts: used };
 }
 
-// Days (index 0 = Monday) with a filled own shift after today. Hours are entered up to today, never ahead (Jenni,
-// 26.11.2026). The server enforces the same (shifts_self_entry_guard); Admin, PL and Buchhaltung are exempt there and
+// Days (index 0 = Monday) with a filled own shift after today. Hours are entered up to today, never ahead. The server enforces the same (shifts_self_entry_guard); Admin, PL and Buchhaltung are exempt there and
 // here. Protocol shifts are not own entries.
 var SZ_LOCK_FREE_ROLES = ['Admin', 'PL', 'Buchhaltung'];
 function szFutureDayIdx(mon, days, now) {
@@ -1332,7 +1331,7 @@ async function saveWeek() {
   if (blind) { showToast('💾 Woche lokal gespeichert – wird beim nächsten Online-Abgleich mit dem Server zusammengeführt'); return; }
   if (localOk) showToast('💾 Woche gespeichert!');
 
-  // ── PUSH TO SUPABASE (Async) ──
+  // PUSH TO SUPABASE (Async)
   syncWeekToSupabase(d);
 }
 
@@ -1522,7 +1521,7 @@ async function deleteWeek(e, k) {
   renderHistory(); showToast('Gelöscht');
 }
 
-// ── SIGNATURE LAZY-LOADER ──
+// Signature lazy-loader
 // Fetches signature_text only for the protocol IDs present in the given week data array.
 // Populates sh.sig on each shift in-place. Call this before compressing/rendering PDFs.
 async function fetchSignaturesForWeeks(weekDataArray) {
@@ -1549,7 +1548,7 @@ async function fetchSignaturesForWeeks(weekDataArray) {
   } catch(e) { console.warn('fetchSignaturesForWeeks failed:', e); }
 }
 
-// ── PDF HELPERS ──
+// PDF helpers
 
 // Returns array of dept-filtered week copies. If only one dept, returns [w] unchanged.
 function splitWeekByDepts(w) {
@@ -1584,7 +1583,7 @@ function weekEarningsTotal(parts) {
   }, 0);
 }
 
-// ── PDF ──
+// PDF
 // Downloads the current week as PDF (one page per department). Pure download —
 // saving/syncing happens only via the Speichern button.
 async function downloadWeekPDF() {

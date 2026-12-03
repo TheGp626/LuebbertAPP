@@ -173,11 +173,10 @@ function mcPickSource(jobItems, planItems, jobRows, planRows) {
   return { use: null, switchToJob: false };
 }
 
-// ── Sheet (browser only) ──
+// Sheet (browser only)
 
 var _mc = null; // { listKeys (job lists or the plan list), phase, items, rows, channel, live, lastSync, alt }
 
-function _mcEsc(s) { return (typeof escapeHtml === 'function') ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
 function _mcQueue() { try { return JSON.parse(localStorage.getItem(MC_QUEUE_KEY) || '[]'); } catch (e) { return []; } }
 function _mcSaveQueue(q) { try { localStorage.setItem(MC_QUEUE_KEY, JSON.stringify(q)); } catch (e) { /* storage full: stays in memory */ } }
 function _mcRole() { return typeof userRole !== 'undefined' ? userRole : null; }
@@ -277,7 +276,7 @@ function closeMaterialCheck() {
 }
 
 function _mcHead(title) {
-  return '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + _mcEsc(title) + '</h3>' +
+  return '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + escapeHtml(title) + '</h3>' +
     '<button type="button" class="ui-icon-btn" aria-label="Schließen" onclick="closeMaterialCheck()">' +
     '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 }
@@ -419,38 +418,38 @@ function _mcRender() {
   var group = null, body = '';
   lines.forEach(function(l) {
     var it = l.item;
-    if (it.group !== group) { group = it.group; if (group) body += '<div class="mc-group">' + _mcEsc(group) + '</div>'; }
+    if (it.group !== group) { group = it.group; if (group) body += '<div class="mc-group">' + escapeHtml(group) + '</div>'; }
     var who = l.by ? _mcUserName(l.by) : '', at = l.at ? new Date(l.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     var idx = _mc.items.indexOf(it);
     body += '<div class="mc-row' + (l.ist != null ? (l.fehlt > 0 ? ' mc-short' : ' mc-done') : '') + '">' +
-      '<button type="button" class="mc-check" aria-label="' + _mcEsc(it.name + (l.ist != null && l.fehlt === 0 ? ' zurücknehmen' : ' vollständig')) + '"' + (write ? ' onclick="mcTick(' + idx + ')"' : ' disabled') + '>' +
+      '<button type="button" class="mc-check" aria-label="' + escapeHtml(it.name + (l.ist != null && l.fehlt === 0 ? ' zurücknehmen' : ' vollständig')) + '"' + (write ? ' onclick="mcTick(' + idx + ')"' : ' disabled') + '>' +
         (l.ist != null && l.fehlt === 0 ? '✓' : '') + '</button>' +
-      '<div class="mc-main"><div class="mc-name">' + _mcEsc(it.name) + '</div>' +
+      '<div class="mc-main"><div class="mc-name">' + escapeHtml(it.name) + '</div>' +
         '<div class="mc-meta">' + (_mc.phase === 'abbau' ? 'aufgebaut ' : 'Soll ') + (l.base == null ? '?' : l.base) +
           (l.fehlt > 0 ? ' · <b class="mc-fehlt">fehlt ' + l.fehlt + '</b>' : '') +
-          (who || at ? ' · ' + _mcEsc([who, at].filter(Boolean).join(' ')) : '') + '</div>' +
-        (l.note || _mc.openNote[it.key] ? '<input type="text" class="meta-input mc-note" id="mc-note-' + idx + '" maxlength="500" placeholder="Bemerkung, z. B. 2 mit Kratzern" value="' + _mcEsc(l.note) + '"' +
+          (who || at ? ' · ' + escapeHtml([who, at].filter(Boolean).join(' ')) : '') + '</div>' +
+        (l.note || _mc.openNote[it.key] ? '<input type="text" class="meta-input mc-note" id="mc-note-' + idx + '" maxlength="500" placeholder="Bemerkung, z. B. 2 mit Kratzern" value="' + escapeHtml(l.note) + '"' +
           (write ? ' onchange="mcNote(' + idx + ', this.value)"' : ' disabled') + '>' : (write ? '<button type="button" class="ord-textbtn mc-note-btn" onclick="mcOpenNote(' + idx + ')">+ Bemerkung</button>' : '')) +
       '</div>' +
       _mcPicHtml(it, idx, write) +
-      '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + _mcEsc('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
+      '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + escapeHtml('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
         (write ? ' onchange="mcSetQty(' + idx + ', this.value)"' : ' disabled') + '>' +
     '</div>';
   });
   m.firstChild.innerHTML = _mcHead('Material abhaken') +
-    '<div class="mc-top"><div class="ui-sub">' + _mcEsc(_mc.source) + '</div>' +
+    '<div class="mc-top"><div class="ui-sub">' + escapeHtml(_mc.source) + '</div>' +
       '<div class="mc-status" id="mc-status">' + _mcStatusHtml() + '</div></div>' +
     (_mc.alt ? '<div class="mc-hint">Auftragsbestätigung ist jetzt da. <button type="button" class="ord-textbtn" onclick="mcSwitchToJob()">Zur Liste wechseln</button></div>' : '') +
     '<div class="ui-seg mc-phase">' + ['aufbau', 'abbau'].map(function(p) {
       return '<button type="button" class="' + (_mc.phase === p ? 'active' : '') + '" onclick="mcSetPhase(\'' + p + '\')">' + (p === 'aufbau' ? 'Aufbau' : 'Abbau (zurück)') + '</button>';
     }).join('') + '</div>' +
-    '<div class="mc-sum"><b>' + _mcEsc(sum.text) + '</b></div>' +
+    '<div class="mc-sum"><b>' + escapeHtml(sum.text) + '</b></div>' +
     (write ? '' : '<div class="ui-sub">Nur lesen.</div>') +
     '<div class="mc-list">' + body + '</div>';
   if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
 }
 
-// ── Pictures (Daniel, 27.11.): a thumbnail per position from the Produkte catalog; people who tick link a position to a product once ──
+// Pictures (Daniel, 27.11.): a thumbnail per position from the Produkte catalog; people who tick link a position to a product once
 var _mcPics = null; // { links: {itemNameNorm: productId}, info: {itemNameNorm: {by, at}}, products: [{id, name, images: [{image_url, media_type}]}] }
 var _mcPickIdx = null;
 async function _mcLoadPictures() {
@@ -486,8 +485,8 @@ function _mcPicHtml(it, idx, write) {
   if (!_mcPics) return '';
   var prod = _mcProductFor(it), url = _mcThumb(prod);
   if (url) {
-    return '<div class="mc-pic"><button type="button" class="mc-pic-btn" onclick="mcShowPicture(' + idx + ')" aria-label="' + _mcEsc('Bild von ' + it.name) + '">' +
-      '<img src="' + _mcEsc(url) + '" alt="" loading="lazy"></button>' +
+    return '<div class="mc-pic"><button type="button" class="mc-pic-btn" onclick="mcShowPicture(' + idx + ')" aria-label="' + escapeHtml('Bild von ' + it.name) + '">' +
+      '<img src="' + escapeHtml(url) + '" alt="" loading="lazy"></button>' +
       (write ? '<button type="button" class="ord-textbtn mc-pic-edit" onclick="mcPickPicture(' + idx + ')">ändern</button>' : '') + '</div>';
   }
   return write ? '<div class="mc-pic"><button type="button" class="ord-textbtn mc-pic-add" onclick="mcPickPicture(' + idx + ')">Bild</button></div>' : '';
@@ -503,10 +502,10 @@ function mcPickPicture(idx) {
   _mcPickIdx = idx;
   var it = _mc.items[idx], norm = mcNormName(it.name), info = _mcPics.info[norm], linked = _mcPics.links[norm];
   var who = info && info.by ? _mcUserName(info.by) : '', at = info && info.at ? new Date(info.at).toLocaleDateString('de-DE') : '';
-  pinSheetOpen({ title: 'Bild wählen', body: '<p class="ui-sub" style="margin:0 0 8px;">' + _mcEsc(it.name) + '</p>' +
-    (linked ? '<p class="ui-sub" style="margin:0 0 8px;">Verknüpft' + (who || at ? ' von ' + _mcEsc([who, at].filter(Boolean).join(', ')) : '') +
+  pinSheetOpen({ title: 'Bild wählen', body: '<p class="ui-sub" style="margin:0 0 8px;">' + escapeHtml(it.name) + '</p>' +
+    (linked ? '<p class="ui-sub" style="margin:0 0 8px;">Verknüpft' + (who || at ? ' von ' + escapeHtml([who, at].filter(Boolean).join(', ')) : '') +
       '. <button type="button" class="ord-textbtn" onclick="mcUnlinkPicture(' + idx + ')">Verknüpfung entfernen</button></p>' : '') +
-    '<input type="search" class="meta-input" id="mc-pick-q" value="' + _mcEsc(it.name) + '" oninput="_mcPickRender()" aria-label="Produkt suchen">' +
+    '<input type="search" class="meta-input" id="mc-pick-q" value="' + escapeHtml(it.name) + '" oninput="_mcPickRender()" aria-label="Produkt suchen">' +
     '<div class="mc-pick-list" id="mc-pick-list"></div>' });
   _mcPickRender();
 }
@@ -516,8 +515,8 @@ function _mcPickRender() {
   var list = mcRankProducts(q ? q.value : '', _mcPics.products).slice(0, 40);
   box.innerHTML = list.map(function(p) {
     var url = _mcThumb(p);
-    return '<button type="button" class="mc-pick-row" onclick="mcLinkPicture(' + _mcPickIdx + ', \'' + _mcEsc(p.id) + '\')">' +
-      (url ? '<img src="' + _mcEsc(url) + '" alt="" loading="lazy">' : '<span class="mc-pick-none"></span>') + '<span>' + _mcEsc(p.name) + '</span></button>';
+    return '<button type="button" class="mc-pick-row" onclick="mcLinkPicture(' + _mcPickIdx + ', \'' + escapeHtml(p.id) + '\')">' +
+      (url ? '<img src="' + escapeHtml(url) + '" alt="" loading="lazy">' : '<span class="mc-pick-none"></span>') + '<span>' + escapeHtml(p.name) + '</span></button>';
   }).join('') || '<div class="ui-sub">Keine Produkte.</div>';
 }
 async function mcLinkPicture(idx, productId) {
