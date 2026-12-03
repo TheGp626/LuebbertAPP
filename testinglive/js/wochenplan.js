@@ -10,6 +10,7 @@ var WP_UPLOAD_ROLES = ['Admin', 'PL'];
 var WP_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 var WP_WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 var WP_AGENCY = ['Zenjob', 'ROCKiT'];
+var wpBadges = {};       // user id → plan_badges row { pay_levels, shifts }: Stufe + „Neu“ (empty before the migration)
 var wpUsers = [];        // app_users (also inactive, for names of old assignments)
 var wpAliases = {};      // alias (lowercase) → user id
 var wpWeeks = [];        // plan_weeks, newest first
@@ -134,18 +135,44 @@ function wpTeamLine(s) {
 }
 
 // Full details shown when a row is expanded
+// Stufe + „Neu“ of the people asked about into wpBadges (Jenni 03.12.2026); a failure just leaves the colours out
+async function wpLoadBadges(ids) {
+  ids = (ids || []).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    var r = await supabaseClient.rpc('plan_badges', { p_ids: ids });
+    ((r && !r.error && r.data) || []).forEach(function(b) { wpBadges[b.user_id] = b; });
+  } catch (e) { /* offline or before the migration */ }
+}
+
+// Team chip: dot in the Stufe colour and „Neu“; the legend below names the colours
+function wpChipBadge(uid, date) {
+  var bd = uid && typeof pnBadge === 'function' ? pnBadge(uid, date) : null;
+  if (!bd) return { pre: '', post: '' };
+  return { level: bd.level, pre: bd.level ? '<i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(bd.level) + '" title="' + escapeHtml(bd.level) + '" aria-hidden="true"></i>' : '',
+    post: (bd.level ? '<span class="sr-only"> (' + escapeHtml(bd.level) + ')</span>' : '') + (bd.neu ? '<span class="ord-pill ord-pill-new">Neu</span>' : '') };
+}
+function wpLegendHtml(levels) {
+  var shown = PAY_LEVELS.filter(function(l) { return levels.indexOf(l) !== -1; });
+  return shown.length ? '<div class="wp-legend" aria-hidden="true">' + shown.map(function(l) {
+    return '<span><i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(l) + '"></i>' + escapeHtml(l) + '</span>'; }).join('') + '</div>' : '';
+}
+
 function wpDetails(s) {
   var t = wpPeopleSummary(s), lines = function(x) { return x ? escapeHtml(x).replace(/\n/g, '<br>') : ''; };
+  var levels = [];
   var people = (s.plan_assignments || []).map(function(a) {
     var label = a.user_id ? (wpUserName(a.user_id) || a.name) : a.name, isMe = a.user_id && a.user_id === wpMe();
-    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + escapeHtml(label) +
+    var bd = wpChipBadge(a.user_id, s.date);
+    if (bd.level) levels.push(bd.level);
+    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + bd.pre + escapeHtml(label) + bd.post +
       (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + escapeHtml(a.role) + '</span>' : '') +
       (a.note ? ' <span class="wp-chip-role">· ' + escapeHtml(a.note) + '</span>' : '') + '</span>';
   }).join('');
   var rest = wpWannRest(s), mat = planMaterialLines(s);
   return '<div class="wp-details">' +
     (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(escapeHtml).join('<br>') + '</div>' : '') +
-    (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + '</div>' : '') +
+    (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + wpLegendHtml(levels) + '</div>' : '') +
     (s.notes ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.truck + ' Fahrzeuge & Infos</div>' + lines(s.notes) + '</div>' : '') +
     (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + escapeHtml(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
     (mat.length ? '<div class="wp-d-block"><div class="wp-d-label">Material</div>' + mat.map(escapeHtml).join('<br>') + '</div>' : '') +
@@ -565,6 +592,7 @@ async function initWochenplan() {
     return;
   }
   wpUsers = (u.data || []).slice().sort(function(x, y) { return (x.full_name || '').localeCompare(y.full_name || ''); });
+  await wpLoadBadges(wpUsers.filter(function(x) { return x.is_active !== false; }).map(function(x) { return x.id; }));
   wpAliases = {};
   // Same normalisation as planMatchPerson (older entries were saved with a trailing dot)
   (a.data || []).forEach(function(r) { wpAliases[planAliasKey(r.alias)] = r.user_id; });

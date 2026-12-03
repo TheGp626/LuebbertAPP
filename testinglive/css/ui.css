@@ -2,6 +2,7 @@
    Loaded after style.css. Modules move over to these classes one sub-project at a time. */
 
 :root {
+  --lvl-0: #e0a800; --lvl-1: #2e9e5b; --lvl-2: #2b6fd6; --lvl-3: #8a4fd1; /* Stufen: Schüler, Hand, Senior Hand, AL */
   --info: var(--accent-text); --info-bg: var(--accent-bg);
   --warn: #854F0B; --warn-bg: #FAEEDA;
   --ok: #3B6D11; --ok-bg: #EAF3DE;
@@ -747,11 +748,17 @@ div.pn-alert { font-weight: 400; cursor: default; }
 .pn-seat-open[data-role]::after { content: attr(data-role); color: var(--text3); font-size: 10px; }
 .pn-seat-driver { background: var(--bg3); color: var(--text2); }
 /* Stufe ring (Jenni 03.12.2026): Schüler, Hand, Senior Hand, AL; „Neu“ = dashed ring in the accent colour */
-.pn-lvl-0 { box-shadow: 0 0 0 2px #e0a800; }
-.pn-lvl-1 { box-shadow: 0 0 0 2px #2e9e5b; }
-.pn-lvl-2 { box-shadow: 0 0 0 2px #2b6fd6; }
-.pn-lvl-3 { box-shadow: 0 0 0 2px #8a4fd1; }
+.pn-lvl-0 { box-shadow: 0 0 0 2px var(--lvl-0); }
+.pn-lvl-1 { box-shadow: 0 0 0 2px var(--lvl-1); }
+.pn-lvl-2 { box-shadow: 0 0 0 2px var(--lvl-2); }
+.pn-lvl-3 { box-shadow: 0 0 0 2px var(--lvl-3); }
 .pn-seat-new { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.wp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.wp-dot.pn-lvl-0 { background: var(--lvl-0); } .wp-dot.pn-lvl-1 { background: var(--lvl-1); }
+.wp-dot.pn-lvl-2 { background: var(--lvl-2); } .wp-dot.pn-lvl-3 { background: var(--lvl-3); }
+.wp-dot[class*="pn-lvl"] { box-shadow: none; }
+.wp-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; color: var(--text2); }
+.wp-chip .ord-pill { padding: 1px 6px; font-size: 11px; margin-left: 4px; }
 .pn-lvl-txt { font-size: 12px; font-weight: 500; color: var(--text2); }
 .pn-seat-gone { box-shadow: 0 0 0 2px var(--danger); opacity: .55; }
 .pn-seat-more { background: var(--bg3); color: var(--text2); width: auto; min-width: 26px; padding: 0 6px; border-radius: 99px; }

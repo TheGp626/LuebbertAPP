@@ -177,6 +177,8 @@ async function refreshHomeNextShift(force) {
     if (next) localStorage.setItem(NEXT_SHIFT_KEY, nextShiftCacheValue(me, next));
     else localStorage.removeItem(NEXT_SHIFT_KEY);
   } catch (e) { /* storage blocked: the card just won't survive offline */ }
+  if (next) await wpLoadBadges((next.plan_assignments || []).map(function(a) { return a.user_id; }));
+  if (seq !== _homeSeq) return;
   homeShowNext(next);
 }
 

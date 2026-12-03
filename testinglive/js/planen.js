@@ -321,7 +321,7 @@ function pnBadgeOf(b, date) {
   if (!b) return { level: null, neu: false };
   return { level: payLevelAt({ pay_levels: b.pay_levels || [] }, date || localDateStr()), neu: (b.shifts || 0) < PN_NEW_SHIFTS };
 }
-function pnBadge(uid, date) { return pnBadgeOf(uid && plState && plState.badges && plState.badges[uid], date); }
+function pnBadge(uid, date) { return pnBadgeOf(uid && typeof wpBadges !== 'undefined' ? wpBadges[uid] : null, date); }
 function pnBadgeCls(bd) { return (bd.level ? ' pn-lvl-' + PAY_LEVELS.indexOf(bd.level) : '') + (bd.neu ? ' pn-seat-new' : ''); }
 // Text next to the name, so the colour is never the only hint
 function pnBadgeText(bd) { return (bd.neu ? ' <span class="ord-pill ord-pill-new">Neu</span>' : '') + (bd.level ? ' <span class="pn-lvl-txt">' + escapeHtml(bd.level) + '</span>' : ''); }

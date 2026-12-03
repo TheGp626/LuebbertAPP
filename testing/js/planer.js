@@ -650,12 +650,12 @@ async function plRender() {
     if (a.vorbehalt) vb['o|' + k + '|' + a.user_id] = a.vorbehalt;
   });
   ((res[6] && !res[6].error && res[6].data) || []).forEach(function(p) { tracked[p.id] = true; });
-  var minors = {}, paused = {}, badges = {};
-  ((res[12] && !res[12].error && res[12].data) || []).forEach(function(r) { badges[r.user_id] = r; });
+  var minors = {}, paused = {};
+  ((res[12] && !res[12].error && res[12].data) || []).forEach(function(r) { wpBadges[r.user_id] = r; });
   ((res[11] && !res[11].error && res[11].data) || []).forEach(function(r) { paused[r.id] = r.paused_until; });
   ((res[10] && !res[10].error && res[10].data) || []).forEach(function(r) { minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
-    tracked: tracked, minors: minors, paused: paused, badges: badges, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
+    tracked: tracked, minors: minors, paused: paused, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
     // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     var pi;
