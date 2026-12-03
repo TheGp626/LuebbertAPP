@@ -911,11 +911,27 @@ test('planParse: the Wer lines beside and below the Abbau line are the Abbau tea
   const [a, b] = r.shifts;
   assert.deepEqual(a.people.map(p => p.name), ['Kacper', 'Robin', 'Sabine']);
   assert.deepEqual(b.people, []);
-  assert.deepEqual(b.open.map(o => o.role + ':' + o.count), ['AL:1']);
+  assert.deepEqual(b.open.map(o => o.role + ':' + o.count), ['AL:1', 'MA:1']);
 });
 
 test('planParseWer: "1 (AL)" is one open AL slot, not a person named 1', () => {
   const w = P.planParseWer(['1 (AL)', '2 (MA)']);
   assert.deepEqual(w.people, []);
   assert.deepEqual(w.open.map(o => o.role + ':' + o.count), ['AL:1', 'MA:2']);
+});
+
+test('planParseWer: "xx MA" is an open MA place with unknown number', () => {
+  const w = P.planParseWer(['1 (AL)', 'xx MA']);
+  assert.deepEqual(w.people, []);
+  assert.deepEqual(w.notes, []);
+  assert.deepEqual(w.open.map(o => o.role + ':' + o.count + ':' + o.note), ['AL:1:null', 'MA:1:Anzahl offen']);
+});
+
+test('planWithoutProtocol: an Aufbau protocol does not cover the Abbau shift of the same event', () => {
+  const sh = (wann) => ({ id: wann, date: '2026-12-11', venue: 'Estrel', title: 'Galadinner', location: [], wann: [wann], sort: 1, people: [{ name: 'Anna', role: 'AL' }] });
+  const shifts = [sh('Aufbau: 9 Uhr'), sh('Abbau: 23.30 Uhr')];
+  const out = P.planWithoutProtocol(shifts, [{ date: '2026-12-11', event: 'Galadinner', action: 'Aufbau' }], '2026-12-01', '2026-12-31');
+  assert.deepEqual(out.map(s => s.wann[0]), ['Abbau: 23.30 Uhr']);
+  assert.deepEqual(P.planWithoutProtocol(shifts, [{ date: '2026-12-11', event: 'Galadinner' }], '2026-12-01', '2026-12-31'), [], 'no action: covers both');
+  assert.equal(P.planWithoutProtocol(shifts, [], '2026-12-01', '2026-12-31').length, 2, 'Aufbau and Abbau listed separately');
 });

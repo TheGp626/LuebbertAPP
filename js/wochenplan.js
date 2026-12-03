@@ -96,6 +96,7 @@ function wpPeopleSummary(s) {
 function wpOpenPills(s) {
   if (s._orders && s._orders.length) return ''; // the Auftrag block shows how full it is (with the PL's number)
   return (s.open_slots || []).map(function(o) {
+    if (o.note === 'Anzahl offen') return '<span class="ui-pill ui-pill-warn">' + wpEsc(o.role) + ' fehlen</span>';
     return '<span class="ui-pill ui-pill-warn">' + o.count + ' ' + wpEsc(o.role) + ' ' + (o.count === 1 ? 'fehlt' : 'fehlen') + '</span>';
   }).join('');
 }
