@@ -387,7 +387,7 @@ async function needLib(name) {
   try { await loadLib(name); return true; }
   catch (e) {
     console.error('loadLib', name, e);
-    if (typeof showToast === 'function') showToast('Funktion konnte nicht geladen werden. Prüf deine Verbindung.', 'danger');
+    showToast('Funktion konnte nicht geladen werden. Prüf deine Verbindung.', 'danger');
     return false;
   }
 }

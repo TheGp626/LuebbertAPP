@@ -355,9 +355,9 @@ async function fetchShiftsNow() {
       var staleAll = loadStore();
       if (dropSyncedWeeks(staleAll)) {
         saveStore(staleAll);
-        if (typeof renderHistory === 'function' && document.getElementById('history-list')) {
+        if (document.getElementById('history-list')) {
           renderHistory(true);
-          if (typeof renderHistoryChart === 'function' && document.getElementById('historyChart')) renderHistoryChart();
+          if (document.getElementById('historyChart')) renderHistoryChart();
         }
         refreshEditorIfClean();
       }
@@ -464,9 +464,9 @@ async function fetchShiftsNow() {
       saveStore(allLocal);
       // Re-render WITHOUT re-triggering the sync — renderHistory(false, true)
       // would otherwise call fetchSupabaseShifts again in an endless loop
-      if (typeof renderHistory === 'function' && document.getElementById('history-list')) {
+      if (document.getElementById('history-list')) {
         renderHistory(true);
-        if (typeof renderHistoryChart === 'function' && document.getElementById('historyChart')) renderHistoryChart();
+        if (document.getElementById('historyChart')) renderHistoryChart();
       }
       refreshEditorIfClean();
     }

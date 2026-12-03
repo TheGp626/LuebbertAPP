@@ -182,7 +182,7 @@ function renderProtSide() {
   var page = document.getElementById('page-protokoll');
   if (page) page.classList.toggle('prot-side-mode', on);
   if (on) protRefreshSide();
-  if (typeof renderProtSectionNav === 'function') renderProtSectionNav();
+  renderProtSectionNav();
 }
 
 function toggleProtSide(on) {
@@ -948,7 +948,7 @@ function protApplyPlanTransports(rows) {
   Object.keys(protOpenRows).forEach(function(k) { if (k.charAt(0) === 't') delete protOpenRows[k]; });
   renderProtTransport();
   saveProtDraft();
-  if (typeof calcProtCosts === 'function') calcProtCosts();
+  calcProtCosts();
   return true;
 }
 
@@ -961,7 +961,7 @@ function protApplyPlanPersonnel(rows) {
   protOpenRows = {};
   renderProtPersonnel();
   saveProtDraft();
-  if (typeof calcProtCosts === 'function') calcProtCosts();
+  calcProtCosts();
   return true;
 }
 
@@ -1453,7 +1453,7 @@ function protApplyAppDevUi() {
   var btn = document.querySelector('#prot-action-seg button[data-value="AppDev"]');
   if (btn) { btn.hidden = !ok; btn.style.display = ok ? '' : 'none'; } // inline style: a button rule could override [hidden]
   var sel = document.getElementById('prot-action');
-  if (sel && !ok && protIsAppDev(sel.value) && !(protState && protState.editingId)) { sel.value = 'Aufbau'; if (typeof renderProtSectionNav === 'function') renderProtSectionNav(); }
+  if (sel && !ok && protIsAppDev(sel.value) && !(protState && protState.editingId)) { sel.value = 'Aufbau'; renderProtSectionNav(); }
 }
 var protTransportOpened = false;
 

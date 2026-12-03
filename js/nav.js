@@ -164,7 +164,7 @@ function navSection(tabId, sectionId) {
 
 if (typeof window !== 'undefined' && window.matchMedia) {
   var _navMq = window.matchMedia('(min-width: 1024px)');
-  var _navMqFn = function() { if (typeof navPaint === 'function') navPaint(); };
+  var _navMqFn = function() { navPaint(); };
   if (_navMq.addEventListener) _navMq.addEventListener('change', _navMqFn); else if (_navMq.addListener) _navMq.addListener(_navMqFn);
 }
 
