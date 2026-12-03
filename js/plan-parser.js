@@ -599,7 +599,7 @@ function planGuessAction(wann) {
   return best;
 }
 
-// ── Check before a week goes out (import preview of a PDF and of the Besetzungsplaner). Warnings only, never blocking. ──
+// Check before a week goes out (import preview of a PDF and of the Besetzungsplaner). Warnings only, never blocking.
 // A shift's time as minutes since 1970-01-01 (UTC days); times before 4:00 belong to the night after the plan day,
 // an end at or before the start runs into the next day. → { start, end } (end null when the plan names none) or null
 function planSpanOf(date, time, end) {
@@ -911,7 +911,7 @@ function planAlUserId(row) {
   return al ? al.user_id : null;
 }
 
-// ── Calendar export (.ics) of a person's plan shifts (DB rows with plan_assignments) ──
+// Calendar export (.ics) of a person's plan shifts (DB rows with plan_assignments)
 // UID comes from the plan key (date|venue|title), not the shift id: ids change with every upload, and the
 // calendar must update an imported entry instead of duplicating it. Times are floating local times.
 function planIcsText(t) {

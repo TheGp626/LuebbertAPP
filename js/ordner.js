@@ -57,7 +57,7 @@ function ordnerNextDeleteValue(current, oldAuto, newAuto) {
   return current;
 }
 
-// ── INIT ──
+// Init
 async function initOrdner() {
   canManageOrdner = typeof userRole !== 'undefined' && ['PL', 'Admin'].includes(userRole);
   var addBtn = document.getElementById('btn-add-ordner');
@@ -66,7 +66,7 @@ async function initOrdner() {
   await fetchOrdner();
 }
 
-// ── FETCH ORDNER ──
+// Fetch ordner
 async function fetchOrdner() {
   showOrdnerLoading(true);
   if (typeof supabaseClient === 'undefined') { showOrdnerLoading(false); return; }
@@ -112,10 +112,10 @@ function ordnerFolderRowHtml(o, showDate) {
   var sub = [o.description || '', date, info ? 'Löschung am ' + shortDateDE(info.date) : ''].filter(Boolean).join(' · ');
   var badge = ordnerDeleteBadge(info);
   var menuBtn = canManageOrdner ? '<button type="button" class="ui-icon-btn" aria-label="Ordner-Aktionen" onclick="event.stopPropagation();ordnerFolderMenu(\'' + o.id + '\')">' + uiIcon('dots') + '</button>' : '';
-  var end = (badge ? '<span class="ui-pill ui-pill-warn">' + escOrdner(badge) + '</span>' : '') + menuBtn;
+  var end = (badge ? '<span class="ui-pill ui-pill-warn">' + escapeHtml(badge) + '</span>' : '') + menuBtn;
   return '<div class="ui-row ordner-row" onclick="openOrdnerDetail(\'' + o.id + '\')">' +
     '<span class="ui-tile-ico ordner-ico">' + uiIcon('folder') + '</span>' +
-    '<div class="ui-row-main"><div class="ui-row-title">' + escOrdner(o.name) + '</div>' + (sub ? '<div class="ui-sub">' + escOrdner(sub) + '</div>' : '') + '</div>' +
+    '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(o.name) + '</div>' + (sub ? '<div class="ui-sub">' + escapeHtml(sub) + '</div>' : '') + '</div>' +
     (end ? '<div class="ui-row-end">' + end + '</div>' : '') +
   '</div>';
 }
@@ -137,7 +137,7 @@ function filterOrdner() {
   renderOrdner(alleOrdner.filter(function(o) { return rootIds[o.id]; }));
 }
 
-// ── ORDNER DETAIL (FILE LIST + SUBFOLDERS) ──
+// Ordner detail (file list + subfolders)
 function ordnerBreadcrumb(folder) {
   // Walk parent chain for the title, e.g. "K5 / Bühne / Pläne"
   var names = [folder.name], cur = folder, guard = 0;
@@ -261,7 +261,7 @@ async function fetchOrdnerFiles(folderId) {
   ordnerWarmPdfs(folderId, ordnerFiles);
 }
 
-// ── PDF warm-up ──
+// PDF warm-up
 // Drawing a page of a big Aufbauplan takes seconds on a phone (the drawing itself, not its size), so the PDFs of the opened
 // folder are downloaded and page 1 is drawn in the background; a tap then shows it at once. Memory only (private files
 // never go to the disk cache), only the current folder, never with "Datensparen". Every PDF up to 15 MB is downloaded;
@@ -335,15 +335,15 @@ function renderOrdnerFiles(list) {
     var date = f.created_at ? new Date(f.created_at).toLocaleDateString('de-DE') : '';
     return '<div class="ui-row ordner-row" onclick="openOrdnerFileById(\'' + f.id + '\')">' +
       '<span class="ui-tile-ico ordner-ico">' + uiIcon(ordnerFileKind(f.file_type, f.name)) + '</span>' +
-      '<div class="ui-row-main"><div class="ui-row-title">' + escOrdner(f.name) + '</div>' +
+      '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(f.name) + '</div>' +
         '<div class="ui-sub">' + [size, date].filter(Boolean).join(' · ') + '</div>' +
-        (f.note ? '<div class="ui-sub" style="color:var(--text);">' + escOrdner(f.note) + '</div>' : '') + '</div>' +
+        (f.note ? '<div class="ui-sub" style="color:var(--text);">' + escapeHtml(f.note) + '</div>' : '') + '</div>' +
       (canManageOrdner ? '<div class="ui-row-end"><button type="button" class="ui-icon-btn" aria-label="Datei-Aktionen" onclick="event.stopPropagation();ordnerFileMenu(\'' + f.id + '\')">' + uiIcon('dots') + '</button></div>' : '') +
     '</div>';
   }).join('');
 }
 
-// ── UPLOAD FILE ──
+// Upload file
 function triggerOrdnerUpload() {
   document.getElementById('ordner-file-input').click();
 }
@@ -455,8 +455,8 @@ async function editOrdnerFileNote(id) {
   if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
 }
 
-// ── ORDNER ERSTELLEN / BEARBEITEN ──
-// ── PL & EINSÄTZE (AL-Erinnerung) ──
+// Ordner erstellen / bearbeiten
+// PL & EINSÄTZE (AL-Erinnerung)
 var EINSATZ_ACTIONS = ['Aufbau', 'Teilaufbau', 'Umbau', 'Teilabbau', 'Abbau'];
 var _ordnerUsers = null;            // active app_users {id, full_name, role}
 var _editEinsaetzeExisting = [];    // saved jobs of the folder being edited (for diffEinsaetze)
@@ -540,11 +540,11 @@ async function loadOrdnerUsers() {
 }
 
 function ordnerUserOptions(roles, selectedId, emptyLabel) {
-  var opts = emptyLabel !== undefined ? '<option value="">' + escOrdner(emptyLabel) + '</option>' : '';
+  var opts = emptyLabel !== undefined ? '<option value="">' + escapeHtml(emptyLabel) + '</option>' : '';
   return opts + (_ordnerUsers || []).filter(function(u) {
     return roles.some(function(r) { return userHasRole(u, r); }) && (u.is_active !== false || u.id === selectedId);
   }).map(function(u) {
-    return '<option value="' + u.id + '"' + (u.id === selectedId ? ' selected' : '') + '>' + escOrdner(u.full_name) +
+    return '<option value="' + u.id + '"' + (u.id === selectedId ? ' selected' : '') + '>' + escapeHtml(u.full_name) +
       (u.is_active === false ? ' (inaktiv)' : '') + '</option>';
   }).join('');
 }
@@ -567,7 +567,7 @@ function addEinsatzRow(e) {
   var staff = e.job_no ? (_ordnerStaff[e.job_no] || {})[e.phase === 'setup' ? 'staff_setup' : 'staff_teardown'] : null;
   row.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; align-items:center;';
   row.innerHTML =
-    '<input type="date" class="meta-input einsatz-date" style="flex:1 1 130px; margin:0;" value="' + escOrdner(e.date || '') + '">' +
+    '<input type="date" class="meta-input einsatz-date" style="flex:1 1 130px; margin:0;" value="' + escapeHtml(e.date || '') + '">' +
     '<select class="meta-input einsatz-action" style="flex:1 1 110px; margin:0;">' +
       EINSATZ_ACTIONS.map(function(a) { return '<option' + (a === (e.action || 'Aufbau') ? ' selected' : '') + '>' + a + '</option>'; }).join('') +
     '</select>' +
@@ -575,7 +575,7 @@ function addEinsatzRow(e) {
     (e.job_no ? '<label class="einsatz-staff-wrap" style="font-size:12px; display:flex; align-items:center; gap:4px; white-space:nowrap;">MA gebraucht <input type="number" class="meta-input einsatz-staff" inputmode="numeric" min="0" max="99" style="width:64px; margin:0;" value="' + (staff == null ? '' : staff) + '"></label>' : '') +
     '<label style="font-size:12px; display:flex; align-items:center; gap:4px; white-space:nowrap;"><input type="checkbox" class="einsatz-cancelled"' + (e.cancelled ? ' checked' : '') + '> abgesagt/übernommen</label>' +
     '<button type="button" class="btn" style="width:auto; padding:4px 10px; color:var(--danger);" title="Einsatz entfernen" onclick="this.parentElement.remove(); ordnerSyncDeleteField()">🗑</button>' +
-    (e.job_no ? '<div class="ui-sub" style="flex-basis:100%; order:-1; margin:0; font-weight:600;">Auftrag ' + escOrdner([e.job_no].concat(e.also_jobs || []).join(', ')) + ' · ' + (e.phase === 'setup' ? 'Aufbau' : 'Abbau') + ' – Datum und AL hier gelten auch für „Ich kann“</div>' : '');
+    (e.job_no ? '<div class="ui-sub" style="flex-basis:100%; order:-1; margin:0; font-weight:600;">Auftrag ' + escapeHtml([e.job_no].concat(e.also_jobs || []).join(', ')) + ' · ' + (e.phase === 'setup' ? 'Aufbau' : 'Abbau') + ' – Datum und AL hier gelten auch für „Ich kann“</div>' : '');
   list.appendChild(row);
 }
 
@@ -865,12 +865,12 @@ async function renderOrdnerEinsaetze(folder) {
   var today = localDateStr();
   box.className = 'ui-card';
   box.innerHTML = '<div class="ui-label" style="margin:0 0 4px;">Einsätze</div>' +
-    '<div class="ui-sub" style="margin-bottom:6px;">Projektleitung: ' + escOrdner(pl ? pl.full_name : '—') + '</div>' +
+    '<div class="ui-sub" style="margin-bottom:6px;">Projektleitung: ' + escapeHtml(pl ? pl.full_name : '—') + '</div>' +
     rows.map(function(r) {
       var alUser = (_ordnerUsers || []).find(function(u) { return u.id === r.al_id; });
       var st = einsatzStatus(r, !!done[r.al_id + '|' + r.date], today), p = PILL[st] || PILL.future;
       if (!seesProt && (st === 'open' || st === 'done')) p = r.date === today ? ['ui-pill-info', 'heute'] : ['', 'vorbei'];
-      return '<div class="ordner-einsatz"><span>' + shortDateDE(r.date) + ' · ' + escOrdner(r.action) + ' · AL ' + escOrdner((alUser && alUser.full_name) || '—') + '</span>' +
+      return '<div class="ordner-einsatz"><span>' + shortDateDE(r.date) + ' · ' + escapeHtml(r.action) + ' · AL ' + escapeHtml((alUser && alUser.full_name) || '—') + '</span>' +
         '<span class="ui-pill ' + p[0] + '">' + p[1] + '</span></div>';
     }).join('');
   box.style.display = 'block';
@@ -925,7 +925,7 @@ async function deleteOrdner(folder) {
   if (parentId) await openOrdnerDetail(parentId);
 }
 
-// ── SHARED FILE VIEWER ──
+// Shared file viewer
 // Looks the file up by id — passing name/url through inline onclick strings
 // breaks as soon as a filename contains a quote character.
 // project-files is private: the stored public-style link only identifies the file (same parsing as cleanup-folders)
@@ -998,15 +998,15 @@ function openFileViewer(url, name, mimeType, warm) {
     } else {
       body.innerHTML = '<div style="color:#fff;padding:40px;text-align:center;">' +
         '<div style="font-size:64px;margin-bottom:16px;">' + fileIcon(mimeType, name) + '</div>' +
-        '<div style="font-size:16px;margin-bottom:20px;">' + escOrdner(name) + '</div>' +
-        '<a href="' + escOrdner(url) + '" target="_blank" rel="noopener" class="btn primary" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">⬇ Herunterladen</a>' +
+        '<div style="font-size:16px;margin-bottom:20px;">' + escapeHtml(name) + '</div>' +
+        '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="btn primary" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">⬇ Herunterladen</a>' +
         '</div>';
     }
   }
   if (modal) modal.style.display = 'flex';
 }
 
-// ── ZOOMABLE VIEWER (PDF via PDF.js, images) ──
+// ZOOMABLE VIEWER (PDF via PDF.js, images)
 // The page itself has user-scalable=no, so pinch/zoom is implemented here:
 // content width = fit-width * zoom; pinch + buttons + double-tap change `zoom`.
 var _zv = null; // current zoom viewer state
@@ -1081,7 +1081,7 @@ function mountZoomViewer(body, opts) {
   });
 
   // Pinch zoom + double-tap. A tap is a short touch that did not move and was not part of a pinch: only two of those
-  // count as a double tap (two quick swipes while panning used to reset the zoom to the whole page)
+  // count as a double tap (otherwise two quick swipes while panning reset the zoom to the whole page)
   var pinch = null, touch = null, lastTap = null;
   function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
   scroll.addEventListener('touchstart', function(e) {
@@ -1207,7 +1207,7 @@ function pdfFallbackHtml(url) {
     '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="btn primary" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">⬇ Herunterladen</a></div>';
 }
 
-// ── UTILS ──
+// Utils
 function showOrdnerLoading(show) {
   var el = document.getElementById('ordner-loading');
   var grid = document.getElementById('ordner-grid');
@@ -1233,11 +1233,7 @@ function formatBytes(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
-function escOrdner(str) {
-  return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-// ── Redesign helpers ──
+// Redesign helpers
 // Folder actions in the top bar "…" (detail view); only with the right to manage folders
 function ordnerMenuItems(canManage, folderId) {
   if (!canManage) return [];

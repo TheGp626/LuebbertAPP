@@ -20,25 +20,24 @@ let _dashboardRefreshPromise = null;
 function initDashboardRealtime() {
   if (typeof supabaseClient === 'undefined') return;
 
-  // ── WebSocket real-time (requires Replication enabled in Supabase project) ──
+  // WebSocket real-time (requires Replication enabled in Supabase project)
   if (!_dashboardRealtimeChannel) {
     _dashboardRealtimeChannel = supabaseClient
       .channel('dashboard-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'protocols' }, function () {
-        if (typeof refreshDashboard === 'function') refreshDashboard();
+        refreshDashboard();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, function () {
-        if (typeof refreshDashboard === 'function') refreshDashboard();
+        refreshDashboard();
       })
       .subscribe(function(status) {
-        console.log('[Realtime]', status);
         if (status === 'SUBSCRIBED') {
           // Realtime is live — cancel the polling fallback to save egress
           if (_dashboardPollInterval) { clearInterval(_dashboardPollInterval); _dashboardPollInterval = null; }
         } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !_dashboardPollInterval) {
           // Realtime unavailable — fall back to polling every 5 minutes (not 30 s)
           _dashboardPollInterval = setInterval(function() {
-            if (typeof refreshDashboard === 'function') refreshDashboard();
+            refreshDashboard();
           }, 300000);
         }
       });
@@ -50,7 +49,7 @@ function stopDashboardRealtime() {
   if (_dashboardRealtimeChannel) { supabaseClient.removeChannel(_dashboardRealtimeChannel); _dashboardRealtimeChannel = null; }
 }
 
-// ── BUCHHALTUNG CONFIG ──
+// Buchhaltung config
 const BUCHHALTUNG_MIN_HOURS = 3;         // Minimum booking floor in hours
 const BUCHHALTUNG_MIN_HOURS_ENABLED = true; // Set to false to show raw hours
 
@@ -123,7 +122,7 @@ function renderDashWorkerList() {
   listEl.innerHTML = rows.length ? rows.map(function(w) { return dashWorkerRowHtml(w, selected); }).join('') : uiEmptyHtml('Niemand gefunden', '');
 }
 
-// ── Groups of the list: Aushilfen, Festangestellte, Deaktiviert (loaded when first opened) ──
+// Groups of the list: Aushilfen, Festangestellte, Deaktiviert (loaded when first opened)
 var _dashWorkerGroup = 'aus', dashInactiveWorkers = null;
 
 function dashGroupLabel(g, text, n) {
@@ -167,7 +166,7 @@ async function reactivateDashWorker(id) {
   dashInactiveWorkers = dashInactiveWorkers.filter(function(x) { return x.id !== id; });
   showToast('Wieder aktiv');
   await loadDashboardWorkers();
-  if (typeof dashRefreshRateUsers === 'function') await dashRefreshRateUsers();
+  await dashRefreshRateUsers();
 }
 
 // Selecting a person: the hidden select stays the source the rest of the dashboard reads
@@ -235,7 +234,7 @@ function dashNightRanking(shifts, workers) {
   }).sort(function(a, b) { return b.nights - a.nights || b.share - a.share || a.name.localeCompare(b.name, 'de'); });
 }
 
-// ── Auswertung (PL): night shifts per year, people without work for 4+ weeks, busiest bees of the month ──
+// Auswertung (PL): night shifts per year, people without work for 4+ weeks, busiest bees of the month
 var DASH_PAGE = 1000;          // PostgREST answers at most 1000 rows per request
 var DASH_INACTIVE_DAYS = 28;   // "seit vier Wochen nicht im Einsatz"
 var DASH_INACTIVE_ALERT = 56;  // from 8 weeks: Minijob deregistration may be due
@@ -699,7 +698,7 @@ async function refreshDashboardOnce() {
       `;
     const load = (withEdited) => sbFetchAll(() => supabaseClient.from('protocols').select(protSelect(withEdited)).order('date', { ascending: false }).order('id'));
     let { data: protocols, error: protError } = await load(true);
-    // edited_by/edited_at/photos not migrated yet (jenni_runde_4): load without them
+    // edited_by/edited_at/photos not migrated yet: load without them
     if (protError && /edited_|photos/.test(protError.message || '')) ({ data: protocols, error: protError } = await load(false));
     if (protError) throw protError;
 
@@ -718,7 +717,7 @@ async function refreshDashboardOnce() {
   }
 }
 
-// ── Einsätze ohne Protokoll: plan shifts of the last 14 days that no protocol covers yet ──
+// Einsätze ohne Protokoll: plan shifts of the last 14 days that no protocol covers yet
 var _dashPlanRows = [];      // plan_shifts rows (with plan_assignments) of the window
 var _dashWaivers = [];       // protocol_waivers of the window: "Kein Protokoll nötig"
 var _dashWaivedOpen = false; // the list of marked ones is folded away by default
@@ -933,7 +932,7 @@ function setDashProtScope(scope) {
   renderDashboardTable();
 }
 
-// ── Nachkalkulation: what the protocols of one project (Projektnummer of the Auftragsbestätigung) add up to, against the MA the PL planned ──
+// Nachkalkulation: what the protocols of one project (Projektnummer of the Auftragsbestätigung) add up to, against the MA the PL planned
 var _dashStaffing = {}; // job_no → order_staffing row
 var DASH_NK_PHASES = [['setup', 'Aufbau'], ['teardown', 'Abbau'], ['other', 'Sonstiges']];
 
@@ -1065,7 +1064,7 @@ if (typeof UI_TOPBAR_ITEMS !== 'undefined') {
   };
 }
 
-// ── BUCHHALTUNG SHIFTS LOGIC ──
+// Buchhaltung shifts logic
 
 async function loadDashboardWorkers() {
   try {
@@ -1182,7 +1181,7 @@ function dashShiftsInMonth(shifts, key, cutoff) {
   });
 }
 
-// ── Monatsabschluss: hours and pay of everyone with an account for one billing month, as PDF and CSV (Buchhaltung) ──
+// Monatsabschluss: hours and pay of everyone with an account for one billing month, as PDF and CSV (Buchhaltung)
 // The days a billing month covers: cutoff C → from day C of the month before to the day before C (getBillingKeyForDate)
 function dashBillingRange(key, cutoff) {
   var p = String(key).split('-').map(Number), iso = function(d) { return d.toISOString().slice(0, 10); };
@@ -1515,7 +1514,7 @@ async function markAllShiftsBooked(userId) {
   }
 }
 
-// ── SCHICHT BEARBEITEN / HINZUFÜGEN ──
+// Schicht bearbeiten / hinzufügen
 
 let _shiftEditId = null; // null = neuer Eintrag, sonst Supabase-ID
 function openShiftEdit(shiftId) {
@@ -1652,7 +1651,7 @@ async function deleteShiftFromModal() {
   }
 }
 
-// ── PROTOCOL COST RECALCULATION ──
+// Protocol cost recalculation
 
 // All employees incl. deactivated ones by id – appUsers (protokoll.js) only holds the active ones
 var _dashRateUsers = {};
@@ -1737,7 +1736,7 @@ function dashResolvePerson(typed, currentName, currentId, users) {
   return { id: hits.length === 1 ? hits[0].id : null, fallback: name };
 }
 
-// ── Protokoll bearbeiten: personnel rows ──
+// Protokoll bearbeiten: personnel rows
 // Editor row: { id?, userId, name, pos (AL/MA/Fahrer/Zenjob/…), fest, start, end, pause }
 
 function dashShiftToRow(s) {
@@ -1859,7 +1858,7 @@ async function recalcAllProtocolCostsRun() {
   await refreshDashboard();
 }
 
-// ── PROTOCOL DETAILS & EXPORT ──
+// Protocol details & export
 
 // Zenjob/Rockit ratings are stored per protocol by worker name (shift_id is never set)
 function ratingForShift(p, s) {
@@ -1880,7 +1879,7 @@ function openDashDetail(id) {
   const modal = document.getElementById('dash-detail-modal');
   if (!modal) return;
 
-  // ── Header ──
+  // Header
   document.getElementById('det-title').textContent = p.projects ? p.projects.name : 'Protokoll';
   const holidayBadge = p.is_holiday
     ? ' <span style="display:inline-block;font-size:11px;background:#f59e0b;color:#fff;padding:2px 7px;border-radius:10px;vertical-align:middle;margin-left:6px;">Feiertag</span>'
@@ -1888,7 +1887,7 @@ function openDashDetail(id) {
   document.getElementById('det-subtitle').innerHTML =
     escapeHtml(new Date(p.date).toLocaleDateString('de-DE')) + ' · ' + escapeHtml(p.action) + holidayBadge;
 
-  // ── Meta grid ──
+  // Meta grid
   const alName = p.al ? p.al.full_name : (p.al_name_fallback || '—');
   const plName = p.pl ? p.pl.full_name : (p.pl_name_fallback || '—');
   document.getElementById('det-meta').innerHTML = `
@@ -1924,7 +1923,7 @@ function openDashDetail(id) {
     </div>
   `;
 
-  // ── Transports ──
+  // Transports
   const transports = p.protocol_transports || [];
   let transHtml = '';
   if (transports.length === 0) {
@@ -1947,7 +1946,7 @@ function openDashDetail(id) {
   }
   document.getElementById('det-transports').innerHTML = transHtml;
 
-  // ── Equipment / Gewerke ──
+  // Equipment / Gewerke
   const GEWERKE_LABELS = { mobiliar: 'Mobiliar', stoffe: 'Stoffe & Hussen', floristik: 'Floristik', tischlerei: 'Tischlerei', logistik: 'Logistik' };
   const STATUS_COLORS = { okay: '#22c55e', unsauber: '#f59e0b', beschädigt: '#ef4444', unvollständig: '#f97316' };
   const equipments = p.protocol_equipments || [];
@@ -1976,7 +1975,7 @@ function openDashDetail(id) {
   }
   document.getElementById('det-equipment').innerHTML = equipHtml;
 
-  // ── Shifts / Personnel (fixed Netto) ──
+  // Shifts / Personnel (fixed Netto)
   let shiftsHtml = '<table class="compact-table"><thead><tr><th>Person / Rolle</th><th>Zeit</th><th>Netto</th></tr></thead><tbody>';
   if (p.shifts && p.shifts.length > 0) {
     p.shifts.forEach(s => {
@@ -2024,7 +2023,7 @@ function openDashDetail(id) {
   shiftsHtml += '</tbody></table>';
   document.getElementById('det-shifts').innerHTML = shiftsHtml;
 
-  // ── Nebenkalkulation (itemisiert) ──
+  // Nebenkalkulation (itemisiert)
   (function() {
     var rows = [];
     var logTotal = 0, persTotal = 0;
@@ -2096,7 +2095,7 @@ function openDashDetail(id) {
     document.getElementById('det-nebenkalkulation').innerHTML = html;
   })();
 
-  // ── Notes ──
+  // Notes
   document.getElementById('det-notes').innerHTML = `
     <div style="margin-bottom:12px;"><strong>Mängel / Schäden:</strong><br/>${safeNote(p.notes_damages)}</div>
     <div style="margin-bottom:12px;"><strong>Besondere Vorkommnisse:</strong><br/>${safeNote(p.notes_incidents)}</div>
@@ -2128,7 +2127,7 @@ function closeDashDetail() {
   if (modal) modal.classList.remove('open');
 }
 
-// ── PROTOCOL EDIT ──
+// Protocol edit
 
 var _editProtId = null;
 var _editProtTransports = [];
@@ -2289,7 +2288,7 @@ function addDashProtTransport() {
   renderDashProtTransports();
 }
 
-// ── Personnel rows (edited in place, see dashShiftChanges) ──
+// Personnel rows (edited in place, see dashShiftChanges)
 
 function renderDashPeShifts() {
   var c = document.getElementById('pe-shifts');
@@ -2636,7 +2635,7 @@ async function saveDashProtEdit() {
   }
 }
 
-// PDF EXPORT FROM DASHBOARD
+// PDF export from dashboard
 // Same builder as the app (buildProtPdfDoc): holiday, date-based transport rates, employee rates,
 // category labels and minimum hours all match the PDF the AL mails.
 async function exportDashProtPDF(pId) {
@@ -2669,7 +2668,7 @@ window.closeShiftEditModal = closeShiftEditModal;
 window.saveShiftEdit = saveShiftEdit;
 window.deleteShiftFromModal = deleteShiftFromModal;
 
-// ── PERSONAL MONTHLY PDF EXPORT ──
+// Personal monthly PDF export
 
 function populateDashboardMonthFilter(shifts) {
   const sel = document.getElementById('dash-month-filter');

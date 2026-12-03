@@ -6,7 +6,7 @@
 -- 4. "Hast du Zeit?": ask_log (who asked whom about which shift; written only by the Edge Function ask-shift).
 -- Rollback: supabase/rollback/20261203_jenni_runde_4_rollback.sql. Check: supabase/tests/jenni_runde_4_check.sql.
 
--- ── 1. Nachtfahrt ──
+-- 1. Nachtfahrt
 alter table public.protocol_transports add column if not exists night boolean not null default false;
 
 do $$
@@ -20,7 +20,7 @@ begin
   execute nd;
 end $$;
 
--- ── 2. Zuletzt bearbeitet ──
+-- 2. Zuletzt bearbeitet
 alter table public.protocols
   add column if not exists edited_by uuid references public.app_users(id) on delete set null,
   add column if not exists edited_at timestamptz;
@@ -42,7 +42,7 @@ drop trigger if exists protocols_mark_edited on public.protocols;
 create trigger protocols_mark_edited before update on public.protocols
   for each row execute function public.protocols_mark_edited();
 
--- ── 3. Fotos ──
+-- 3. Fotos
 alter table public.protocols add column if not exists photos jsonb
   check (photos is null or (jsonb_typeof(photos) = 'array' and jsonb_array_length(photos) <= 8));
 
@@ -58,7 +58,7 @@ create policy rls_protocol_photos_insert on storage.objects for insert to authen
 create policy rls_protocol_photos_delete on storage.objects for delete to authenticated
   using (bucket_id = 'protocol-photos' and (select public.app_role()) in ('PL', 'Buchhaltung', 'Admin'));
 
--- ── 4. Hast du Zeit? ──
+-- 4. Hast du Zeit?
 create table public.ask_log (
   id bigint generated always as identity primary key,
   asked_by uuid references public.app_users(id) on delete set null,

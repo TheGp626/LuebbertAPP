@@ -4,7 +4,7 @@
 -- dropped and replaced by exactly one set named rls_<table>_<command>.
 -- Rollback: supabase/rollback/20261104_role_rls_rollback.sql (manual). Check: supabase/tests/role_rls_check.sql.
 
--- ══════════════ BACKUP OF THE OLD POLICIES (rollback source) ══════════════
+-- BACKUP OF THE OLD POLICIES (rollback source)
 
 create table if not exists public._rls_policy_backup (
   schemaname name not null,
@@ -52,7 +52,7 @@ begin
   end loop;
 end $$;
 
--- ══════════════ BOOKING GUARD ══════════════
+-- Booking guard
 -- Only Buchhaltung/Admin may set a shift to 'eingetragen'. A trigger, not the UPDATE policy, so office roles can still
 -- edit booked rows (protocol saves change role/date of booked shifts and keep the status).
 -- Edge Functions (service_role) and SQL sessions without a JWT user are not checked.
@@ -82,7 +82,7 @@ drop trigger if exists shifts_booking_guard on public.shifts;
 create trigger shifts_booking_guard before insert or update on public.shifts
   for each row execute function public.shifts_booking_guard();
 
--- ══════════════ NEW POLICIES ══════════════
+-- New policies
 -- (select ...) around app_role()/auth.uid(): evaluated once per statement, not per row.
 
 -- app_users: name list for everyone goes through user_directory()/login_names()
@@ -195,7 +195,7 @@ create policy rls_objects_delete on storage.objects for delete to authenticated
          or (bucket_id in ('product-images', 'product-pdfs', 'product-videos')
              and (select public.app_role()) in ('AL', 'PL', 'Admin')));
 
--- ══════════════ SENSITIVE COLUMNS ══════════════
+-- Sensitive columns
 -- Users created by an old app version after migration 1 have no private row yet: copy before clearing.
 insert into public.app_user_private (user_id, hourly_rate_conni, income_limit, email)
 select id, hourly_rate_conni, income_limit, email from public.app_users

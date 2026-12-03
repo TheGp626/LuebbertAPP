@@ -17,7 +17,7 @@ create extension if not exists pgcrypto;
 create extension if not exists pg_net;
 create extension if not exists pg_cron;
 
--- ══════════════ TABLES ══════════════
+-- Tables
 -- Foreign keys follow at the end, so the tables can be created in any order.
 
 create table public.app_users (
@@ -288,7 +288,7 @@ create table public.plan_reminder_log (
   constraint plan_reminder_log_kind_check CHECK (kind = ANY (ARRAY['push','pl_mail','evening']) OR kind LIKE 'pl_mail:%')
 );
 
--- ══════════════ FOREIGN KEYS ══════════════
+-- Foreign keys
 
 alter table public.app_settings add constraint app_settings_updated_by_fkey foreign key (updated_by) references public.app_users(id) on delete set null;
 alter table public.protocols add constraint protocols_project_id_fkey foreign key (project_id) references public.projects(id);
@@ -323,7 +323,7 @@ alter table public.plan_assignments add constraint plan_assignments_user_id_fkey
 alter table public.plan_name_aliases add constraint plan_name_aliases_user_id_fkey foreign key (user_id) references public.app_users(id) on delete cascade;
 alter table public.plan_reminder_log add constraint plan_reminder_log_al_id_fkey foreign key (al_id) references public.app_users(id) on delete cascade;
 
--- ══════════════ ROW LEVEL SECURITY ══════════════
+-- Row level security
 -- RLS is on for every table. reminder_log and plan_reminder_log have no policy: only the Edge Functions (service_role) use them.
 
 do $$ declare t text; begin
@@ -372,7 +372,7 @@ create policy anon_delete_shifts on public.shifts for delete to anon using (true
 revoke insert, update, delete on public.app_settings, public.folder_deletion_log from anon;
 revoke select, insert, update, delete on public.reminder_log, public.plan_reminder_log from anon;
 
--- ══════════════ FUNCTIONS ══════════════
+-- Functions
 
 -- Shared admin password, plain text. Replace <ADMIN_PIN> when restoring.
 create or replace function public.verify_admin_pin(input_pin text)
@@ -436,7 +436,7 @@ begin
   return public.apply_app_settings(changes, actor);
 end $function$;
 
--- ══════════════ SEED: app_settings (values as of 2026-11-02) ══════════════
+-- SEED: app_settings (values as of 2026-11-02)
 
 insert into public.app_settings (key, value) values
   ('billing_cutoff', '20'),
@@ -454,7 +454,7 @@ insert into public.app_settings (key, value) values
     "Bischoff":{"wk":750,"sa":750,"so":837.5},"Rainer":{"wk":700,"sa":750,"so":750},"Hansetrans Solo":{"wk":250,"sa":250,"so":250}}')
 on conflict (key) do nothing;
 
--- ══════════════ STORAGE ══════════════
+-- Storage
 -- Buckets (all public): product-images (10 MB, jpeg/png/gif/webp/svg), product-pdfs, product-videos, project-files.
 -- Policies on storage.objects: anon select/insert/update/delete per bucket (product-images: select for everyone).
 
@@ -478,7 +478,7 @@ do $$ declare b text; begin
   end loop;
 end $$;
 
--- ══════════════ CRON (pg_cron + pg_net, times in UTC) ══════════════
+-- CRON (pg_cron + pg_net, times in UTC)
 -- Stop one with: select cron.unschedule('<name>');
 
 select cron.schedule('send-reminders-daily', '5,20,35,50 7,8 * * *', $$

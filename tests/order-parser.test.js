@@ -239,7 +239,7 @@ test('ORDER_PARSER_VERSION: positive integer (bump on every parser change)', () 
   assert.ok(Number.isInteger(ctx.ORDER_PARSER_VERSION) && ctx.ORDER_PARSER_VERSION >= 2);
 });
 
-// ── Several jobs of one Bestätigung (Aufbau / Deko / Umbau) share one Abbau ──
+// Several jobs of one Bestätigung (Aufbau / Deko / Umbau) share one Abbau
 const ESTREL = [
   { jobNo: '26-0394.01', name: 'CH II // Aufbau 01.11.', setup: { start: '2026-11-01T17:00', end: '2026-11-01T20:00' }, teardown: { start: '2026-11-05T01:00', end: '2026-11-05T06:00' } },
   { jobNo: '26-0394.02', name: 'CH II // Deko für 02.11.', setup: { start: '2026-11-02T08:00', end: '2026-11-02T11:00' }, teardown: { start: '2026-11-05T01:00', end: '2026-11-05T06:00' } },

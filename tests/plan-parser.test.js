@@ -180,7 +180,7 @@ test('planMatchPerson: the AP column (role PL) only matches PL, Admin or Buchhal
   assert.equal(P.planMatchPerson({ name: 'Sabine', role: 'PL' }, users, { sabine: 'm1' }).userId, null, 'an alias to an MA never makes them the PL');
 });
 
-// ── Bug-fix round: duplicate keys, aliases, PL aliases, fingerprint, ISO week ──
+// Bug-fix round: duplicate keys, aliases, PL aliases, fingerprint, ISO week
 
 const mkS = (key, extra) => Object.assign({ key, date: '2026-11-03', venue: 'Messe', title: 'Bar', wann: ['8 Uhr'], people: [],
   open: [], ap: null, details: [], location: [], notes: [] }, extra);
@@ -402,7 +402,7 @@ test('planEventName: delivery notes and the warehouse are no event lines', () =>
   assert.equal(P.planEventName({ title: '1 STB weiß', venue: 'Estrel', location: loc('PL Lager') }), 'Estrel');
 });
 
-// ── Calendar export ──
+// Calendar export
 const icsShift = extra => Object.assign({
   id: 'x1', key: '2026-10-30|estrel|4 stb weiß', date: '2026-10-30', venue: 'Estrel', title: '4 STB weiß',
   location: 'Musterallee 1\n12345 Berlin\nShowtheater\nZahnärztetag XY', wann: 'Aufbau: 8 Uhr',
@@ -515,7 +515,7 @@ test('planIcs: escapes text and folds long lines at 75 bytes', () => {
   assert.ok(unfolded.includes('SUMMARY:Aufbau – Sehr lange Veranstaltung mit Umlauten äöü\\; Komma\\, und noch'));
 });
 
-// ── Bug round 2026-10-30 ──
+// Bug round 2026-10-30
 // One synthetic shift row: cells as arrays of lines (Datum | Was | Wann | Wer | AP)
 function synthShift(datum, was, wann, wer, ap) {
   const items = [], hlines = [];
@@ -616,7 +616,7 @@ test('planShiftOrder: the 2 h rule uses the last time of the day (Aufbau 8 Uhr +
   assert.deepEqual(P.planShiftOrder([{ date: '2026-10-29', wann: ['Aufbau: 8 Uhr', 'Abbau: 20 Uhr'], sort: 0 }], now).length, 1, 'array shape too');
 });
 
-// ── What changed, and renamed entries (KW 46 Stand 3 → 4: "54 Tischdeko" became "56 Tischdeko") ──
+// What changed, and renamed entries (KW 46 Stand 3 → 4: "54 Tischdeko" became "56 Tischdeko")
 const full = o => Object.assign({ key: '2026-11-14|estrel|54 tischdeko', date: '2026-11-14', venue: 'Estrel', title: '54 Tischdeko',
   location: ['Sonnenallee 225', 'CH I AB', 'HWR Bachelorball'], details: [], wann: ['Aufbau: 13:30 - 15 Uhr'], ap: 'Maike', notes: ['BAR PL XXX'],
   open: [], people: [{ name: 'Hamid', role: 'Fahrer', note: 'BAR PL XXX', userId: 'u-h' }] }, o || {});
@@ -733,7 +733,7 @@ test('planParseWer: "Piotr ?" is Piotr with a question mark as note', () => {
   assert.deepEqual(w.people.map(p => [p.name, p.role, p.note]), [['Piotr', 'AL', '?'], ['Bert', 'MA', '?']]);
 });
 
-// ── Check before publishing ──
+// Check before publishing
 const chk = (shifts, avail) => P.planChecks(shifts.map(s => Object.assign({ venue: '', title: '', location: [], wann: [], details: [], notes: [], people: [], open: [], color: null }, s)), avail);
 const per = (name, role, extra) => Object.assign({ name, role: role || 'MA', note: null, userId: null }, extra || {});
 

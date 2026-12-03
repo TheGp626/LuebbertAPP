@@ -2,8 +2,8 @@
  * Protokoll Module Logic
  */
 
-// ── CONFIG & RATES ──
-// ── CONFIG ──
+// Config & rates
+// Config
 // Rates are now in formulas.js
 
 var PROT_CATEGORIES_CONFIG = [
@@ -14,7 +14,7 @@ var PROT_CATEGORIES_CONFIG = [
   { id: 'logistik', label: 'Lager / Logistik', icon: '' }
 ];
 
-// ── STATE ──
+// State
 var protState = {
   transports: [],
   personnel: [],
@@ -134,7 +134,7 @@ function protScopeSegHtml(scope, setFn) {
 }
 
 // Server protocol row (with joins) → history entry shape. Shared by the history re-sync and the dashboard PDF.
-// ── ZUSATZAUFTRAG ──
+// Zusatzauftrag
 // A small job the crew does alongside a bigger one ("im Zuge Aufbau Breko"): its own protocol for the PL and the
 // trades, but without personnel, transport and costs, so nobody's hours count twice. protocols.side_of = main protocol.
 function protSideLabel(sideOf, list) {
@@ -169,7 +169,7 @@ function renderProtSide() {
   var page = document.getElementById('page-protokoll');
   if (page) page.classList.toggle('prot-side-mode', on);
   if (on) protRefreshSide();
-  if (typeof renderProtSectionNav === 'function') renderProtSectionNav();
+  renderProtSectionNav();
 }
 
 function toggleProtSide(on) {
@@ -380,7 +380,7 @@ function initProtokoll() {
   // appUsers is loaded after the login (handleSession): the database answers only logged-in users
 }
 
-// ── PROTOKOLL SIGNATURE ──
+// Protokoll signature
 function initProtSig() {
   var canvas = document.getElementById('sigc-prot');
   if (!canvas) return;
@@ -434,7 +434,7 @@ function clearProtSig() {
 
 
 
-// ── TRANSPORT ──
+// Transport
 // Open/closed rows of the form ('t<i>' transport, 'p<i>' personnel); new entries start open
 var protOpenRows = {};
 
@@ -625,7 +625,7 @@ function onProtDriverName(idx, val) {
   protRefreshDriverHints();
 }
 
-// ── PERSONNEL ──
+// Personnel
 function addProtPersonnel() {
   protState.personnel.push({ pos: 'MA', isTemp: false, userId: '', tempName: '', name: '', start: '', end: '', pause: '0', rating: null, isStar: false });
   protOpenRows['p' + (protState.personnel.length - 1)] = true;
@@ -770,7 +770,7 @@ function protApplyPlanTransports(rows) {
   Object.keys(protOpenRows).forEach(function(k) { if (k.charAt(0) === 't') delete protOpenRows[k]; });
   renderProtTransport();
   saveProtDraft();
-  if (typeof calcProtCosts === 'function') calcProtCosts();
+  calcProtCosts();
   return true;
 }
 
@@ -783,7 +783,7 @@ function protApplyPlanPersonnel(rows) {
   protOpenRows = {};
   renderProtPersonnel();
   saveProtDraft();
-  if (typeof calcProtCosts === 'function') calcProtCosts();
+  calcProtCosts();
   return true;
 }
 
@@ -903,7 +903,7 @@ function renderProtPersonnelAfterPicker() {
   renderProtPersonnel();
 }
 
-// ── Fotos (Jenni, 25.11.2026): up to 8 per protocol, shrunk on the phone and uploaded at once to the private bucket
+// Fotos: up to 8 per protocol, shrunk on the phone and uploaded at once to the private bucket
 // protocol-photos; the protocol keeps only the paths (protocols.photos), so a draft stays small. Needs internet.
 // shortcut: a photo removed again, or one of a protocol never sent, stays in the bucket; add a cleanup job if that grows
 var PROT_PHOTO_MAX = 8, PROT_PHOTO_BUCKET = 'protocol-photos', _protPhotoUrls = {}, _protPhotoBusy = false;
@@ -988,7 +988,7 @@ async function renderProtPhotos() {
 function protPauseHintText(p) {
   return 'Gesetzlich mind. ' + protPauseMin(p) + ' min Pause bei dieser Arbeitszeit. Kürzer geht nicht, nur länger.';
 }
-// The break is set automatically and can only be made longer (Jenni, 25.11.2026): below the legal minimum → back to it.
+// The break is set automatically and can only be made longer: below the legal minimum → back to it.
 // On change, not on input, so typing "45" is not cut off at "4".
 function protClampPause(i, el) {
   var p = protState.personnel[i];
@@ -1063,7 +1063,7 @@ function updateProtPersonnel(idx, field, val) {
   calcProtCosts();
 }
 
-// ── CATEGORIES ──
+// Categories
 function renderProtCategories() {
   var list = document.getElementById('prot-categories-list');
   if (!list) return;
@@ -1107,7 +1107,7 @@ function updateProtCategory(id, field, val) {
   saveProtDraft();
 }
 
-// ── CALCULATIONS ──
+// Calculations
 // Driver cost of a transport: hours × rate of position "Fahrer" (fest/frei and personal rate for a registered
 // driver, else "Fahrer frei"). null without hours (old rows) or without a driver. Shared with the dashboard.
 function protDriverCost(t, users) {
@@ -1184,7 +1184,7 @@ function openProtCostSheet() {
   m.classList.add('open');
 }
 
-// ── SECTIONS (redesign): navigation chips with check marks; hints only, Senden stays allowed ──
+// SECTIONS: navigation chips with check marks; hints only, Senden stays allowed
 var PROT_SECTIONS = [['basis', 'Basis'], ['transport', 'Transport'], ['equipment', 'Equipment'], ['personal', 'Personal'], ['vorkommnisse', 'Vorkommnisse'], ['unterschrift', 'Unterschrift']];
 var PROT_ACTIONS = ['Aufbau', 'Teilaufbau', 'Umbau', 'Teilabbau', 'Abbau'];
 var protTransportOpened = false;
@@ -1246,7 +1246,7 @@ function setProtAction(v) {
   if (protState.shortages !== null && protState.shortages !== undefined) refreshProtShortages();
 }
 
-// ── Fehlmengen laut Auftrag (from Material abhaken, js/material.js) ──
+// Fehlmengen laut Auftrag (from Material abhaken, js/material.js)
 // protState.shortages: null = not looked at yet, [] = nothing missing, else [{name, soll, ist, fehlt, note}]
 function renderProtShortages() {
   var box = typeof document !== 'undefined' && document.getElementById && document.getElementById('prot-shortages');
@@ -1282,7 +1282,7 @@ function growProtText(el) {
   el.style.height = Math.max(72, el.scrollHeight) + 'px';
 }
 
-// ── PERSISTENCE ──
+// Persistence
 function saveProtDraft() {
   // Offline start: the AL/PL selects are still empty → keep the known ids instead of storing ''
   var usersLoaded = appUsers.length > 0;
@@ -1437,7 +1437,7 @@ function protIncompleteNames(personnel) {
 // Person under 18 (utils.js, loaded with the users)
 function protMinor(userId) { return typeof isMinorUser === 'function' && isMinorUser(userId); }
 
-// Rows of people under 18 that break Jenni's rules (6–20 Uhr, at most 8 h, break) → ['Name: nach 20 Uhr, …']
+// Rows of people under 18 that break the youth protection rules (6–20 Uhr, at most 8 h, break) → ['Name: nach 20 Uhr, …']
 function protMinorWarnings(personnel) {
   if (typeof minorShiftIssues !== 'function') return [];
   return (personnel || []).filter(function(p) { return p.userId && !p.isTemp && protMinor(p.userId) && p.start && p.end; }).map(function(p) {
@@ -1480,7 +1480,7 @@ function protLongerThanAl(personnel, alId) {
   }).map(function(p) { return p.name || p.tempName || 'Ohne Name'; });
 }
 
-// ── PROTOKOLL SAVE (replaces PDF Export) ──
+// PROTOKOLL SAVE (replaces PDF Export)
 // Name of a protocol on the server with the same date + action and the same job number (or, without one, the same event); '' if none or offline
 async function protFindDuplicate(data) {
   if (typeof supabaseClient === 'undefined' || navigator.onLine === false || !data.date || data.date === '—' || data.action === '—') return '';
@@ -1573,13 +1573,13 @@ async function saveProtokoll() {
   var btn = document.querySelector('#page-protokoll .ui-actionbar .ui-btn-primary');
   if (btn) { btn.disabled = true; btn.textContent = 'Lädt...'; }
 
-  // ── PUSH TO SUPABASE ──
+  // Push to supabase
   var isUpdate = !!protState.editingId;
   var syncOut = {};
   var supabaseId = await syncProtokollToSupabase(data, undefined, syncOut);
   var isSynced = !!supabaseId;
 
-  // ── ARCHIVE TO HISTORY ──
+  // Archive to history
   var archive = JSON.parse(localStorage.getItem('luebbert_protokoll_history') || '[]');
   var entry = {
     id: protState.editingLocalId || Date.now().toString(),
@@ -2137,7 +2137,7 @@ async function mailProtokoll(supabaseId, entry, isUpdate, notify) {
   }
 }
 
-// ── PROTOKOLL HISTORY ──
+// Protokoll history
 var PROT_HIST_FETCH_LIMIT = 60;
 async function renderProtHistory() {
   var list = document.getElementById('prot-history-list');

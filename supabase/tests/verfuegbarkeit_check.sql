@@ -14,7 +14,7 @@ begin
     (v_gast, 'ZZ AV Gast', 'Gast', true, true, false), (v_view, 'ZZ AV Viewer', 'PL', true, false, true);
   insert into public.availability (user_id, day, level) values (v_ma2, current_date + 3, 'nein');
 
-  -- ── MA ──
+  -- MA
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;
   insert into public.availability (user_id, day, level) values (v_ma, current_date, 'notfall');
@@ -37,7 +37,7 @@ begin
   if n <> 0 then raise exception 'MA deleted a row of someone else'; end if;
   reset role;
 
-  -- ── Gast ──
+  -- Gast
   perform set_config('request.jwt.claims', json_build_object('sub', v_gast, 'role', 'authenticated')::text, true);
   set local role authenticated;
   ok := false; begin insert into public.availability values (v_gast, current_date + 1, 'nein');
@@ -45,7 +45,7 @@ begin
   if not ok then raise exception 'Gast wrote a row'; end if;
   reset role;
 
-  -- ── Viewer ──
+  -- Viewer
   perform set_config('request.jwt.claims', json_build_object('sub', v_view, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.availability where user_id in (v_ma, v_ma2);
@@ -59,7 +59,7 @@ begin
   if n <> 3 then raise exception 'people list (for all): %, expected 3 (no Gast)', n; end if;
   reset role;
 
-  -- ── settings whitelist ──
+  -- settings whitelist
   perform public.apply_app_settings('{"availability_for_all": false}'::jsonb, null);
   ok := false; begin perform public.apply_app_settings('{"availability_for_all": "x"}'::jsonb, null);
   exception when raise_exception then ok := true; end;

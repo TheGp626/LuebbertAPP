@@ -153,7 +153,7 @@ async function loadAppSettings() {
   return _appSettings;
 }
 
-// ── ADMIN PAGE → Einstellungen ──
+// ADMIN PAGE → Einstellungen
 
 var SETTINGS_SWITCHES = [
   { group: 'Erinnerungen und Push', items: [
@@ -177,36 +177,34 @@ var SETTINGS_SWITCHES = [
   ] }
 ];
 
-function _settingsEsc(s) { return (typeof escapeHtml === 'function') ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
-
 async function renderSettingsTab() {
   var box = document.getElementById('admin-view-settings');
   if (!box) return;
   box.innerHTML = '<div class="wp-empty">Lädt…</div>';
   await loadAppSettings();
   var html = SETTINGS_SWITCHES.map(function(g) {
-    return '<div class="set-group"><div class="set-group-title">' + _settingsEsc(g.group) + '</div>' +
+    return '<div class="set-group"><div class="set-group-title">' + escapeHtml(g.group) + '</div>' +
       g.items.map(function(it) {
         var hour = it.hour ? '<select id="set-evening_push_hour" class="meta-input set-hour" aria-label="Uhrzeit Abend-Push">' +
           [15, 16, 17, 18, 19, 20, 21, 22].map(function(h) { return '<option value="' + h + '"' + (appSetting('evening_push_hour') === h ? ' selected' : '') + '>' + h + ':00 Uhr</option>'; }).join('') +
           '</select>' : '';
-        return '<label class="set-row"><span class="set-text"><b>' + _settingsEsc(it.label) + '</b><small>' + _settingsEsc(it.hint) + '</small></span>' + hour +
+        return '<label class="set-row"><span class="set-text"><b>' + escapeHtml(it.label) + '</b><small>' + escapeHtml(it.hint) + '</small></span>' + hour +
           '<input type="checkbox" class="set-switch" id="set-' + it.key + '"' + (appSetting(it.key) ? ' checked' : '') + '></label>';
       }).join('') + '</div>';
   }).join('');
   var routes = appSetting('department_routes') || {};
   html += '<div class="set-group"><div class="set-group-title">Abteilungs-Mails: wer bekommt welchen Bereich</div>' +
     DEPARTMENT_AREAS.map(function(a) {
-      return '<label class="set-row"><span class="set-text"><b>' + _settingsEsc(a[1]) + '</b></span>' +
-        '<select class="meta-input set-dep" data-area="' + a[0] + '" aria-label="' + _settingsEsc('Abteilung für ' + a[1]) + '">' +
-        DEPARTMENT_OPTIONS.map(function(o) { return '<option value="' + o[0] + '"' + ((routes[a[0]] || '') === o[0] ? ' selected' : '') + '>' + _settingsEsc(o[1]) + '</option>'; }).join('') +
+      return '<label class="set-row"><span class="set-text"><b>' + escapeHtml(a[1]) + '</b></span>' +
+        '<select class="meta-input set-dep" data-area="' + a[0] + '" aria-label="' + escapeHtml('Abteilung für ' + a[1]) + '">' +
+        DEPARTMENT_OPTIONS.map(function(o) { return '<option value="' + o[0] + '"' + ((routes[a[0]] || '') === o[0] ? ' selected' : '') + '>' + escapeHtml(o[1]) + '</option>'; }).join('') +
         '</select></label>';
     }).join('') + '</div>';
   var emails = appSetting('department_emails') || {};
   html += '<div class="set-group"><div class="set-group-title">Abteilungs-Mails: Adressen</div>' +
     DEPARTMENT_OPTIONS.filter(function(o) { return o[0]; }).map(function(o) {
-      return '<label class="set-row"><span class="set-text"><b>' + _settingsEsc(o[1]) + '</b></span>' +
-        '<input type="email" maxlength="100" class="meta-input set-dep-email" data-dep="' + o[0] + '" placeholder="leer = keine Mail" aria-label="' + _settingsEsc('Adresse ' + o[1]) + '" value="' + _settingsEsc(emails[o[0]] || '') + '"></label>';
+      return '<label class="set-row"><span class="set-text"><b>' + escapeHtml(o[1]) + '</b></span>' +
+        '<input type="email" maxlength="100" class="meta-input set-dep-email" data-dep="' + o[0] + '" placeholder="leer = keine Mail" aria-label="' + escapeHtml('Adresse ' + o[1]) + '" value="' + escapeHtml(emails[o[0]] || '') + '"></label>';
     }).join('') +
     '<div class="set-row" style="cursor:default;"><span class="set-text"><small>Nur Adressen @peterluebbert.de. Leer = diese Abteilung bekommt keine Mail.</small></span></div></div>';
   html += '<div class="set-group"><div class="set-group-title">Abrechnung</div>' +
@@ -228,9 +226,9 @@ async function renderSettingsTab() {
   html += '<div class="set-group"><div class="set-group-title">Stundensätze nach Beschäftigungsart (€/h)</div>' +
     '<div class="set-veh-row set-veh-head"><span>Art</span><span>MA</span><span>AL</span><span>Fahrer</span><span></span></div>' +
     '<div id="set-personnel">' + PERSONNEL_RATE_TYPES.map(function(t) {
-      return '<div class="set-veh-row"><span class="set-text"><b>' + _settingsEsc(PERSONNEL_TYPE_LABELS[t]) + '</b></span>' +
+      return '<div class="set-veh-row"><span class="set-text"><b>' + escapeHtml(PERSONNEL_TYPE_LABELS[t]) + '</b></span>' +
         PERSONNEL_RATE_FUNCS.map(function(f) {
-          return '<input type="number" min="0" max="1000" step="0.01" inputmode="decimal" class="meta-input" data-type="' + t + '" data-func="' + f + '" aria-label="' + _settingsEsc(PERSONNEL_TYPE_LABELS[t] + ' ' + f) + '" value="' + _settingsEsc(pr && pr[t] ? pr[t][f] : '') + '">';
+          return '<input type="number" min="0" max="1000" step="0.01" inputmode="decimal" class="meta-input" data-type="' + t + '" data-func="' + f + '" aria-label="' + escapeHtml(PERSONNEL_TYPE_LABELS[t] + ' ' + f) + '" value="' + escapeHtml(pr && pr[t] ? pr[t][f] : '') + '">';
         }).join('') + '<span></span></div>';
     }).join('') + '</div>' +
     '<div class="set-row" style="cursor:default;"><span class="set-text"><small>Gilt, wenn bei der Person kein eigener Stundensatz hinterlegt ist. Zenjob/Rockit haben eigene Sätze.</small></span></div></div>';
@@ -240,7 +238,7 @@ async function renderSettingsTab() {
   var meta = '';
   if (_appSettingsMeta && _appSettingsMeta.updated_by) {
     var who = (typeof allUsers !== 'undefined' && allUsers.find(function(u) { return u.id === _appSettingsMeta.updated_by; })) || null;
-    meta = 'Zuletzt geändert von ' + _settingsEsc(who ? who.full_name : 'Admin') + ' am ' + new Date(_appSettingsMeta.updated_at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    meta = 'Zuletzt geändert von ' + escapeHtml(who ? who.full_name : 'Admin') + ' am ' + new Date(_appSettingsMeta.updated_at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   // Without fresh values from the server, saving could write stale switches back → read-only until reload
   html += '<div id="set-error" class="set-error" role="alert">' +
@@ -299,9 +297,9 @@ function readVehicleRates(rows) {
 function vehicleRateRowHtml(name, r) {
   r = r || { wk: '', sa: '', so: '', na: '' };
   var num = function(f, label) {
-    return '<input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-f="' + f + '" aria-label="' + label + '"' + (f === 'na' ? ' placeholder="= Tag"' : '') + ' value="' + _settingsEsc(r[f]) + '">';
+    return '<input type="number" min="0" step="0.01" inputmode="decimal" class="meta-input" data-f="' + f + '" aria-label="' + label + '"' + (f === 'na' ? ' placeholder="= Tag"' : '') + ' value="' + escapeHtml(r[f]) + '">';
   };
-  return '<div class="set-veh-row set-veh-n"><input type="text" maxlength="40" class="meta-input" data-f="name" aria-label="Fahrzeug" value="' + _settingsEsc(name) + '">' +
+  return '<div class="set-veh-row set-veh-n"><input type="text" maxlength="40" class="meta-input" data-f="name" aria-label="Fahrzeug" value="' + escapeHtml(name) + '">' +
     num('wk', 'Satz Mo–Fr') + num('sa', 'Satz Samstag') + num('so', 'Satz Sonntag') + num('na', 'Satz Nacht') +
     '<button type="button" class="ui-icon-btn" aria-label="Fahrzeug entfernen" onclick="this.parentNode.remove()">×</button></div>';
 }

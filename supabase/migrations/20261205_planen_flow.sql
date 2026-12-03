@@ -1,4 +1,4 @@
--- PLANEN flow (spec docs/superpowers/specs/2026-11-25-planen-flow-design.md):
+-- PLANEN flow:
 -- 1. planner_order_phases(): every Auftrag phase for the planners, also before an MA number is entered (order_slots()
 --    keeps hiding those, the Wochenplan „Ich kann“ needs MA > 0). Planung (plans_week), PL and Admin only.
 -- 2. plan_draft_shifts: manual (fields a person changed by hand, a revised Bestätigung leaves them alone),

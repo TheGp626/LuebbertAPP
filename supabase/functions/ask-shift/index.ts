@@ -1,4 +1,4 @@
-// ask-shift: "Hey, hast du Zeit?" (Jenni, 25.11.2026). Whoever decides Meldungen (Admin or „Sieht Bewerbungen“) asks one
+// ask-shift: "Hey, hast du Zeit?". Whoever decides Meldungen (Admin or „Sieht Bewerbungen“) asks one
 // person about one shift by Web Push; the person answers with „Ich kann“ in the Wochenplan.
 // Body: { kind: 'shift', week_id, shift_key | kind: 'order', job_no, phase, user_id, label }.
 // ask_log keeps who was asked about what: the same person is asked once per shift, at most 40 asks per asker and hour.

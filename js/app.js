@@ -2,14 +2,14 @@
  * Main Application Logic & Mode Management
  */
 
-// ── GLOBAL STATE ──
+// Global state
 var activeModule = localStorage.getItem('luebbert_mode') || null;
 var THEMES = ['auto', 'light', 'dark'];
 var ICONS = { 'auto': 'Auto', 'light': 'Hell', 'dark': 'Dunkel' };
 var currentTheme = localStorage.getItem('theme') || 'auto';
 var sigModalState = { key: null, drawing: false, last: null, hasInk: false };
 var hourlyWage = parseFloat(localStorage.getItem('stundenzettel_wage')) || 0;
-// Central admin setting (js/settings.js), cached for offline starts; the old per-device value no longer counts
+// Central admin setting (js/settings.js), cached for offline starts
 var billingCutoff = (typeof appSettingsFromCache === 'function') ? appSettingsFromCache().billing_cutoff : 20;
 
 // Called by loadAppSettings() once fresh settings arrived
@@ -52,7 +52,7 @@ if (departments.some(function(d) { return DEPT_OLD_STYLE.indexOf(d) !== -1; })) 
   departments = DEPT_DEFAULTS;
   localStorage.setItem('stundenzettel_depts', JSON.stringify(DEPT_DEFAULTS));
 }
-// 2026-11-05: "MA frei"/"AL fest" → "MA"/"AL" (the employment type comes from the person); custom entries stay
+// Migrate "MA frei"/"AL fest" → "MA"/"AL" (the employment type comes from the person); custom entries stay
 if (departments.some(function(d) { return /^(AL|MA|Fahrer) (frei|fest)$/.test(d); })) {
   departments = departments.map(function(d) { return d.replace(/^(AL|MA|Fahrer) (frei|fest)$/, '$1'); })
     .filter(function(d, i, all) { return all.indexOf(d) === i; });
@@ -67,14 +67,14 @@ try {
 } catch(e) {
   deptWages = Object.assign({}, STUNDEN_DEPT_WAGES_DEFAULT);
 }
-// 2026-11-05: wages saved under "MA frei"/"MA fest" move to "MA" (frei wins); the old keys stay as fallback
+// Migrate wages saved under "MA frei"/"MA fest" move to "MA" (frei wins); the old keys stay as fallback
 ['AL', 'MA', 'Fahrer'].forEach(function(f) {
   if (!(deptWages[f] > 0) && (deptWages[f + ' frei'] > 0 || deptWages[f + ' fest'] > 0)) {
     deptWages[f] = deptWages[f + ' frei'] > 0 ? deptWages[f + ' frei'] : deptWages[f + ' fest'];
   }
 });
 
-// ── MODE SELECTION & NAVIGATION ──
+// Mode selection & navigation
 var MODULE_TITLES = { stunden: 'Stundenzettel', protokoll: 'Protokoll', dashboard: 'Office Dashboard',
   produkte: 'Produktdatenbank', ordner: 'Projektordner', wochenplan: 'Wochenplan', auftraege: 'Planen', admin: 'Admin' };
 
@@ -236,7 +236,7 @@ function navigateProt(page) {
   }
 }
 
-// ── BRANDING & UI ──
+// Branding & UI
 function updateTopBarSub() {
   var sub = document.getElementById('top-bar-sub');
   if (!sub) return;
@@ -253,7 +253,7 @@ function updateTopBarSub() {
   }
 }
 
-// ── THEME ──
+// Theme
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   document.querySelectorAll('.theme-btn-icon').forEach(function (b) { b.textContent = ICONS[t]; });
@@ -284,7 +284,7 @@ function cycleTheme() {
   optPaintTheme();
 }
 
-// ── EASTER EGG: MONSTER MODE ──
+// Easter egg: monster mode
 var titleTapCount = 0;
 var titleTapTimer = null;
 function titleTap() {
@@ -314,7 +314,7 @@ function ownPayRate(dept) {
   return r > 0 ? r : null;
 }
 
-// Stammdaten first (Jenni, 25.11.2026); the wage typed in on this device only when the office has none on file
+// Stammdaten first; the wage typed in on this device only when the office has none on file
 function getDeptWage(dept) {
   var own = ownPayRate(dept);
   if (own) return own;
@@ -342,7 +342,7 @@ function formatEuros(euros) {
   return '≈ ' + euros.toFixed(2).replace('.', ',') + ' €';
 }
 
-// ── INIT ──
+// Init
 window.addEventListener('DOMContentLoaded', function() {
   applyTheme(currentTheme);
   
@@ -405,7 +405,7 @@ window.addEventListener('DOMContentLoaded', function() {
   }
 });
 
-// ── SHARED SIGNATURE MODAL LOGIC ──
+// Shared signature modal logic
 function initSigModalCanvas() {
   var c = document.getElementById('sig-modal-canvas'), dpr = window.devicePixelRatio || 1;
   var rect = c.parentElement.getBoundingClientRect(), w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
@@ -504,7 +504,7 @@ function saveSigModal() {
   closeSigModal();
 }
 
-// ── SETTINGS (Optionen: one menu for everything personal) ──
+// SETTINGS (Optionen: one menu for everything personal)
 var OPT_ROLE_NAMES = { MA: 'Mitarbeiter', AL: 'Aufbauleitung', PL: 'Projektleitung', Buchhaltung: 'Buchhaltung', Admin: 'Admin', Gast: 'Gast (nur ansehen)' };
 
 // "Piotr Sieńkowski" → "PS"
@@ -524,7 +524,7 @@ function optSections(role) {
 function optPaintAvatar(name) {
   var el = document.getElementById('opt-avatar'), uid = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
   if (!el) return;
-  if (typeof mitAvatarInner === 'function') el.innerHTML = mitAvatarInner(uid, mitEsc(optInitials(name)));
+  if (typeof mitAvatarInner === 'function') el.innerHTML = mitAvatarInner(uid, escapeHtml(optInitials(name)));
   else el.textContent = optInitials(name);
 }
 

@@ -112,7 +112,7 @@ test('wpCanApply: only when one open slot fits the person', () => {
   assert.equal(ctx.wpCanApply({ ...s, open_slots: [{ role: 'AL', count: 1 }] }, 'a', '2030-01-01', { role: 'AL' }), true);
 });
 
-// ── Meldungen on Dennis's shifts (plan_shift_interest rows { user_id, status }) ──
+// Meldungen on Dennis's shifts (plan_shift_interest rows { user_id, status })
 const ishift = (rows) => ({ id: 'p1', week_id: 'w', date: '2026-11-09', key: 'k', venue: 'Estrel', wann: 'Aufbau: 10 Uhr',
   plan_assignments: [], open_slots: [{ role: 'MA', count: 2 }], _interest: rows });
 
@@ -187,7 +187,7 @@ test('wpSeesInterest: only with the per-user switch (PL/Admin role check needs a
   ctx.currentUserSeesInterest = false;
 });
 
-// ── Verfügbarkeit ──
+// Verfügbarkeit
 test('wpAvailNext cycles verfügbar → notfall → nein → verfügbar', () => {
   assert.equal(ctx.wpAvailNext(''), 'notfall');
   assert.equal(ctx.wpAvailNext('notfall'), 'nein');
@@ -326,7 +326,7 @@ test('wpToggleAvail: two failed taps fall back to the last saved value, not an u
   assert.equal(vm.runInContext('wpAvailRows["2026-11-10"] || ""', ctx), '');
 });
 
-// ── Aufträge im Wochenplan (order_slots) ──
+// Aufträge im Wochenplan (order_slots)
 const oslot = (extra) => Object.assign({ job_no: '26-0415.01', phase: 'setup', start_at: '2026-11-09T10:00', end_at: '2026-11-09T18:00',
   title: '261112_Estrel_Vernissage', name: 'Speicher', room: 'Halle', needed: 4, accepted: 1, my_status: null,
   materials: [{ group: 'Bar', items: [{ qty: 2, name: 'Barelement <weiß>' }] }], notes: 'Info: X', link_set: false }, extra || {});
@@ -463,7 +463,7 @@ test('wpLoadAcceptedShifts: own accepted rows → their upcoming shifts where I 
   assert.deepEqual(plain(out[0]._interest), [{ user_id: 'me', status: 'angenommen' }]);
 });
 
-// ── Leere Wochen: Auftrag-Slots in KWs ohne Daniels Plan ──
+// Leere Wochen: Auftrag-Slots in KWs ohne Daniels Plan
 test('wpVirtualWeeks: one virtual ISO week per future KW with slots and no plan_weeks row', () => {
   const real = [{ id: 'w1', week_start: '2026-11-09', week_end: '2026-11-15' }];
   const slots = [

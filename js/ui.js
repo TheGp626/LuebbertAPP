@@ -1,4 +1,4 @@
-/* ══ Shared UI helpers for the redesign: icons, empty states, action menus, top bar menu ══
+/* Shared UI helpers: icons, empty states, action menus, top bar menu
    Pure string builders are testable with node --test; open/close touch the DOM. */
 
 var UI_ICONS = {
@@ -30,11 +30,6 @@ function uiIcon(name) {
   return '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true">' + (UI_ICONS[name] || '') + '</svg>';
 }
 
-function uiEsc(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 // A JS argument inside an onclick="…" attribute: numbers as they are, strings quoted and escaped
 function uiArg(v) {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
@@ -43,8 +38,8 @@ function uiArg(v) {
 }
 
 function uiEmptyHtml(title, text, actionHtml) {
-  return '<div class="ui-empty"><div class="ui-empty-title">' + uiEsc(title) + '</div>' +
-    (text ? '<div class="ui-sub">' + uiEsc(text) + '</div>' : '') + (actionHtml || '') + '</div>';
+  return '<div class="ui-empty"><div class="ui-empty-title">' + escapeHtml(title) + '</div>' +
+    (text ? '<div class="ui-sub">' + escapeHtml(text) + '</div>' : '') + (actionHtml || '') + '</div>';
 }
 
 // items: [{label, action: 'functionName', args?: [...], danger?: bool}]
@@ -52,7 +47,7 @@ function uiMenuHtml(items) {
   return '<div class="ui-menu">' + (items || []).map(function(it) {
     var call = it.action + '(' + (it.args || []).map(uiArg).join(',') + ')';
     return '<button type="button" class="ui-btn ui-btn-block' + (it.danger ? ' ui-btn-danger' : '') + '" onclick="closeUiMenu();' + call + '">' +
-      uiEsc(it.label) + '</button>';
+      escapeHtml(it.label) + '</button>';
   }).join('') +
     '<button type="button" class="ui-btn ui-btn-block ui-menu-cancel" onclick="closeUiMenu()">Abbrechen</button></div>';
 }
@@ -77,7 +72,7 @@ function closeUiMenu() {
   if (m) m.classList.remove('open');
 }
 
-// ── Name combobox (same behaviour as the login picker; iOS shows nothing for <datalist>) ──
+// Name combobox (same behaviour as the login picker; iOS shows nothing for <datalist>)
 
 // Users whose full_name contains the query (case-insensitive), sorted by name; empty query = everyone
 function uiComboMatches(users, query) {
@@ -91,8 +86,8 @@ function uiComboMatches(users, query) {
 
 // pickFn(arg, name) is a global function; called on a pick from the list and on a typed free name (on blur)
 function uiComboHtml(id, value, placeholder, pickFn, arg, source) {
-  return '<div class="ui-combo"><input type="text" id="' + uiEsc(id) + '" placeholder="' + uiEsc(placeholder || '') + '" autocomplete="off" autocapitalize="words" value="' + uiEsc(value) + '"' +
-    ' role="combobox" aria-autocomplete="list" aria-expanded="false" data-pick="' + uiEsc(pickFn) + '" data-arg="' + uiEsc(arg) + '"' + (source ? ' data-source="' + uiEsc(source) + '"' : '') + ' />' +
+  return '<div class="ui-combo"><input type="text" id="' + escapeHtml(id) + '" placeholder="' + escapeHtml(placeholder || '') + '" autocomplete="off" autocapitalize="words" value="' + escapeHtml(value) + '"' +
+    ' role="combobox" aria-autocomplete="list" aria-expanded="false" data-pick="' + escapeHtml(pickFn) + '" data-arg="' + escapeHtml(arg) + '"' + (source ? ' data-source="' + escapeHtml(source) + '"' : '') + ' />' +
     '<div class="combo-list ui-combo-list" role="listbox" style="display:none;"></div></div>';
 }
 
@@ -118,7 +113,7 @@ function uiComboRender(inp) {
   var src = inp.dataset.source ? window[inp.dataset.source] : (typeof appUsers !== 'undefined' ? appUsers : []);
   var users = uiComboMatches(src, inp.value);
   list.innerHTML = users.length
-    ? users.map(function(u) { return '<div class="combo-item" role="option" data-name="' + uiEsc(u.full_name || u.email || '') + '">' + uiEsc(u.full_name || u.email || '') + '</div>'; }).join('')
+    ? users.map(function(u) { return '<div class="combo-item" role="option" data-name="' + escapeHtml(u.full_name || u.email || '') + '">' + escapeHtml(u.full_name || u.email || '') + '</div>'; }).join('')
     : '<div class="combo-empty">Kein Treffer</div>';
   list.style.display = 'block';
   inp.setAttribute('aria-expanded', 'true');
@@ -204,7 +199,7 @@ function openTopbarMenu() {
   openUiMenu(topbarMenuItems(typeof activeModule !== 'undefined' ? activeModule : null));
 }
 
-// ── Double-tap guard ──
+// Double-tap guard
 // An async action started by a tap (onclick/onsubmit) ignores the same tap (same function, same arguments) until it has
 // finished: a double tap on "Speichern" on a phone no longer saves twice or runs into its own conflict check.
 // Calls from code (not from a tap) and calls nested in the tap's handler pass straight through.

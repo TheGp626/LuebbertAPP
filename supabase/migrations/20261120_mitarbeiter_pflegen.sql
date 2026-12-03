@@ -9,7 +9,7 @@
 -- F: income_shares(): share of the limit and hours per person, no euros (Admin and „Sieht Bewerbungen“).
 -- Rollback: supabase/rollback/20261120_mitarbeiter_pflegen_rollback.sql. Check: supabase/tests/mitarbeiter_pflegen_check.sql.
 
--- ── Settings (A, C) ──
+-- Settings (A, C)
 insert into public.app_settings (key, value) values
   ('income_limit_minijob', '603'::jsonb),
   ('income_limit_midijob', '2000'::jsonb),
@@ -33,13 +33,13 @@ begin
   execute nd;
 end $$;
 
--- ── Columns on app_users (A, D) ──
+-- Columns on app_users (A, D)
 alter table public.app_users
   add column if not exists keep_until date,
   add column if not exists photo_path text,
   add column if not exists photo_consent_at timestamptz;
 
--- ── B: remembered spellings ──
+-- B: remembered spellings
 create table public.worker_name_aliases (
   alias text primary key check (alias = lower(btrim(alias)) and char_length(alias) between 1 and 80),
   user_id uuid references public.app_users(id) on delete cascade,  -- null = Fremdkraft, stays free text
@@ -96,7 +96,7 @@ revoke all on function public.unassign_worker_name(text, uuid) from public, anon
 grant execute on function public.assign_worker_name(text, uuid) to authenticated;
 grant execute on function public.unassign_worker_name(text, uuid) to authenticated;
 
--- ── E: Haken „unter 18“ ──
+-- E: Haken „unter 18“
 create table public.staff_minors (
   user_id uuid primary key references public.app_users(id) on delete cascade,
   set_by uuid default auth.uid(),
@@ -131,7 +131,7 @@ revoke all on function public.minors_among(uuid[]) from public, anon;
 grant execute on function public.i_am_minor() to authenticated;
 grant execute on function public.minors_among(uuid[]) to authenticated;
 
--- ── D: Profilbild ──
+-- D: Profilbild
 insert into storage.buckets (id, name, public) values ('avatars', 'avatars', false) on conflict (id) do nothing;
 
 create policy rls_avatars_select on storage.objects for select to authenticated
@@ -177,7 +177,7 @@ grant execute on function public.set_my_photo(boolean) to authenticated;
 grant execute on function public.clear_photo(uuid) to authenticated;
 grant execute on function public.team_photos() to authenticated;
 
--- ── F: share of the limit, without euros ──
+-- F: share of the limit, without euros
 -- Hours as in the Office Dashboard: net minutes (overnight, pause off), at least 3 h per shift. Pay = hours × own rate.
 -- Limit: own one, else by Art der Anstellung from the settings (Rechnung/Fest: none). p_from..p_to = current billing
 -- month, p_year_from..p_from-1 = the billing months before it this year (p_past_months of them).

@@ -1,7 +1,7 @@
 -- Besetzungsplaner: the weekly plan is drafted in the app (plan_draft_weeks / plan_draft_shifts) and published
 -- through the same tables Daniel's PDF import fills (plan_weeks / plan_shifts / plan_assignments).
 -- Additive only: no existing policy is replaced. Per-user switch app_users.plans_week ("Plant den Wochenplan");
--- only an Admin sets it (trigger app_users_plans_week_guard). Spec: docs/superpowers/specs/2026-11-10-besetzungsplaner-design.md (local).
+-- only an Admin sets it (trigger app_users_plans_week_guard).
 -- Rollback: supabase/rollback/20261110_besetzungsplaner_rollback.sql. Check: supabase/tests/besetzungsplaner_check.sql.
 
 alter table public.app_users add column plans_week boolean not null default false;

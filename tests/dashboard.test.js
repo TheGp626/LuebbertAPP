@@ -23,7 +23,7 @@ beforeEach(() => {
 const run = code => vm.runInContext(code, ctx);
 const plain = v => JSON.parse(JSON.stringify(v));
 
-// ── Finding 8: effective personnel rate like the app ──
+// Finding 8: effective personnel rate like the app
 test('dashShiftCosts uses the employee rate (role_rates / hourly_rate_internal)', () => {
   run(`appUsers = [
     { id: 'u1', role_rates: [{ role: 'MA frei', rate_internal: '19' }] },
@@ -60,7 +60,7 @@ test('calcDashProtTotal: driver hours count like in the form; old rows without h
   assert.equal(f('2026-10-28', false, [{ type: 'PKW', driver: 'Zoe' }], []), 20);
 });
 
-// ── Finding 10: AL/PL names typed in the edit modal ──
+// Finding 10: AL/PL names typed in the edit modal
 test('dashResolvePerson', () => {
   const f = run('dashResolvePerson');
   const users = [{ id: 'a', full_name: 'Anna Alt' }, { id: 'b', full_name: 'Bert' }, { id: 'c', full_name: 'Bert' }];
@@ -72,7 +72,7 @@ test('dashResolvePerson', () => {
   assert.deepEqual(plain(f('Anna Alt', 'Anna Alt', 'a', [])), { id: 'a', fallback: 'Anna Alt' });     // list not loaded
 });
 
-// ── Finding 7: dashboard PDF reuses the app builder ──
+// Finding 7: dashboard PDF reuses the app builder
 test('dashProtToEntry maps the dashboard row to the archive shape', () => {
   const e = plain(run('dashProtToEntry')({
     id: 'P1', date: '2026-10-28', action: 'Aufbau', is_holiday: true, total_cost: 10,
@@ -147,7 +147,7 @@ test('recalcAllProtocolCosts: a second tap while it runs does nothing', async ()
   assert.equal(updates, 2, 'runs again once the first run is done');
 });
 
-// ── Protokoll bearbeiten: shifts are edited in place ──
+// Protokoll bearbeiten: shifts are edited in place
 const OLD_SHIFTS = [
   { id: 's1', user_id: 'u1', temp_worker_name: null, position_role: 'AL fest', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, status: 'verbucht' },
   { id: 's2', user_id: null, temp_worker_name: 'Zora', position_role: 'Zenjob', start_time: '09:00:00', end_time: '15:00:00', pause_mins: 0, status: 'offen' },
@@ -264,7 +264,7 @@ test('dashMergePlanPeople: everyone of all plan rows once; other start times bec
   assert.deepEqual(out.map(p => [p.name, p.note || null]), [['Anna', null], ['Bert', null], ['Carla', 'ab 14:00 Uhr'], ['Dino', 'ab 16 Uhr']]);
 });
 
-// ── Bug round 2026-10-30 ──
+// Bug round 2026-10-30
 // Supabase mock: records every query; respond(q) may return { data, error }, default = ok with one id per written row
 function mkSb(respond) {
   const calls = [];
@@ -681,7 +681,7 @@ test('loadDashInsights: pages past the 1000-row cap; night ranking only counts t
   assert.equal(run('dashInsights').nights[0].nights, 1002); // the 2001 shift is not this year
 });
 
-// ── Auswertung (Judith 06.11.): no night shift, inactive for 4 weeks, busiest bees ──
+// Auswertung (Judith 06.11.): no night shift, inactive for 4 weeks, busiest bees
 const AW = [
   { id: 'a', full_name: 'Anna', role: 'MA' }, { id: 'b', full_name: 'Ben', role: 'AL' },
   { id: 'c', full_name: 'Cleo', role: 'MA' },                 // never worked
@@ -797,7 +797,7 @@ test('dashNkJobHtml: protocol buttons in the dashboard, plain days in the Auftr�
   assert.doesNotMatch(plainDays, /Sonstiges/);
 });
 
-// ── Monatsabschluss ──
+// Monatsabschluss
 const plainJ = v => JSON.parse(JSON.stringify(v));
 test('dashBillingRange: the days a billing month covers, with and without a cutoff day', () => {
   assert.deepEqual(plainJ(run("dashBillingRange('2026-11', 20)")), { from: '2026-10-20', to: '2026-11-19' });

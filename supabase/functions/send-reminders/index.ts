@@ -40,7 +40,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
   const dry = !!input.dry_run;
   const hoursCheck = await runHoursCheck(db, input, settings, today);
 
-  // ── Folder jobs ──
+  // Folder jobs
   let q = db.from('einsaetze')
     .select(`id, date, action, al_id, cancelled,
       folder:project_folders(name, pl_id, pl:app_users!project_folders_pl_id_fkey(full_name, app_user_private(email))),
@@ -50,7 +50,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
   const { data: einsaetze, error } = await q;
   if (error) { console.error('send-reminders: load einsaetze failed', error); return json({ error: 'db_error' }, 500); }
 
-  // ── Plan jobs (AL + date) ──
+  // Plan jobs (AL + date)
   let planJobs: ReturnType<typeof mergePlanJobs> = [];
   const planOn = settings.plan_reminders_enabled || (dry && input.plan_override);
   if (planOn) {
@@ -105,7 +105,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
     planPlMailed = new Set((pl || []).filter((l: Db) => String(l.kind).startsWith('pl_mail:')).map((l: Db) => `${l.al_id}|${l.date}|${String(l.kind).slice(8)}`));
   }
 
-  // ── Classify ──
+  // Classify
   const pushItems: Db[] = [], mailItems: Db[] = [], planPush: typeof planJobs = [], planMail: typeof planJobs = [];
   for (const e of einsaetze || []) {
     const kind = classify(e, done.has(`${e.al_id}|${e.date}`), today, plMailedEarlier.has(e.id));
@@ -177,7 +177,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
     if (lErr) console.error('send-reminders: plan log failed', lErr);
   };
 
-  // ── Push (one per AL and source) ──
+  // Push (one per AL and source)
   let pushed = 0, removed = 0;
   const vapid = (folderPushes.length || planPushes.length) ? vapidReady() : false;
   if (vapid) {
@@ -194,7 +194,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
     }
   }
 
-  // ── Day-6 mail (one per PL) ──
+  // Day-6 mail (one per PL)
   let mailed = 0;
   // A plan job with several PLs is logged only when all of its PL mails are resolved (planMailLogKeys)
   for (const { g, rcpt, m } of mailPlans) {
@@ -227,7 +227,7 @@ async function runDaily(db: Db, input: Input, settings: Record<string, unknown>,
   return json({ pushed, mailed, removed_subscriptions: removed, hours_check: hoursCheck, ...((folderPushes.length || planPushes.length) && !vapid ? { push_skipped: 'vapid_not_configured' } : {}) });
 }
 
-// "Check mal deine Stunden" (Jenni, 25.11.2026): once a month to everyone with push (not Gast), logged per person in
+// "Check mal deine Stunden": once a month to everyone with push (not Gast), logged per person in
 // plan_reminder_log (kind 'hours_check', date = day = today), so the later runs in the 9:00 hour send nothing twice.
 // Never fails the daily run: an error is logged and reported.
 async function runHoursCheck(db: Db, input: Input, settings: Record<string, unknown>, today: string) {

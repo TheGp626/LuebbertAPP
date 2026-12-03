@@ -9,7 +9,7 @@ var editingProduktId = null; // UUID of product being edited
 var lightboxMedia = [];      // [{url, type}] for current lightbox
 var lightboxIndex = 0;       // current position in lightbox
 
-// ── INIT ──
+// Init
 async function initProdukte() {
   // Show/hide upload button based on role
   var canUpload = typeof userRole !== 'undefined' && ['AL', 'PL', 'Admin'].includes(userRole);
@@ -20,7 +20,7 @@ async function initProdukte() {
   await fetchProdukte();
 }
 
-// ── FETCH ──
+// Fetch
 async function fetchProdukte() {
   var loading = document.getElementById('produkt-loading');
   var grid = document.getElementById('produkt-grid');
@@ -78,7 +78,7 @@ function produktPayload(f, userId, isNew) {
   return p;
 }
 
-// ── RENDER ──
+// Render
 function renderProdukte(list) {
   var grid = document.getElementById('produkt-grid');
   var empty = document.getElementById('produkt-empty');
@@ -101,18 +101,18 @@ function renderProdukte(list) {
       var first = images[0];
       if (first.media_type === 'video') {
         preview = '<div class="produkt-video-thumb-wrap" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')">' +
-          '<video src="' + escHtml(first.image_url) + '" muted preload="none" playsinline></video>' +
+          '<video src="' + escapeHtml(first.image_url) + '" muted preload="none" playsinline></video>' +
           '<div class="produkt-video-play-icon"></div>' +
           '</div>';
       } else {
-        preview = '<img src="' + escHtml(first.image_url) + '" class="produkt-thumb" loading="lazy" decoding="async" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')" />';
+        preview = '<img src="' + escapeHtml(first.image_url) + '" class="produkt-thumb" loading="lazy" decoding="async" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')" />';
       }
     } else if (p.pdf_url) {
       var pdfKind = aufbauFileKind(p.pdf_url);
       if (pdfKind === 'image') {
-        preview = '<img src="' + escHtml(p.pdf_url) + '" class="produkt-thumb" loading="lazy" decoding="async" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')" />';
+        preview = '<img src="' + escapeHtml(p.pdf_url) + '" class="produkt-thumb" loading="lazy" decoding="async" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')" />';
       } else if (pdfKind === 'pdf') {
-        preview = '<canvas class="produkt-thumb produkt-pdf-canvas" data-url="' + escHtml(p.pdf_url) + '" data-id="' + p.id + '" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')"></canvas>';
+        preview = '<canvas class="produkt-thumb produkt-pdf-canvas" data-url="' + escapeHtml(p.pdf_url) + '" data-id="' + p.id + '" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')"></canvas>';
       } else {
         preview = '<div class="produkt-pdf-thumb" onclick="event.stopPropagation();openProduktViewer(\'' + p.id + '\')">📄<span>Aufbau-Datei</span></div>';
       }
@@ -123,12 +123,12 @@ function renderProdukte(list) {
     var menuBtn = canUpload
       ? '<button type="button" class="ui-icon-btn produkt-card-menu" aria-label="Produkt-Aktionen" onclick="event.stopPropagation();produktMenu(\'' + p.id + '\')">' + uiIcon('dots') + '</button>'
       : '';
-    var badges = produktBadges(p).map(function(b) { return '<span class="ui-pill ui-pill-info">' + escHtml(b) + '</span>'; }).join(' ');
+    var badges = produktBadges(p).map(function(b) { return '<span class="ui-pill ui-pill-info">' + escapeHtml(b) + '</span>'; }).join(' ');
     return '<div class="produkt-card" role="button" tabindex="0" onclick="openProduktViewer(\'' + p.id + '\')">' +
       preview +
       '<div class="produkt-card-body">' +
-        '<div class="produkt-name">' + escHtml(p.name) + '</div>' +
-        (p.description ? '<div class="produkt-desc">' + escHtml(p.description) + '</div>' : '') +
+        '<div class="produkt-name">' + escapeHtml(p.name) + '</div>' +
+        (p.description ? '<div class="produkt-desc">' + escapeHtml(p.description) + '</div>' : '') +
         (badges ? '<div class="produkt-badges">' + badges + '</div>' : '') +
       '</div>' +
       menuBtn +
@@ -172,7 +172,7 @@ async function renderPdfThumbnails() {
   }
 }
 
-// ── SEARCH / FILTER ──
+// Search / filter
 function filterProdukte() {
   var q = (document.getElementById('prod-search') || {}).value || '';
   q = q.toLowerCase().trim();
@@ -183,7 +183,7 @@ function filterProdukte() {
   renderProdukte(filtered);
 }
 
-// ── FORM ──
+// Form
 // keepFiles: re-render after a media delete without dropping files the user already picked
 function openProduktForm(id, keepFiles) {
   editingProduktId = id || null;
@@ -209,7 +209,7 @@ function openProduktForm(id, keepFiles) {
     if (pdfCurrent) {
       pdfCurrent.style.display = prod.pdf_url ? 'block' : 'none';
       pdfCurrent.innerHTML = prod.pdf_url
-        ? 'Aktuell: <a href="' + escHtml(prod.pdf_url) + '" target="_blank" rel="noopener" style="color:var(--accent, #60a5fa);">Aufbau-Datei öffnen</a> (neue Datei wählen zum Ersetzen)'
+        ? 'Aktuell: <a href="' + escapeHtml(prod.pdf_url) + '" target="_blank" rel="noopener" style="color:var(--accent, #60a5fa);">Aufbau-Datei öffnen</a> (neue Datei wählen zum Ersetzen)'
         : '';
     }
     if (deleteBtn) deleteBtn.style.display = 'inline-flex';
@@ -223,7 +223,7 @@ function openProduktForm(id, keepFiles) {
           '<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
           imgs.map(function(img, n) {
             var mediaType = img.media_type || 'image';
-            var url = escHtml(img.image_url);
+            var url = escapeHtml(img.image_url);
             var thumb = mediaType === 'video'
               ? '<div class="produkt-video-thumb-wrap" style="width:80px;height:60px;">' +
                   '<video src="' + url + '" muted preload="metadata" playsinline style="pointer-events:none;"></video>' +
@@ -326,7 +326,7 @@ function produktPdfSelected() {
   sel.style.display = 'block';
 }
 
-// ── SAVE ──
+// Save
 async function saveProdukt() {
   var name = (document.getElementById('inp-prod-name') || {}).value || '';
   var desc = (document.getElementById('inp-prod-desc') || {}).value || '';
@@ -485,7 +485,7 @@ async function saveProdukt() {
   }
 }
 
-// ── DELETE SINGLE MEDIA ──
+// Delete single media
 async function deleteProduktMedia(mediaId, mediaUrl, mediaType) {
   var label = mediaType === 'video' ? 'Video' : 'Bild';
   if (!confirm(label + ' löschen?')) return;
@@ -504,7 +504,7 @@ async function deleteProduktMedia(mediaId, mediaUrl, mediaType) {
   } catch(e) { showToast('Fehler beim Löschen.', 'danger'); }
 }
 
-// ── DELETE PRODUKT ──
+// Delete produkt
 async function deleteProdukt() {
   if (!editingProduktId) return;
   if (!confirm('Produkt wirklich löschen?')) return;
@@ -536,14 +536,14 @@ async function deleteProdukt() {
   }
 }
 
-// ── VIEWER ──
+// Viewer
 // Prominent bar with an always-visible link to the Aufbau-Datei (iframes stay blank on Android, iOS shows page 1 only)
 function aufbauDateiBarHtml(url, kind) {
   var label = kind === 'pdf' ? 'PDF öffnen' : 'Aufbau-Datei öffnen';
   return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;' +
       'background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:12px 14px;margin-bottom:16px;">' +
     '<div style="color:#e0e0e0;font-size:14px;font-weight:600;">📄 Aufbau-Datei' + (kind === 'pdf' ? ' (PDF)' : kind === 'image' ? ' (Bild)' : '') + '</div>' +
-    '<a href="' + escHtml(url) + '" target="_blank" rel="noopener" class="btn primary" ' +
+    '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="btn primary" ' +
       'style="width:auto;padding:8px 16px;font-size:13px;text-decoration:none;">' + label + '</a>' +
     '</div>';
 }
@@ -559,8 +559,8 @@ function aufbauPageScale(pageWidth, containerWidth, dpr) {
 
 // The Aufbau-Datei shown directly in the viewer (no extra tap): images as <img>, PDFs as rendered pages
 function aufbauDateiInlineHtml(url, kind) {
-  if (kind === 'image') return '<img src="' + escHtml(url) + '" class="aufbau-inline-img" alt="Aufbau-Datei" />';
-  if (kind === 'pdf') return '<div class="aufbau-pdf-pages" data-url="' + escHtml(url) + '"><div class="aufbau-pdf-loading">Aufbau-Datei wird geladen…</div></div>';
+  if (kind === 'image') return '<img src="' + escapeHtml(url) + '" class="aufbau-inline-img" alt="Aufbau-Datei" />';
+  if (kind === 'pdf') return '<div class="aufbau-pdf-pages" data-url="' + escapeHtml(url) + '"><div class="aufbau-pdf-loading">Aufbau-Datei wird geladen…</div></div>';
   return '<p style="color:#bbb;font-size:13px;text-align:center;margin:8px 0 16px;">Diese Datei kann hier nicht angezeigt werden. Bitte über „Aufbau-Datei öffnen“ ansehen.</p>';
 }
 
@@ -627,7 +627,7 @@ function openProduktViewer(id) {
   }
 
   var textHtml = p.content_text
-    ? '<div style="color:#e0e0e0;font-size:14px;line-height:1.6;white-space:pre-wrap;background:rgba(255,255,255,0.05);padding:16px;border-radius:8px;margin-top:16px;">' + escHtml(p.content_text) + '</div>'
+    ? '<div style="color:#e0e0e0;font-size:14px;line-height:1.6;white-space:pre-wrap;background:rgba(255,255,255,0.05);padding:16px;border-radius:8px;margin-top:16px;">' + escapeHtml(p.content_text) + '</div>'
     : '';
   var wrapOpen = '<div style="width:100%;height:100%;overflow-y:auto;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;">';
 
@@ -653,12 +653,12 @@ function openProduktViewer(id) {
         images.map(function(img, idx) {
           if (img.media_type === 'video') {
             return '<div class="viewer-media-item" onclick="openLightbox(currentViewerMediaList,' + idx + ')">' +
-              '<video src="' + escHtml(img.image_url) + '" muted preload="metadata" playsinline style="max-height:200px;"></video>' +
+              '<video src="' + escapeHtml(img.image_url) + '" muted preload="metadata" playsinline style="max-height:200px;"></video>' +
               '<div class="viewer-video-badge">&#x25B6; Video</div>' +
               '</div>';
           }
           return '<div class="viewer-media-item" onclick="openLightbox(currentViewerMediaList,' + idx + ')">' +
-            '<img src="' + escHtml(img.image_url) + '" />' +
+            '<img src="' + escapeHtml(img.image_url) + '" />' +
             '</div>';
         }).join('') +
         '</div>' +
@@ -674,7 +674,7 @@ function openProduktViewer(id) {
     // Only text content
     if (subtitle) subtitle.textContent = 'Aufbauanleitung';
     if (body) {
-      body.innerHTML = '<div style="color:#e0e0e0;font-size:14px;line-height:1.6;white-space:pre-wrap;padding:24px;max-width:720px;margin:0 auto;">' + escHtml(p.content_text) + '</div>';
+      body.innerHTML = '<div style="color:#e0e0e0;font-size:14px;line-height:1.6;white-space:pre-wrap;padding:24px;max-width:720px;margin:0 auto;">' + escapeHtml(p.content_text) + '</div>';
     }
   }
 
@@ -693,7 +693,7 @@ function closeProduktViewer() {
   closeLightbox();
 }
 
-// ── LIGHTBOX ──
+// Lightbox
 function openLightbox(mediaList, index) {
   lightboxMedia = mediaList || [];
   lightboxIndex = index || 0;
@@ -730,10 +730,10 @@ function lightboxRender() {
   if (oldVideo) { oldVideo.pause(); oldVideo.src = ''; }
 
   if (item.type === 'video') {
-    wrap.innerHTML = '<video src="' + escHtml(produktSafeUrl(item.url)) + '" controls autoplay playsinline ' +
+    wrap.innerHTML = '<video src="' + escapeHtml(produktSafeUrl(item.url)) + '" controls autoplay playsinline ' +
       'style="max-width:92vw;max-height:88vh;border-radius:6px;outline:none;display:block;"></video>';
   } else {
-    wrap.innerHTML = '<img src="' + escHtml(produktSafeUrl(item.url)) + '" alt="" />';
+    wrap.innerHTML = '<img src="' + escapeHtml(produktSafeUrl(item.url)) + '" alt="" />';
   }
 
   if (counter) {
@@ -767,12 +767,9 @@ function lightboxKeyHandler(e) {
   if (e.key === 'ArrowRight')  { lightboxNav(1);  return; }
 }
 
-// ── UTIL ──
-function escHtml(str) {
-  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
-}
+// Util
 
-// ── FILE HELPERS (pure, unit-tested in tests/produkte.test.js) ──
+// FILE HELPERS (pure, unit-tested in tests/produkte.test.js)
 var PRODUKT_MIME_EXT = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
   'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/heic': 'heic', 'image/heif': 'heif',
@@ -860,7 +857,7 @@ function storagePathFromUrl(url, bucket) {
   try { return decodeURIComponent(key); } catch (e) { return key; }
 }
 
-// ── FILE PREPARATION (browser only) ──
+// FILE PREPARATION (browser only)
 async function readFileHead(file, n) {
   try {
     var buf = await file.slice(0, n).arrayBuffer();

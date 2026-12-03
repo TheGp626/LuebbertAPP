@@ -1,5 +1,5 @@
 /**
- * Mitarbeiter pflegen, Verdienstgrenzen und unter 18 (Spec of 18.11.2026).
+ * Mitarbeiter pflegen, Verdienstgrenzen und unter 18.
  * A: everyone but Fest without a shift for months (setting, 2) → list „Lange kein Einsatz“ (Admin decides: inaktiv / behalten), no push.
  * B: free-text names from protocols → „Unbekannte Namen“ (zuordnen, neu anlegen, Fremdkraft), remembered spellings.
  * C: default Verdienstgrenze from the Art der Anstellung (settings), own limit wins.
@@ -12,11 +12,10 @@
 
 var MIT_AGENCY_ROLES = ['Zenjob', 'Rockit'];
 
-function mitEsc(s) { return typeof escapeHtml === 'function' ? escapeHtml(s == null ? '' : String(s)) : String(s == null ? '' : s); }
 function mitDe(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : ''; }
 function mitIsAdmin() { return typeof userRole !== 'undefined' && userRole === 'Admin'; }
 
-// ── C: Verdienstgrenze ──
+// C: Verdienstgrenze
 function mitType(row) { return row.employment_type || (row.is_fest ? 'Fest' : 'Minijob'); }
 
 // Default limit for the person's Art der Anstellung; null for Rechnung/Fest or a row without the type columns
@@ -27,7 +26,7 @@ function mitDefaultLimit(row, settings) {
   return typeof v === 'number' && v > 0 ? v : null;
 }
 
-// ── A: Lange kein Einsatz ──
+// A: Lange kein Einsatz
 // ISO date `months` before (negative: after) the given day; the day is clamped to the target month's length
 function mitAddMonths(iso, months) {
   var p = iso.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1 - months, 1));
@@ -60,7 +59,7 @@ function mitInactiveWorkers(workers, last, today, months) {
     .sort(function(a, b) { return a.since.localeCompare(b.since) || a.name.localeCompare(b.name, 'de'); });
 }
 
-// ── B: Unbekannte Namen ──
+// B: Unbekannte Namen
 // Same key as the server (lower(btrim(name)))
 function mitNameKey(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
 function mitNoSurname(w) { return String(w.full_name || '').trim().split(/\s+/).filter(Boolean).length < 2; }
@@ -127,7 +126,7 @@ function mitSuggest(name, workers, max) {
     .slice(0, max || 3).map(function(x) { return x.w; });
 }
 
-// ── E: unter 18 ──
+// E: unter 18
 // Times written in a text: "7:00", "7.30", "14 Uhr" → minutes, in order
 function mitTextTimes(text) {
   var out = [], re = /\b(\d{1,2})(?:[:.](\d{2})|\s*Uhr)/gi, m;
@@ -149,7 +148,7 @@ function mitNightForMinor(start, end, text) {
   return e > 1200;
 }
 
-// Rules for someone under 18 (Jenni, JArbSchG): only 6–20 Uhr, at most 8 h work a day, break 30 min over 4,5 h and
+// Rules for someone under 18: only 6–20 Uhr, at most 8 h work a day, break 30 min over 4,5 h and
 // 60 min over 6 h. → list of problems ('vor 6 Uhr', 'nach 20 Uhr', 'über 8 Std', 'Pause zu kurz'), [] = fine
 function minorShiftIssues(start, end, pause) {
   var a = mitTimeMins(start), b = mitTimeMins(end), issues = [];
@@ -197,7 +196,7 @@ function mitIsAdult(birth, today) {
   return b18 <= today;
 }
 
-// ── F: Anteil der Grenze ──
+// F: Anteil der Grenze
 function mitShareTone(pct) { return pct == null ? 'muted' : pct <= 70 ? 'ok' : pct <= 100 ? 'warn' : 'danger'; }
 
 // r = one row of income_shares(); '' without data
@@ -242,7 +241,7 @@ function mitToggleLowFirst() {
   if (typeof ordRenderList === 'function') ordRenderList();
 }
 
-// ── D: Profilbild ──
+// D: Profilbild
 var _mitPhotos = {}, _mitPhotosAt = 0, _mitPhotosLoading = null;
 
 // Signed URLs for everyone with a photo, at most every 50 minutes (they live 60)
@@ -273,7 +272,7 @@ function mitLoadPhotos(force) {
 // Inside an avatar circle: the photo, else the given (escaped) text
 function mitAvatarInner(uid, textHtml) {
   var url = uid && _mitPhotos[uid];
-  return url ? '<img class="mit-avatar-img" src="' + mitEsc(url) + '" alt="" loading="lazy">' : textHtml;
+  return url ? '<img class="mit-avatar-img" src="' + escapeHtml(url) + '" alt="" loading="lazy">' : textHtml;
 }
 
 // Square crop from the middle, 256 × 256 JPEG
@@ -298,10 +297,10 @@ function mitOpenPhoto() {
   if (typeof currentUser === 'undefined' || !currentUser || userRole === 'Gast') return;
   var has = !!currentUser.photo_path, url = _mitPhotos[currentUser.id];
   pinSheetOpen({ title: 'Profilbild', body:
-    '<div class="mit-photo-box">' + (url ? '<img class="mit-photo-big" src="' + mitEsc(url) + '" alt="Dein Profilbild">'
-      : '<div class="mit-photo-big mit-photo-empty">' + mitEsc((currentUser.full_name || '?').trim().charAt(0).toUpperCase()) + '</div>') +
+    '<div class="mit-photo-box">' + (url ? '<img class="mit-photo-big" src="' + escapeHtml(url) + '" alt="Dein Profilbild">'
+      : '<div class="mit-photo-big mit-photo-empty">' + escapeHtml((currentUser.full_name || '?').trim().charAt(0).toUpperCase()) + '</div>') +
     '<p class="ui-sub">Dein Bild erscheint statt der Initialen im Wochenplan und bei den Meldungen. Es ist freiwillig und nur für angemeldete Kolleginnen und Kollegen sichtbar.</p></div>' +
-    (currentUser.photo_consent_at ? '' : '<label class="mit-consent"><input type="checkbox" id="mit-consent"> <span>' + mitEsc(MIT_CONSENT) + '</span></label>') +
+    (currentUser.photo_consent_at ? '' : '<label class="mit-consent"><input type="checkbox" id="mit-consent"> <span>' + escapeHtml(MIT_CONSENT) + '</span></label>') +
     '<input type="file" id="mit-photo-file" accept="image/*" hidden onchange="mitUploadPhoto(this)">' +
     '<div class="ui-sheet-actions">' + (has ? '<button type="button" class="ui-btn ui-btn-danger" onclick="mitDeletePhoto()">Löschen</button>' : '') +
     '<button type="button" class="ui-btn ui-btn-primary" onclick="mitPickPhoto()">' + (has ? 'Neues Foto' : 'Foto wählen') + '</button></div>' });
@@ -394,7 +393,7 @@ async function mitAfterLogin() {
   setTimeout(mitMaybePhotoHint, 1200);
 }
 
-// ── Office Dashboard (Admin): Lange kein Einsatz, Unbekannte Namen, unter 18 ──
+// Office Dashboard (Admin): Lange kein Einsatz, Unbekannte Namen, unter 18
 var _mit = { idle: [], unknown: [], minorIssues: [], workers: [], months: 3, pendingName: null };
 
 // Called by loadDashInsights with all shifts that have a person
@@ -436,7 +435,7 @@ function mitRenderAdminBoxes() {
   if ((el = document.getElementById('dash-idle-list'))) {
     el.innerHTML = _mit.idle.length ? _mit.idle.map(function(r) {
       var when = r.last ? 'letzter Einsatz ' + mitDe(r.last) : 'noch nie im Einsatz, angelegt ' + mitDe(r.since);
-      return '<div class="mit-item"><div><b>' + mitEsc(r.name) + '</b><div class="ui-sub">' + mitEsc(when) + '</div></div>' +
+      return '<div class="mit-item"><div><b>' + escapeHtml(r.name) + '</b><div class="ui-sub">' + escapeHtml(when) + '</div></div>' +
         '<div class="mit-acts"><button type="button" class="ui-btn dash-small-btn" onclick="mitKeep(\'' + jsAttrArg(r.id) + '\')">Behalten</button>' +
         '<button type="button" class="ui-btn dash-small-btn ui-btn-danger" onclick="mitDeactivate(\'' + jsAttrArg(r.id) + '\')">Inaktiv setzen</button></div></div>';
     }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Alle (außer Festangestellte) waren in den letzten ' + _mit.months + ' Monaten im Einsatz.</div>';
@@ -444,18 +443,18 @@ function mitRenderAdminBoxes() {
   if ((el = document.getElementById('dash-unknown-title'))) el.innerHTML = 'Unbekannte Namen' + mitCount(_mit.unknown.length);
   if ((el = document.getElementById('dash-unknown-list'))) {
     var active = (_mit.workers || []).filter(function(w) { return w.role !== 'Gast'; }), a = _mit.lastAssign;
-    var last = a ? '<div class="mit-item"><div class="ui-sub">„' + mitEsc(a.g.name) + '“ → ' + mitEsc(mitWorkerName(a.userId)) + ' (' + a.n + (a.n === 1 ? ' Schicht' : ' Schichten') + ')</div>' +
+    var last = a ? '<div class="mit-item"><div class="ui-sub">„' + escapeHtml(a.g.name) + '“ → ' + escapeHtml(mitWorkerName(a.userId)) + ' (' + a.n + (a.n === 1 ? ' Schicht' : ' Schichten') + ')</div>' +
       '<button type="button" class="ui-btn dash-small-btn" onclick="mitUndoAssign()">Rückgängig</button></div>' : '';
     el.innerHTML = last + (_mit.unknown.length ?_mit.unknown.map(function(g, i) {
       var sugg = mitSuggest(g.name, active, 3), sid = {};
       sugg.forEach(function(w) { sid[w.id] = true; });
-      var opts = sugg.map(function(w) { return '<option value="' + mitEsc(w.id) + '">' + mitEsc(w.full_name) + ' (Vorschlag)</option>'; }).join('') +
-        active.filter(function(w) { return !sid[w.id]; }).map(function(w) { return '<option value="' + mitEsc(w.id) + '">' + mitEsc(w.full_name) + '</option>'; }).join('');
+      var opts = sugg.map(function(w) { return '<option value="' + escapeHtml(w.id) + '">' + escapeHtml(w.full_name) + ' (Vorschlag)</option>'; }).join('') +
+        active.filter(function(w) { return !sid[w.id]; }).map(function(w) { return '<option value="' + escapeHtml(w.id) + '">' + escapeHtml(w.full_name) + '</option>'; }).join('');
       var hours = (g.mins / 60).toFixed(1).replace('.', ',');
-      return '<div class="mit-item mit-item-col"><div><b>„' + mitEsc(g.name) + '“</b> · ' + g.shifts + (g.shifts === 1 ? ' Schicht' : ' Schichten') + ' · ' + hours + ' Std' +
-          (g.als.length ? '<div class="ui-sub">eingetragen von ' + mitEsc(g.als.join(', ')) + '</div>' : '') +
-          (g.protocols.length ? '<div class="ui-sub">' + mitEsc(g.protocols.slice(0, 4).join(', ') + (g.protocols.length > 4 ? ' …' : '')) + '</div>' : '') + '</div>' +
-        '<div class="mit-acts"><select class="meta-input mit-pick" id="mit-pick-' + i + '" aria-label="Person für ' + mitEsc(g.name) + '">' +
+      return '<div class="mit-item mit-item-col"><div><b>„' + escapeHtml(g.name) + '“</b> · ' + g.shifts + (g.shifts === 1 ? ' Schicht' : ' Schichten') + ' · ' + hours + ' Std' +
+          (g.als.length ? '<div class="ui-sub">eingetragen von ' + escapeHtml(g.als.join(', ')) + '</div>' : '') +
+          (g.protocols.length ? '<div class="ui-sub">' + escapeHtml(g.protocols.slice(0, 4).join(', ') + (g.protocols.length > 4 ? ' …' : '')) + '</div>' : '') + '</div>' +
+        '<div class="mit-acts"><select class="meta-input mit-pick" id="mit-pick-' + i + '" aria-label="Person für ' + escapeHtml(g.name) + '">' +
           '<option value="">Person wählen …</option>' + opts + '</select>' +
           '<button type="button" class="ui-btn dash-small-btn ui-btn-primary" onclick="mitAssign(' + i + ')">Zuordnen</button>' +
           '<button type="button" class="ui-btn dash-small-btn" onclick="mitCreateFor(' + i + ')">Neu anlegen</button>' +
@@ -465,8 +464,8 @@ function mitRenderAdminBoxes() {
   if ((el = document.getElementById('dash-minor-title'))) el.innerHTML = 'Unter 18: Einsätze prüfen' + mitCount(_mit.minorIssues.length);
   if ((el = document.getElementById('dash-minor-list'))) {
     el.innerHTML = _mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
-      return dashPersonBtn(r.user_id, mitEsc(mitWorkerName(r.user_id)), mitEsc(mitDe(r.date) + ' · ' + r.start + '–' + r.end),
-        '<span class="ui-pill ui-pill-danger">' + mitEsc(r.issues.join(', ')) + '</span>');
+      return dashPersonBtn(r.user_id, escapeHtml(mitWorkerName(r.user_id)), escapeHtml(mitDe(r.date) + ' · ' + r.start + '–' + r.end),
+        '<span class="ui-pill ui-pill-danger">' + escapeHtml(r.issues.join(', ')) + '</span>');
     }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>';
   }
 }
@@ -547,7 +546,7 @@ async function mitForeign(i) {
   mitRenderAdminBoxes();
 }
 
-// ── Edit sheet (Admin): Haken „unter 18“, delete someone's photo ──
+// Edit sheet (Admin): Haken „unter 18“, delete someone's photo
 var _mitMinorLoaded = null, _mitBirthLoaded = ''; // tick and birthday as loaded; null = not shown
 
 // Tick „unter 18“: birthday field, and the person is always Minijob (the type cannot be changed while ticked)

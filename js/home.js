@@ -1,4 +1,4 @@
-/* ══ Start page: greeting, next own shift, module tiles ══
+/* Start page: greeting, next own shift, module tiles
    Pure helpers first (testable with node --test); the DOM part follows below. */
 
 var NEXT_SHIFT_KEY = 'luebbert_next_shift';
@@ -67,7 +67,7 @@ function homeMapsUrl(s) {
   return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : null;
 }
 
-/* ── DOM part (browser only) ── */
+/* DOM part (browser only) */
 
 // "heute" / "morgen" / "am Freitag" within the next 6 days, else "am 07.11."
 function homeWhen(date) {
@@ -91,7 +91,7 @@ function homeTodayHtml(s) {
     (addr || maps ? '<div class="home-today-addr">' + (addr ? '<span>' + WP_ICON.pin + ' ' + escapeHtml(addr) + '</span>' : '') +
       (maps ? '<a class="ui-btn dash-small-btn" href="' + escapeHtml(maps) + '" target="_blank" rel="noopener">Route</a>' : '') + '</div>' : '') +
     (s.ap ? '<div class="ui-sub">PL ' + escapeHtml(s.ap) + '</div>' : '') +
-    // Buttons above the details (Jenni, 25.11.2026): the material list can be long, „Material abhaken“ stays in reach
+    // Buttons above the details: the material list can be long, „Material abhaken“ stays in reach
     (function(btns) { return btns ? '<div class="home-today-actions">' + btns + '</div>' : ''; })(wpProtButton(s, 'primary') + (typeof mcButtonHtml === 'function' ? mcButtonHtml(s) : '')) +
     wpDetails(s) +
     '<div class="home-today-actions"><button type="button" class="ord-textbtn" onclick="selectMode(\'wochenplan\')">Im Wochenplan öffnen</button></div>' +

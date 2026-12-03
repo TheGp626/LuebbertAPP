@@ -1,6 +1,6 @@
-// ── RATEN & FORMELN ──
+// Raten & formeln
 
-// ── PROTOKOLL RATES ──
+// Protokoll rates
 
 // Fallback only (offline before the first settings load): admins edit the rates in Einstellungen
 // (app_settings.vehicle_rates). € per job: wk = Mo–Fr, sa = Saturday, so = Sunday, na = night trip (optional).
@@ -62,7 +62,7 @@ var PROT_PERSONNEL_RATES = {
   'Rockit Feiertag': 60
 };
 
-// ── EMPLOYMENT TYPE (Beschäftigungsart) ──
+// EMPLOYMENT TYPE (Beschäftigungsart)
 // The type lives on the person (app_users.employment_type); a shift stores "<Funktion> <Typ>" (e.g. "MA Minijob")
 // as a snapshot. Old keys like "MA frei" / "AL fest" stay valid and keep the PROT_PERSONNEL_RATES table.
 var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest'];
@@ -134,7 +134,7 @@ function personnelRate(key) {
   return row[p.func] || 0;
 }
 
-// ── STUNDENZETTEL CONSTANTS ──
+// Stundenzettel constants
 
 var STUNDEN_MONSTER_PRICE = 1.84;
 
@@ -144,7 +144,7 @@ var STUNDEN_DEPT_WAGES_DEFAULT = {
   'MA für Auf-/ Abbau': 17
 };
 
-// ── HELPER FUNCTIONS ──
+// Helper functions
 
 // netto-arbeitsstunden aus start/end/pause
 function calcNetHours(startMins, endMins, pauseMins) {

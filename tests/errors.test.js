@@ -94,7 +94,7 @@ test('queue cap drops oldest', () => {
   assert.equal(q[49].i, 54);
 });
 
-// ── Runtime: fake browser around errors.js ──
+// Runtime: fake browser around errors.js
 function browserCtx(extra) {
   const store = {};
   const handlers = {};

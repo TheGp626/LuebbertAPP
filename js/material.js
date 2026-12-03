@@ -151,11 +151,10 @@ function mcPickSource(jobItems, planItems, jobRows, planRows) {
   return { use: null, switchToJob: false };
 }
 
-// ── Sheet (browser only) ──
+// Sheet (browser only)
 
 var _mc = null; // { listKeys (job lists or the plan list), phase, items, rows, channel, live, lastSync, alt }
 
-function _mcEsc(s) { return (typeof escapeHtml === 'function') ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
 function _mcQueue() { try { return JSON.parse(localStorage.getItem(MC_QUEUE_KEY) || '[]'); } catch (e) { return []; } }
 function _mcSaveQueue(q) { try { localStorage.setItem(MC_QUEUE_KEY, JSON.stringify(q)); } catch (e) { /* storage full: stays in memory */ } }
 function _mcRole() { return typeof userRole !== 'undefined' ? userRole : null; }
@@ -255,7 +254,7 @@ function closeMaterialCheck() {
 }
 
 function _mcHead(title) {
-  return '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + _mcEsc(title) + '</h3>' +
+  return '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + escapeHtml(title) + '</h3>' +
     '<button type="button" class="ui-icon-btn" aria-label="Schließen" onclick="closeMaterialCheck()">' +
     '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 }
@@ -396,31 +395,31 @@ function _mcRender() {
   var group = null, body = '';
   lines.forEach(function(l) {
     var it = l.item;
-    if (it.group !== group) { group = it.group; if (group) body += '<div class="mc-group">' + _mcEsc(group) + '</div>'; }
+    if (it.group !== group) { group = it.group; if (group) body += '<div class="mc-group">' + escapeHtml(group) + '</div>'; }
     var who = l.by ? _mcUserName(l.by) : '', at = l.at ? new Date(l.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     var idx = _mc.items.indexOf(it);
     body += '<div class="mc-row' + (l.ist != null ? (l.fehlt > 0 ? ' mc-short' : ' mc-done') : '') + '">' +
-      '<button type="button" class="mc-check" aria-label="' + _mcEsc(it.name + (l.ist != null && l.fehlt === 0 ? ' zurücknehmen' : ' vollständig')) + '"' + (write ? ' onclick="mcTick(' + idx + ')"' : ' disabled') + '>' +
+      '<button type="button" class="mc-check" aria-label="' + escapeHtml(it.name + (l.ist != null && l.fehlt === 0 ? ' zurücknehmen' : ' vollständig')) + '"' + (write ? ' onclick="mcTick(' + idx + ')"' : ' disabled') + '>' +
         (l.ist != null && l.fehlt === 0 ? '✓' : '') + '</button>' +
-      '<div class="mc-main"><div class="mc-name">' + _mcEsc(it.name) + '</div>' +
+      '<div class="mc-main"><div class="mc-name">' + escapeHtml(it.name) + '</div>' +
         '<div class="mc-meta">' + (_mc.phase === 'abbau' ? 'aufgebaut ' : 'Soll ') + (l.base == null ? '?' : l.base) +
           (l.fehlt > 0 ? ' · <b class="mc-fehlt">fehlt ' + l.fehlt + '</b>' : '') +
-          (who || at ? ' · ' + _mcEsc([who, at].filter(Boolean).join(' ')) : '') + '</div>' +
-        (l.note || _mc.openNote[it.key] ? '<input type="text" class="meta-input mc-note" id="mc-note-' + idx + '" maxlength="500" placeholder="Bemerkung, z. B. 2 mit Kratzern" value="' + _mcEsc(l.note) + '"' +
+          (who || at ? ' · ' + escapeHtml([who, at].filter(Boolean).join(' ')) : '') + '</div>' +
+        (l.note || _mc.openNote[it.key] ? '<input type="text" class="meta-input mc-note" id="mc-note-' + idx + '" maxlength="500" placeholder="Bemerkung, z. B. 2 mit Kratzern" value="' + escapeHtml(l.note) + '"' +
           (write ? ' onchange="mcNote(' + idx + ', this.value)"' : ' disabled') + '>' : (write ? '<button type="button" class="ord-textbtn mc-note-btn" onclick="mcOpenNote(' + idx + ')">+ Bemerkung</button>' : '')) +
       '</div>' +
-      '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + _mcEsc('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
+      '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + escapeHtml('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
         (write ? ' onchange="mcSetQty(' + idx + ', this.value)"' : ' disabled') + '>' +
     '</div>';
   });
   m.firstChild.innerHTML = _mcHead('Material abhaken') +
-    '<div class="mc-top"><div class="ui-sub">' + _mcEsc(_mc.source) + '</div>' +
+    '<div class="mc-top"><div class="ui-sub">' + escapeHtml(_mc.source) + '</div>' +
       '<div class="mc-status" id="mc-status">' + _mcStatusHtml() + '</div></div>' +
     (_mc.alt ? '<div class="mc-hint">Auftragsbestätigung ist jetzt da. <button type="button" class="ord-textbtn" onclick="mcSwitchToJob()">Zur Liste wechseln</button></div>' : '') +
     '<div class="ui-seg mc-phase">' + ['aufbau', 'abbau'].map(function(p) {
       return '<button type="button" class="' + (_mc.phase === p ? 'active' : '') + '" onclick="mcSetPhase(\'' + p + '\')">' + (p === 'aufbau' ? 'Aufbau' : 'Abbau (zurück)') + '</button>';
     }).join('') + '</div>' +
-    '<div class="mc-sum"><b>' + _mcEsc(sum.text) + '</b></div>' +
+    '<div class="mc-sum"><b>' + escapeHtml(sum.text) + '</b></div>' +
     (write ? '' : '<div class="ui-sub">Nur lesen.</div>') +
     '<div class="mc-list">' + body + '</div>';
   if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }

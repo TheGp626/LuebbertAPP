@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
   const testRecipient = Deno.env.get('TEST_RECIPIENT') || '';
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  // photos only exists from migration jenni_runde_4 on: without it the protocol is loaded (and mailed) without photos
+  // the photos column only exists after its migration: without it the protocol is loaded (and mailed) without photos
   const load = (withPhotos: boolean) => db
     .from('protocols')
     .select(`id, date, action, job_no, shortages,${withPhotos ? ' photos,' : ''} notes_damages, notes_incidents, notes_feedback, al_name_fallback, pl_name_fallback, pl_id, mailed_at, side_of,

@@ -2,7 +2,7 @@ let currentUser = null;
 let userRole = 'MA'; // Default
 let allUsers = [];
 
-// ── SESSION & PIN LOGIN ──
+// Session & PIN login
 const PIN_SESSION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, then the PIN is asked again
 const LOGIN_TS_KEY = 'luebbert_login_ts';
 const OWN_PROFILE_KEY = 'luebbert_own_profile';
@@ -50,7 +50,7 @@ function resetTargets(callerRole, callerId, users) {
   return (users || []).filter(u => u.id !== callerId && mayResetPinClient(callerRole, u.role));
 }
 
-// ── PIN ändern / zurücksetzen (top bar menu) ──
+// PIN ändern / zurücksetzen (top bar menu)
 var pinResetBusy = false;
 var pinResetUsers = []; // var: ui.js reads it via window[data-source]
 
@@ -216,7 +216,7 @@ async function signOutLocal() {
   if (err) { try { localStorage.removeItem(supabaseClient.auth.storageKey); } catch (e) { /* ignore */ } }
 }
 
-// ── SEARCHABLE NAME PICKER (combobox) ──
+// SEARCHABLE NAME PICKER (combobox)
 let authSelectedUserId = null;
 
 function populateDropdown() {
@@ -384,7 +384,6 @@ function handleSession(user) {
 
     overlay.style.display = 'none';
 
-    console.log('User logged in locally:', user.full_name, 'Role:', userRole);
     enforceUI();
     // "Plant den Wochenplan" opens PLANEN: once it is known, the tiles are drawn again
     if (typeof plLoadFlag === 'function') plLoadFlag().then(function() { if (typeof renderHome === 'function') renderHome(); });
