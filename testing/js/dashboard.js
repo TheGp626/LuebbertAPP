@@ -767,7 +767,7 @@ function renderDashMissing() {
   var today = localDateStr();
   var rowsById = {};
   var shifts = _dashPlanRows.map(function(r) { var s = planShiftFromDb(r); rowsById[s.id] = r; return s; });
-  var protocols = dashboardProtocols.map(function(p) { return { date: p.date, event: p.projects && p.projects.name }; });
+  var protocols = dashboardProtocols.map(function(p) { return { date: p.date, event: p.projects && p.projects.name, action: p.action }; });
   var split = planSplitWaived(planWithoutProtocol(shifts, protocols, wpAddDays(today, -DASH_MISSING_DAYS), today), _dashWaivers);
   var open = split.open;
   if (!open.length && !split.waived.length) { box.innerHTML = ''; return; }

@@ -206,6 +206,13 @@ function planParseWer(lines) {
       open.push({ role: planRoleFromTag(o[3]) || planRoleFromTag(o[2]) || o[2], count: parseInt(o[1], 10), note: null });
       return;
     }
+    // "xx MA", "? AL": places missing, number not known yet → one open place, noted (the pill then says "MA fehlen")
+    var u = /^(x+|\?+)\s*(AL|MA|Fahrer)\b\s*(?:\(([^)]*)\))?\s*$/i.exec(line);
+    if (u) {
+      closeGroup();
+      open.push({ role: planRoleFromTag(u[3]) || planRoleFromTag(u[2]) || u[2], count: 1, note: 'Anzahl offen' });
+      return;
+    }
     // "BAR PL 550 | Konrad (AL)", "LeihLkw | Marcin", "Barnimer Land | Fahrer"
     if (line.indexOf('|') !== -1) {
       closeGroup();
@@ -886,14 +893,17 @@ function planSplitWaived(open, waivers) {
 function planWithoutProtocol(shifts, protocols, from, to) {
   var norm = function(s) { return String(s || '').trim().toLowerCase(); };
   var protByDate = {};
-  (protocols || []).forEach(function(p) { (protByDate[p.date] = protByDate[p.date] || []).push(planMatchTokens(p.event)); });
+  // Abbau and Aufbau of one event are separate shifts: an Aufbau protocol does not cover the Abbau (no action → covers both)
+  var down = function(a) { return /abbau/i.test(a || ''); };
+  (protocols || []).forEach(function(p) { (protByDate[p.date] = protByDate[p.date] || []).push({ t: planMatchTokens(p.event), a: p.action }); });
   var byKey = {}, out = [];
   (shifts || []).forEach(function(s) {
     if (s.date < from || s.date > to) return;
     if (!(s.people || []).some(function(p) { return p.role === 'AL'; })) return;
     var tokens = planShiftMatchTokens(s);
-    if ((protByDate[s.date] || []).some(function(t) { return planTokensMatch(tokens, t); })) return;
-    var k = s.date + '|' + planEventKey(s);
+    var sDown = down(planGuessAction(s.wann));
+    if ((protByDate[s.date] || []).some(function(p) { return planTokensMatch(tokens, p.t) && (!p.a || down(p.a) === sDown); })) return;
+    var k = s.date + '|' + planEventKey(s) + (sDown ? '|abbau' : '');
     if (byKey[k]) { byKey[k].count++; return; }
     byKey[k] = Object.assign({}, s, { count: 1 });
     out.push(byKey[k]);

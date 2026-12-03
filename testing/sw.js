@@ -1,4 +1,4 @@
-const CACHE = 'stundenzettel-exp-tst-0756c5c';
+const CACHE = 'stundenzettel-exp-tst-87e0b5e';
 // Product media, shared by the live app and /experimental/ (same origin, same files)
 const MEDIA_CACHE = 'luebbert-media-v1';
 // Loaded by the app only when needed (utils.js loadLib), so index.html doesn't name them: precached here for offline use
