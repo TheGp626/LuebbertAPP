@@ -1446,3 +1446,21 @@ test('protCheckinPlan: empty or AL-copied times take the check-in, once; own tim
   assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]),
     [[1, 'start', '07:15'], [1, 'end', '16:00'], [2, 'end', '15:45']]);
 });
+
+test('checkinStart: rounded down, never before the planned start (also over midnight)', () => {
+  const c = (t, p) => run(`checkinStart('2026-12-03T${t}:00', ${JSON.stringify(p)})`);
+  assert.equal(c('21:08', '21:00'), '21:00');
+  assert.equal(c('20:59', '21:00'), '21:00');
+  assert.equal(c('20:30', '21:00'), '21:00');
+  assert.equal(c('21:20', '21:00'), '21:15');
+  assert.equal(c('23:55', '00:30'), '00:30'); // early for a shift after midnight
+  assert.equal(c('00:40', '23:00'), '00:30'); // late over midnight
+  assert.equal(c('07:52', ''), '07:45');      // no planned start: just down
+  assert.equal(run("checkinStart(null, '21:00')"), '');
+});
+
+test('protCheckinPlan: the start does not go before the row\'s planned start', () => {
+  ctx.__p = [{ userId: 'al', start: '21:00', end: '', planStart: '21:00' }, { userId: 'a', start: '21:00', end: '', planStart: '21:00' }];
+  ctx.__r = [{ user_id: 'a', came_at: '2026-12-03T20:52:00', left_at: null }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'start', '21:00']]);
+});

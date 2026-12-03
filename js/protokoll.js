@@ -802,6 +802,14 @@ function addProtPersonnel() {
 // Wochenplan shift (planShiftFromDb shape) → personnel rows for "Protokoll starten": only people the plan
 // names, AL first. Start: personal note ("ab 14 Uhr", agency "8.30 - 16.30 Uhr") → else the shift's Wann time.
 // End only when the plan states one for that person; the AL fills in the rest.
+// Planned start of one person of a plan shift: own note ("ab 14 Uhr") → else the shift's Wann time; '' when none
+function protPlanStartOf(shift, p) {
+  var own = p && p.note ? planWhen([p.note]) : { time: null };
+  if (own.time && own.prefix !== 'bis') return own.time;
+  var w = planCrewWhen(shift.wann || []);
+  return w.prefix === 'bis' ? '' : (w.time || '');
+}
+
 function protPlanPersonnel(shift, users) {
   var shiftWhen = planCrewWhen(shift.wann || []);
   var shiftStart = shiftWhen.prefix === 'bis' ? '' : (shiftWhen.time || '');
@@ -818,6 +826,7 @@ function protPlanPersonnel(shift, users) {
     var u = p.userId && !isAgency ? (users || []).find(function(x) { return x.id === p.userId; }) : null;
     var row = { pos: pos, isTemp: isAgency, userId: u ? u.id : '', tempName: isAgency ? p.name : '',
       name: u ? (u.full_name || u.email) : p.name, start: start, end: end, pause: '0', rating: null, isStar: false };
+    if (start) row.planStart = start; // „Ich bin da“ never goes before it (checkinStart)
     if (u) row.fest = !!u.is_fest;
     var a = timeToMins(start), b = timeToMins(end);
     if (a !== null && b !== null) row.pause = String(autoPause((b < a ? b + 1440 : b) - a, protMinor(row.userId)));
@@ -968,6 +977,7 @@ function protApplyPlanPersonnel(rows) {
 
 // „Ich bin da / Ich gehe“ of the crew (checkins, Jenni 03.12.2026) → [{ idx, field, time, flag }] to put in, the AL row first.
 // A time goes in once per field (ciStart / ciEnd mark it) and only where it is empty or still the AL's copied time.
+// Start: rounded down, never before the row's planned start; end: nearest quarter hour.
 function protCheckinPlan(personnel, rows) {
   var by = {}, out = [], al = personnel[0] || {};
   (rows || []).forEach(function(c) { by[c.user_id] = c; });
@@ -975,7 +985,7 @@ function protCheckinPlan(personnel, rows) {
     var c = p.userId && !protIsAbsent(p) && by[p.userId];
     if (!c) return;
     [['start', 'came_at', 'ciStart'], ['end', 'left_at', 'ciEnd']].forEach(function(f) {
-      var t = quarterTime(c[f[1]]);
+      var t = f[0] === 'start' ? checkinStart(c.came_at, p.planStart) : quarterTime(c.left_at);
       if (t && !p[f[2]] && (!p[f[0]] || (idx > 0 && p[f[0]] === al[f[0]]))) out.push({ idx: idx, field: f[0], time: t, flag: f[2] });
     });
   });
