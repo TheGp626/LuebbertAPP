@@ -1514,7 +1514,9 @@ function dashRenderWorkerMonth() {
     dashProgressStats(worker, dashboardCurrentShifts) +
     '</div>';
 
-  const actions = (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
+  // Export right next to the other actions (Wunsch 03.12.2026); the top bar menu keeps it as well
+  const actions = (list.length ? `<button type="button" class="ui-btn dash-small-btn" onclick="exportDashboardMonthlyPDF()">Monat als PDF</button>` : '') +
+    (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
     (pending.length && dashMayApprove(typeof userRole !== 'undefined' ? userRole : null)
       ? `<button type="button" class="ui-btn dash-small-btn" onclick="approveShifts(${escapeHtml(JSON.stringify(pending.map(s => s.id)))})">${pending.length} nachgetragene freigeben</button>` : '') +
     (open && canEdit ? `<button type="button" class="ui-btn ui-btn-primary dash-small-btn" onclick="markAllShiftsBooked('${escapeHtml(worker.id)}')">${open} offene verbuchen</button>` : '');
