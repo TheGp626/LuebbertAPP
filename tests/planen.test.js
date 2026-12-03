@@ -154,3 +154,16 @@ test('pnBadgeOf: Stufe on the Einsatz day, „Neu“ under 3 shifts', () => {
   assert.deepEqual(plain(ctx.pnBadgeOf(undefined, '2027-03-01')), { level: null, neu: false }); // no data (before the migration): nothing shown
   assert.equal(ctx.pnBadgeCls({ level: 'AL', neu: true }), ' pn-lvl-3 pn-seat-new');
 });
+
+test('wpDetails: Team chips carry the Stufe dot, „Neu“ and a legend for everyone', () => {
+  const c = vm.createContext({ console, localStorage: { getItem: () => null }, document: { getElementById: () => null, addEventListener() {} }, navigator: {} });
+  c.window = c;
+  for (const f of ['formulas.js', 'utils.js', 'plan-parser.js', 'order-slots.js', 'planer.js', 'planen.js', 'wochenplan.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/' + f), 'utf8'), c, { filename: f });
+  vm.runInContext("wpBadges = { a: { shifts: 1, pay_levels: [] }, b: { shifts: 9, pay_levels: [{ from: '2026-01-01', level: 'Senior Hand' }] } }", c);
+  const h = vm.runInContext("wpDetails({ date: '2026-12-03', plan_assignments: [{ user_id: 'a', name: 'Anna', role: 'MA' }, { user_id: 'b', name: 'Ben', role: 'AL' }, { name: 'Gast', role: 'MA' }] })", c);
+  assert.match(h, /Anna<span class="ord-pill ord-pill-new">Neu<\/span>/);
+  assert.match(h, /<i class="wp-dot pn-lvl-2"[^>]*><\/i>Ben/);
+  assert.match(h, /wp-legend[\s\S]*Senior Hand/);
+  assert.doesNotMatch(h, /Gast<span class="ord-pill/); // no account: nothing to show
+});
