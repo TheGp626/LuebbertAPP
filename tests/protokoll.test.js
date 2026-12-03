@@ -1464,3 +1464,9 @@ test('protCheckinPlan: the start does not go before the row\'s planned start', (
   ctx.__r = [{ user_id: 'a', came_at: '2026-12-03T20:52:00', left_at: null }];
   assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'start', '21:00']]);
 });
+
+test('protCheckinPlan: only „Ich gehe“ (left early) fills the end, the start stays as planned', () => {
+  ctx.__p = [{ userId: 'al', start: '07:00', end: '', planStart: '07:00' }, { userId: 'a', start: '07:00', end: '', planStart: '07:00' }];
+  ctx.__r = [{ user_id: 'a', came_at: null, left_at: '2026-12-03T13:20:00' }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'end', '13:15']]);
+});

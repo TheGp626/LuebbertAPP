@@ -55,3 +55,14 @@ test('homeAddress / homeMapsUrl: room, street and town from the location lines',
   assert.equal(H.homeMapsUrl({ venue: '', location: '' }), null);
   assert.equal(H.homeAddress({ venue: 'X', location: null }), '');
 });
+
+test('homeCheckinHtml: both buttons at first, „Ich gehe“ alone keeps the planned start', () => {
+  global.escapeHtml = s => s;
+  global.checkinStart = iso => iso ? '07:00' : '';
+  global.quarterTime = iso => iso ? '14:30' : '';
+  const none = H.homeCheckinHtml('2026-12-04', null, '07:00');
+  assert.match(none, /came_at.*Ich bin da/);
+  assert.match(none, /left_at.*Ich gehe/);
+  assert.match(H.homeCheckinHtml('2026-12-04', { came_at: null, left_at: 'x' }, '07:00'), /Gegangen <b>14:30<\/b> · Beginn wie geplant/);
+  assert.match(H.homeCheckinHtml('2026-12-04', { came_at: 'x', left_at: null }, '07:00'), /Da seit <b>07:00<\/b>.*left_at/);
+});
