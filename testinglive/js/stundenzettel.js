@@ -1111,7 +1111,7 @@ function renderHistoryChart() {
   if (historyChart) historyChart.destroy();
   // Colours from the theme tokens so the chart follows light/dark
   var css = getComputedStyle(document.documentElement);
-  var accent = (css.getPropertyValue('--accent') || '#185FA5').trim(), muted = (css.getPropertyValue('--text2') || '#888').trim();
+  var accent = (css.getPropertyValue('--accent') || '#5bb4ca').trim(), muted = (css.getPropertyValue('--text2') || '#888').trim();
   historyChart = new Chart(ctx, {
     type: 'bar', data: { labels: labels, datasets: [{ label: 'Wochenstunden', data: data, backgroundColor: accent, borderRadius: 6, maxBarThickness: 28 }] },
     options: { responsive: true, maintainAspectRatio: false,
