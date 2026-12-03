@@ -1080,11 +1080,12 @@ test('dashDrawMonth lists €/h and Verdienst on the summary page', () => {
   const texts = [];
   ctx.__doc = new Proxy({}, { get: (_, k) => k === 'text' ? t => texts.push(t) : () => {} });
   run('drawPDFContent = function() {}; billingCutoff = 0;');
-  ctx.__m = { mTot: 10, mLab: 'Dezember 2026', monthW: [{ weekStart: '2026-W49', weekLabel: 'KW 49 · 30.11. – 06.12.', abt: 'MA',
+  ctx.__m = { mTot: 10, mLab: 'Dezember 2026', monthW: [{ weekStart: '2026-W49', weekLabel: 'KW 49 · 30.11. – 06.12.', abt: 'MA Minijob',
     total: '10', days: [{ isoDate: '2026-12-01', shifts: [{ von: '08:00', bis: '18:00', pause: '0', dept: 'MA' }] }] }] };
   run(`dashDrawMonth(__doc, __m, '2026-12', 'Anna', 0, true, { id: 'u1', employment_type: 'Minijob', role_rates: [{ role: 'MA Minijob', rate_conni: '15' }] })`);
   assert.ok(texts.includes('15,00 €'), texts.join('|'));
   assert.ok(texts.includes('150,00 €'));
   assert.ok(texts.includes('Verdienst gesamt:'));
+  assert.ok(texts.includes('MA') && !texts.includes('MA Minijob'));
   assert.equal(ctx._pdfRateUser, null); // restored for the next export
 });
