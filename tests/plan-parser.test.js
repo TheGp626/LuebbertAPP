@@ -884,3 +884,21 @@ test('planParse: a continuation row that is no Abbau still joins the shift above
   assert.equal(r.shifts.length, 1);
   assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Anna', 'Ben']);
 });
+
+test('planParse: Aufbau and Abbau in one Wann cell become two shifts with the same team', () => {
+  const r = P.planParse(synthShift(['Estrel', 'CH II'], ['Gala', '208 Tischdeko'],
+    ['Aufbau: 9 Uhr', 'Anlieferung Bar: 12 Uhr', 'Abbau Galadinner: 23.30 - 7.30 Uhr', '(Nacht zu Samstag)'], ['Anna (AL)', 'Ben'], []));
+  assert.equal(r.shifts.length, 2);
+  const [a, b] = r.shifts;
+  assert.deepEqual(a.wann, ['Aufbau: 9 Uhr', 'Anlieferung Bar: 12 Uhr']);
+  assert.deepEqual(b.wann, ['Abbau Galadinner: 23.30 - 7.30 Uhr', '(Nacht zu Samstag)']);
+  assert.deepEqual(b.people.map(p => p.name + ':' + p.role), ['Anna:AL', 'Ben:MA']);
+  assert.deepEqual(b.details, ['208 Tischdeko']);
+  assert.notEqual(a.key, b.key);
+  assert.equal(P.planGuessAction(b.wann), 'Abbau');
+});
+
+test('planParse: an empty "Abbau:" line or a delivery "vor Abbau" does not split the shift', () => {
+  assert.equal(P.planParse(synthShift(['Estrel'], ['Deko'], ['Aufbau: bis 11 Uhr', 'Abbau:'], ['Anna (AL)'], [])).shifts.length, 1);
+  assert.equal(P.planParse(synthShift(['Estrel'], ['Deko'], ['Anlieferung: vor Abbau Funkhaus', 'Aufbau: 15 Uhr'], ['Anna (AL)'], [])).shifts.length, 1);
+});
