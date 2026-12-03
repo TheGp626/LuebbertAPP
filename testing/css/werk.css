@@ -79,11 +79,11 @@
   --w-tint: #E2EAEA;       /* pressed, tracks */
   --w-accent: #5bb4ca;     /* Lübbert teal (brand guide): icons, bars, dots */
   --w-brand-grey: #7D7F80; /* brand guide grey: logo wordmark, decoration */
-  --w-accent-strong: #5bb4ca; /* main brand colour; dark text on it (7.9:1) */
-  --w-on-accent: #0B1314;
+  --w-accent-strong: #5bb4ca; /* main brand colour, white text on it (brand choice, 2.4:1) */
+  --w-on-accent: #FFFFFF;
   --w-accent-text: #2F7383;
   --w-accent-bg: #E3F2F6;
-  --w-hero: #5bb4ca; --w-on-hero: #0B1314; --w-hero-muted: #143E48;
+  --w-hero: #7cc6d7; --w-on-hero: #FFFFFF; --w-hero-muted: #F2FAFC; --w-hero-strong: #2F7383;
   --w-bar: #FFFFFF; --w-bar-muted: #6A7679;
   --w-ok: #2C7A4B; --w-ok-bg: #DFF0E5; --w-warn: #8F5400; --w-warn-bg: #FBEED6; --w-danger: #B3302A; --w-danger-bg: #FBE2DF;
   --w-line: var(--w-soft);
@@ -108,16 +108,16 @@
 }
 [data-theme="dark"] {
   --w-paper: #0F1516; --w-card: #182123; --w-ink: #E5EDEE; --w-muted: #97A6A9; --w-soft: #273335; --w-field: #5E6F72; --w-tint: #212C2E;
-  --w-accent: #5bb4ca; --w-accent-strong: #5bb4ca; --w-on-accent: #0B1314; --w-accent-text: #7CC3D4; --w-accent-bg: #13353D;
-  --w-hero: #5bb4ca; --w-on-hero: #0B1314; --w-hero-muted: #143E48; --w-bar: #141C1E; --w-bar-muted: #8A9A9D;
+  --w-accent: #5bb4ca; --w-accent-strong: #5bb4ca; --w-on-accent: #FFFFFF; --w-accent-text: #7CC3D4; --w-accent-bg: #13353D;
+  --w-hero: #7cc6d7; --w-on-hero: #FFFFFF; --w-hero-muted: #F2FAFC; --w-hero-strong: #2F7383; --w-bar: #141C1E; --w-bar-muted: #8A9A9D;
   --w-ok: #8FD3A6; --w-ok-bg: #16301F; --w-warn: #F0BC66; --w-warn-bg: #352610; --w-danger: #F29A92; --w-danger-bg: #3A1816;
   --text3: #8A999C; --border2: #3A4749;
 }
 @media (prefers-color-scheme: dark) {
   [data-theme="auto"] {
     --w-paper: #0F1516; --w-card: #182123; --w-ink: #E5EDEE; --w-muted: #97A6A9; --w-soft: #273335; --w-field: #5E6F72; --w-tint: #212C2E;
-    --w-accent: #5bb4ca; --w-accent-strong: #5bb4ca; --w-on-accent: #0B1314; --w-accent-text: #7CC3D4; --w-accent-bg: #13353D;
-    --w-hero: #5bb4ca; --w-on-hero: #0B1314; --w-hero-muted: #143E48; --w-bar: #141C1E; --w-bar-muted: #8A9A9D;
+    --w-accent: #5bb4ca; --w-accent-strong: #5bb4ca; --w-on-accent: #FFFFFF; --w-accent-text: #7CC3D4; --w-accent-bg: #13353D;
+    --w-hero: #7cc6d7; --w-on-hero: #FFFFFF; --w-hero-muted: #F2FAFC; --w-hero-strong: #2F7383; --w-bar: #141C1E; --w-bar-muted: #8A9A9D;
     --w-ok: #8FD3A6; --w-ok-bg: #16301F; --w-warn: #F0BC66; --w-warn-bg: #352610; --w-danger: #F29A92; --w-danger-bg: #3A1816;
     --text3: #8A999C; --border2: #3A4749;
   }
@@ -181,7 +181,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 .ui-actionbar .ui-btn-primary, .wp-actions .ui-btn-primary {
   background: var(--w-accent-strong); color: var(--w-on-accent); border-color: var(--w-accent-strong); border-radius: var(--w-petal-sm); }
 .w-btn-primary:active, .w-btn-accent:active, .ui-btn-primary:active { background: var(--w-accent-strong); opacity: .88; }
-.w-hero .w-btn-accent { background: var(--w-on-hero); color: var(--w-hero); border-color: var(--w-on-hero); }
+.w-hero .w-btn-accent { background: var(--w-on-hero); color: var(--w-hero-strong); border-color: var(--w-on-hero); }
 .w-btn-block { display: flex; width: 100%; }
 .ui-btn-danger { color: var(--w-danger); }
 .ui-icon-btn { color: var(--w-muted); border-radius: var(--w-r-ctl); }
@@ -208,7 +208,7 @@ body { color: var(--w-ink); -webkit-font-smoothing: antialiased; font-size: 15px
 /* Avatars in the hero */
 .w-avs { display: inline-flex; }
 .w-av { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: -6px; border-radius: 50%;
-  background: var(--w-on-hero); color: var(--w-hero); font-size: 11px; font-weight: 700; box-shadow: 0 0 0 2px var(--w-hero); }
+  background: var(--w-on-hero); color: var(--w-hero-strong); font-size: 11px; font-weight: 700; box-shadow: 0 0 0 2px var(--w-hero); }
 
 /* ── App frame: top bar, bottom tab bar, "Mehr" sheet (js/nav.js) ── */
 .ui-topbar { background: var(--w-paper); border-bottom: 0; padding: 12px 8px 6px 18px; }
