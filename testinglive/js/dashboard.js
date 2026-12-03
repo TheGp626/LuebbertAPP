@@ -1575,7 +1575,7 @@ function dashProgressStats(worker, shifts) {
       '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
   }
   var prob = mitProbation(list.map(function(s) { return s.date; }), today);
-  if (prob) out += '<div class="ui-stat"><span>Probezeit</span><b>Tag ' + prob.day + ' von ' + prob.of + '</b>' +
+  if (prob) out += '<div class="ui-stat"><span>Probezeit · Tag</span><b>' + prob.day + ' von ' + prob.of + '</b>' +
     '<div class="ui-sub">' + prob.done + ' von mind. ' + prob.goal + ' Einsätzen</div></div>';
   // Verdienst im Kalenderjahr gegen 12 × Monatsgrenze (Minijob 7.596 € bei 633 €), Warnung ab 80 %
   var limit = parseFloat(worker.income_limit) || (typeof mitDefaultLimit === 'function' ? mitDefaultLimit(worker) : null);

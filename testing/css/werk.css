@@ -549,8 +549,9 @@ body.w-has-tabbar .ui-actionbar { padding-bottom: 10px; }
   #protocol-table tbody td[data-label=""] .dash-small-btn { min-height: 34px; padding: 4px 12px; font-size: 13px; }
   #protocol-table tbody td[colspan] { grid-column: 1 / -1; }
 }
-/* Key figures: the number stays on one line */
-.ui-stat b { white-space: nowrap; font-size: clamp(24px, 7vw, 32px); }
+/* Key figures: the number stays on one line and shrinks with its card, so it never spills out of it */
+.ui-stat { container-type: inline-size; min-width: 0; }
+.ui-stat b { white-space: nowrap; font-size: clamp(24px, 7vw, 32px); font-size: min(32px, 7vw, 15cqi); }
 @media (max-width: 767px) {
   #protocol-table .dash-yy { display: block; font-size: 12px; color: var(--w-muted); font-family: var(--w-font); }
 }
