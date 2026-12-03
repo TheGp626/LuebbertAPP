@@ -244,6 +244,23 @@ function planParseWer(lines) {
   return { people: people, open: open, notes: notes, sameAsAbove: sameAsAbove };
 }
 
+// Aufbau and Abbau in one Wann cell ("Aufbau: 9 Uhr … Abbau: 23 Uhr") → two shifts with the same team and material:
+// the Wann lines from the Abbau line on go to the Abbau shift. An Abbau line without a time or text ("Abbau:") stays.
+function planSplitTeardown(shifts) {
+  var out = [];
+  shifts.forEach(function(s) {
+    var at = s.wann.findIndex(function(l, i) {
+      var m = /^\s*(teil)?abbau\b(.*)$/i.exec(l), rest = m && (/:/.test(m[2]) ? m[2].slice(m[2].indexOf(':') + 1) : m[2]);
+      return i > 0 && m && rest.trim() && s.wann.slice(0, i).some(function(x) { return /aufbau|umbau/i.test(x); });
+    });
+    out.push(s);
+    if (at === -1) return;
+    out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), werLines: s.werLines.slice(), wann: s.wann.slice(at) }));
+    s.wann = s.wann.slice(0, at);
+  });
+  return out;
+}
+
 function planShiftKey(s) {
   return [s.date, (s.venue || '').toLowerCase(), (s.title || '').toLowerCase()].join('|');
 }
@@ -299,6 +316,7 @@ function planParse(pages) {
       ap: ap.join(' ') || null, color: b.color, page: b.page
     });
   });
+  shifts = planSplitTeardown(shifts);
   var byDate = {}, seenKeys = {};
   shifts.forEach(function(s, i) {
     s.venue = planStripPhones(s.venue);
