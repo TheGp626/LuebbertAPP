@@ -87,7 +87,7 @@ function homeTodayHtml(s) {
   return homeHeroHtml(s, 'Heute' + (s.date !== localDateStr() ? ' Nacht' : ''), true) +
     (typeof voBlockHtml === 'function' ? voBlockHtml(s) : '') +
     '<div class="w-card home-today wp-open">' +
-    '<div class="home-today-actions home-checkin" id="home-checkin" data-day="' + escapeHtml(s.date) + '" hidden></div>' + wpDetails(s) +
+    '<div class="home-today-actions home-checkin" id="home-checkin" data-day="' + escapeHtml(s.date) + '" data-start="' + escapeHtml(homePlanStart(s)) + '" hidden></div>' + wpDetails(s) +
     '<div class="home-today-actions">' + wpProtButton(s, 'primary') +
       '<button type="button" class="ord-textbtn" onclick="selectMode(\'wochenplan\')">Im Wochenplan öffnen</button></div>' +
   '</div>';
@@ -95,8 +95,15 @@ function homeTodayHtml(s) {
 
 // „Ich bin da / Ich gehe“ (Jenni 03.12.2026): the taps go to checkins, the AL's protocol takes the times (rounded to
 // 15 min). Only until the protocol of that day is out: then the database refuses them (checkin_open) and nothing shows.
-function homeCheckinHtml(day, c) {
-  var came = c && quarterTime(c.came_at), left = c && quarterTime(c.left_at);
+// My planned start of the plan shift (same rule as the protocol's rows)
+function homePlanStart(s) {
+  if (typeof protPlanStartOf !== 'function') return '';
+  var sh = planShiftFromDb(s), me = wpMe();
+  return protPlanStartOf(sh, (sh.people || []).find(function(p) { return p.userId === me; }));
+}
+
+function homeCheckinHtml(day, c, planStart) {
+  var came = c && checkinStart(c.came_at, planStart), left = c && quarterTime(c.left_at);
   var btn = function(kind, label) { return '<button type="button" class="w-btn w-btn-accent" onclick="homeCheckin(\'' + escapeHtml(day) + '\', \'' + kind + '\')">' + label + '</button>'; };
   if (!came) return btn('came_at', 'Ich bin da');
   if (!left) return '<span>Da seit <b>' + came + '</b></span>' + btn('left_at', 'Ich gehe');
@@ -116,7 +123,7 @@ async function homeCheckinLoad(day) {
   var box = document.getElementById('home-checkin');
   // before the migration, offline, or the protocol is out: no buttons
   if (!box || box.dataset.day !== day || r[0].error || r[1].error || r[1].data !== true) return;
-  box.innerHTML = homeCheckinHtml(day, r[0].data);
+  box.innerHTML = homeCheckinHtml(day, r[0].data, box.dataset.start);
   box.hidden = false;
 }
 
@@ -131,9 +138,9 @@ async function homeCheckin(day, kind) {
     showToast(r.error.code === '42501' ? 'Das Protokoll ist schon raus. Sag deinem AL deine Zeit.' : 'Hat nicht geklappt. Prüf deine Verbindung und tipp nochmal.', 'danger');
     return homeCheckinLoad(day);
   }
-  showToast(kind === 'came_at' ? 'Angekommen: ' + quarterTime(r.data.came_at) : 'Gegangen: ' + quarterTime(r.data.left_at));
-  var box = document.getElementById('home-checkin');
-  if (box) box.innerHTML = homeCheckinHtml(day, r.data);
+  var box = document.getElementById('home-checkin'), start = box ? box.dataset.start : '';
+  showToast(kind === 'came_at' ? 'Angekommen: ' + checkinStart(r.data.came_at, start) : 'Gegangen: ' + quarterTime(r.data.left_at));
+  if (box) box.innerHTML = homeCheckinHtml(day, r.data, start);
 }
 
 function homeNextHtml(s) {
