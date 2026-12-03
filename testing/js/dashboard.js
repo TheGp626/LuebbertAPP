@@ -3111,7 +3111,7 @@ function dashDrawMonth(doc, m, mKey, workerName, rateConni, first, rateUser) {
         doc.setFont('helvetica', 'normal');
         const rangeLabel = (pw.weekLabel || '').split('·');
         doc.text(pi === 0 ? (rangeLabel[1] || rangeLabel[0] || '').trim() : '', colZR, y + 6.5);
-        doc.text(pw.abt || '—', colAbt, y + 6.5);
+        doc.text(editorDept(pw.abt) || '—', colAbt, y + 6.5); // "AL Midijob" → "AL", as in split weeks
         doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
         var rate = pdfPageRate(pw), earn = rate * (parseFloat(pw.total) || 0);
         earnTot += earn;

@@ -1666,7 +1666,7 @@ async function exportMonthlyPDF(mKey) {
       if (pi === 0) doc.text('KW ' + parseInt(w.weekStart.split('-W')[1]), colKW + 3, y + 6.5);
       doc.setFont('helvetica', 'normal');
       if (pi === 0) { var rangeLabel = (w.weekLabel || '').split('·'); doc.text((rangeLabel[1] || rangeLabel[0] || '').trim(), colZR, y + 6.5); }
-      doc.text(pw.abt || '—', colAbt, y + 6.5);
+      doc.text(editorDept(pw.abt) || '—', colAbt, y + 6.5); // "AL Midijob" → "AL", as in split weeks
       doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
       doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
       y += 10; rowIdx++;
@@ -1710,7 +1710,7 @@ function drawPDFContent(doc, data, ml, cw) {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Stundennachweis', ml, 20);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(120); doc.text('Lübbert Event Interiors', ml, 26); doc.setTextColor(0);
   doc.setFontSize(10); doc.text('Name:', ml, 38); doc.setFont('helvetica', 'bold'); doc.text(data.name || '—', ml + 18, 38);
-  doc.setFont('helvetica', 'normal'); doc.text('Abteilung:', ml + 80, 38); doc.setFont('helvetica', 'bold'); doc.text(data.abt, ml + 103, 38);
+  doc.setFont('helvetica', 'normal'); doc.text('Abteilung:', ml + 80, 38); doc.setFont('helvetica', 'bold'); doc.text(editorDept(data.abt) || '—', ml + 103, 38);
   doc.setFont('helvetica', 'normal'); doc.text('Woche:', ml, 46); doc.setFont('helvetica', 'bold'); doc.text(data.weekLabel, ml + 18, 46);
   // cols: Tag/Datum | Einsatzort | Abteilung | Von–Bis | Pause | Std | Name AL | Unterschrift AL
   var y = 56, cols = [32, 28, 18, 22, 11, 9, 14, 36], hd = ['Tag / Datum', 'Einsatzort', 'Abteilung', 'Von–Bis', 'Pause', 'Std', 'Name AL', 'Unterschrift AL'];
