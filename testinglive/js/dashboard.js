@@ -25,10 +25,10 @@ function initDashboardRealtime() {
     _dashboardRealtimeChannel = supabaseClient
       .channel('dashboard-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'protocols' }, function () {
-        if (typeof refreshDashboard === 'function') refreshDashboard();
+        refreshDashboard();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, function () {
-        if (typeof refreshDashboard === 'function') refreshDashboard();
+        refreshDashboard();
       })
       .subscribe(function(status) {
         if (status === 'SUBSCRIBED') {
@@ -37,7 +37,7 @@ function initDashboardRealtime() {
         } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !_dashboardPollInterval) {
           // Realtime unavailable — fall back to polling every 5 minutes (not 30 s)
           _dashboardPollInterval = setInterval(function() {
-            if (typeof refreshDashboard === 'function') refreshDashboard();
+            refreshDashboard();
           }, 300000);
         }
       });
@@ -179,7 +179,7 @@ async function reactivateDashWorker(id) {
   dashInactiveWorkers = dashInactiveWorkers.filter(function(x) { return x.id !== id; });
   showToast('Wieder aktiv');
   await loadDashboardWorkers();
-  if (typeof dashRefreshRateUsers === 'function') await dashRefreshRateUsers();
+  await dashRefreshRateUsers();
 }
 
 // Selecting a person: the hidden select stays the source the rest of the dashboard reads
@@ -1354,7 +1354,7 @@ async function dashBookMonth() {
   }
   if (done < open.ids.length) showToast(done + ' von ' + open.ids.length + ' verbucht. Der Rest ging nicht, versuch es nochmal.', 'danger');
   else showToast(data.label + ': ' + done + (done === 1 ? ' Schicht' : ' Schichten') + ' verbucht.');
-  if (typeof loadDashboardWorkers === 'function') loadDashboardWorkers(); // the "neue Stunden" badges
+  loadDashboardWorkers(); // the "neue Stunden" badges
 }
 
 // Overview hours (and pay, share of the limit, totals) from the built Stundenzettel months
