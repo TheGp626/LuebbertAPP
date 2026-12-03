@@ -315,11 +315,14 @@ function pnPersonHint(uid, date, rowId) {
   return h.join('');
 }
 
-// Stufe on the Einsatz day and „Neu“ (Jenni 03.12.2026): b = plan_badges row { pay_levels, shifts } → { level, neu }
-var PN_NEW_SHIFTS = 3; // fewer shifts than this so far = new
-function pnBadgeOf(b, date) {
+// Stufe on the Einsatz day and „Neu“ (Jenni 03.12.2026): b = plan_badges row { pay_levels, shifts, created_at } → { level, neu }
+// Neu = fewer than 3 shifts AND the account is younger than 60 days: old accounts worked before the app and have few shifts in it
+var PN_NEW_SHIFTS = 3, PN_NEW_DAYS = 60;
+function pnBadgeOf(b, date, today) {
   if (!b) return { level: null, neu: false };
-  return { level: payLevelAt({ pay_levels: b.pay_levels || [] }, date || localDateStr()), neu: (b.shifts || 0) < PN_NEW_SHIFTS };
+  var since = new Date(Date.parse(today || localDateStr()) - PN_NEW_DAYS * 86400000).toISOString().slice(0, 10);
+  return { level: payLevelAt({ pay_levels: b.pay_levels || [] }, date || localDateStr()),
+    neu: (b.shifts || 0) < PN_NEW_SHIFTS && !!b.created_at && String(b.created_at).slice(0, 10) >= since };
 }
 function pnBadge(uid, date) { return pnBadgeOf(uid && typeof wpBadges !== 'undefined' ? wpBadges[uid] : null, date); }
 function pnBadgeCls(bd) { return (bd.level ? ' pn-lvl-' + PAY_LEVELS.indexOf(bd.level) : '') + (bd.neu ? ' pn-seat-new' : ''); }

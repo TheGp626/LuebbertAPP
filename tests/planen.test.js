@@ -147,11 +147,11 @@ test('pnQuickRows: „Was“ over several lines = title + material lines (Patryk
 
 test('pnBadgeOf: Stufe on the Einsatz day, „Neu“ under 3 shifts', () => {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/formulas.js'), 'utf8'), ctx, { filename: 'formulas.js' });
-  const b = { shifts: 2, pay_levels: [{ from: '2027-01-01', level: 'Hand' }, { from: '2027-03-01', level: 'Senior Hand' }] };
-  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2026-12-20')), { level: null, neu: true });
-  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2027-02-10')), { level: 'Hand', neu: true });
-  assert.deepEqual(plain(ctx.pnBadgeOf(Object.assign({}, b, { shifts: 3 }), '2027-03-01')), { level: 'Senior Hand', neu: false });
-  assert.deepEqual(plain(ctx.pnBadgeOf(undefined, '2027-03-01')), { level: null, neu: false }); // no data (before the migration): nothing shown
+  const b = { shifts: 2, created_at: '2026-11-20', pay_levels: [{ from: '2027-01-01', level: 'Hand' }, { from: '2027-03-01', level: 'Senior Hand' }] };
+  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2026-12-20', '2026-12-03')), { level: null, neu: true });
+  assert.deepEqual(plain(ctx.pnBadgeOf(b, '2027-02-10', '2026-12-03')), { level: 'Hand', neu: true });
+  assert.deepEqual(plain(ctx.pnBadgeOf(Object.assign({}, b, { shifts: 3 }), '2027-03-01', '2026-12-03')), { level: 'Senior Hand', neu: false });
+  assert.deepEqual(plain(ctx.pnBadgeOf(undefined, '2027-03-01', '2026-12-03')), { level: null, neu: false }); // no data (before the migration): nothing shown
   assert.equal(ctx.pnBadgeCls({ level: 'AL', neu: true }), ' pn-lvl-3 pn-seat-new');
 });
 
@@ -160,10 +160,19 @@ test('wpDetails: Team chips carry the Stufe dot, „Neu“ and a legend for ever
   c.window = c;
   for (const f of ['formulas.js', 'utils.js', 'plan-parser.js', 'order-slots.js', 'planer.js', 'planen.js', 'wochenplan.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/' + f), 'utf8'), c, { filename: f });
-  vm.runInContext("wpBadges = { a: { shifts: 1, pay_levels: [] }, b: { shifts: 9, pay_levels: [{ from: '2026-01-01', level: 'Senior Hand' }] } }", c);
+  vm.runInContext("wpBadges = { a: { shifts: 1, created_at: new Date().toISOString(), pay_levels: [] }, b: { shifts: 9, pay_levels: [{ from: '2026-01-01', level: 'Senior Hand' }] } }", c);
   const h = vm.runInContext("wpDetails({ date: '2026-12-03', plan_assignments: [{ user_id: 'a', name: 'Anna', role: 'MA' }, { user_id: 'b', name: 'Ben', role: 'AL' }, { name: 'Gast', role: 'MA' }] })", c);
   assert.match(h, /Anna<span class="ord-pill ord-pill-new">Neu<\/span>/);
   assert.match(h, /<i class="wp-dot pn-lvl-2"[^>]*><\/i>Ben/);
   assert.match(h, /wp-legend[\s\S]*Senior Hand/);
   assert.doesNotMatch(h, /Gast<span class="ord-pill/); // no account: nothing to show
+});
+
+test('pnBadgeOf: „Neu“ only for accounts younger than 60 days with fewer than 3 shifts', () => {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/formulas.js'), 'utf8'), ctx, { filename: 'formulas.js' });
+  const neu = (shifts, created_at) => ctx.pnBadgeOf({ shifts, created_at, pay_levels: [] }, '2026-12-05', '2026-12-03').neu;
+  assert.equal(neu(1, '2026-11-20T10:00:00+00:00'), true);
+  assert.equal(neu(1, '2026-03-16T10:00:00+00:00'), false); // old account, worked before the app
+  assert.equal(neu(3, '2026-11-20T10:00:00+00:00'), false);
+  assert.equal(neu(0, undefined), false); // before the migration: never marked new
 });
