@@ -3082,40 +3082,51 @@ function dashDrawMonth(doc, m, mKey, workerName, rateConni, first, rateUser) {
   doc.setFont('helvetica', 'normal'); doc.text('Zeitraum:', ml, 56); doc.setFont('helvetica', 'bold'); doc.text(getBillingPeriodLabel(mKey, billingCutoff), ml + 25, 56);
   doc.setFont('helvetica', 'normal'); doc.text('Name:', ml, 64); doc.setFont('helvetica', 'bold'); doc.text(workerName, ml + 25, 64);
 
-  const colKW = ml, colZR = ml + 37, colAbt = ml + 105, colSt = ml + 155;
-  var y = 80;
-  doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 10, 'F'); doc.setTextColor(255); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
-  doc.text('Kalenderwoche', colKW + 3, y + 6.5);
-  doc.text('Zeitraum', colZR, y + 6.5);
-  doc.text('Abteilung', colAbt, y + 6.5);
-  doc.text('Stunden', colSt, y + 6.5);
-  doc.setTextColor(0); y += 10;
-
-  var rowIdx = 0;
-  monthW.forEach(function(w) {
-    var pages = splitWeekByDepts(w);
-    pages.forEach(function(pw, pi) {
-      if (rowIdx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
-      doc.setFont('helvetica', 'bold');
-      doc.text(pi === 0 ? 'KW ' + parseInt(pw.weekStart.split('-W')[1]) : '', colKW + 3, y + 6.5);
-      doc.setFont('helvetica', 'normal');
-      const rangeLabel = (pw.weekLabel || '').split('·');
-      doc.text(pi === 0 ? (rangeLabel[1] || rangeLabel[0] || '').trim() : '', colZR, y + 6.5);
-      doc.text(pw.abt || '—', colAbt, y + 6.5);
-      doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
-      doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
-      y += 10; rowIdx++;
-    });
-  });
-
-  y += 10; doc.setFontSize(14); doc.text('Gesamtstunden:', ml, y);
-  doc.setTextColor(24, 95, 165); doc.text((mTot % 1 === 0 ? mTot.toFixed(0) : mTot.toFixed(2)) + ' h', ml + 50, y); doc.setTextColor(0);
-
-  // Set rate for drawPDFContent earnings line, then restore
+  // Rate per row for Conni's Buchhaltung (Jenni 03.12.2026): same pay as each department page below
   const prevRate = window.currentUserRateConni;
   window.currentUserRateConni = rateConni || 0;
   window._pdfRateUser = rateUser || null; // each department page uses the person's pay for that function
   try {
+    const colKW = ml, colZR = ml + 28, colAbt = ml + 72, colSt = ml + 112, colRate = ml + 132, colEarn = ml + 150;
+    const eur = function(v) { return v.toFixed(2).replace('.', ',') + ' €'; };
+    var y = 80, earnTot = 0;
+    doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 10, 'F'); doc.setTextColor(255); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
+    doc.text('Kalenderwoche', colKW + 3, y + 6.5);
+    doc.text('Zeitraum', colZR, y + 6.5);
+    doc.text('Abteilung', colAbt, y + 6.5);
+    doc.text('Stunden', colSt, y + 6.5);
+    doc.text('€/h', colRate, y + 6.5);
+    doc.text('Verdienst', colEarn, y + 6.5);
+    doc.setTextColor(0); y += 10;
+
+    var rowIdx = 0;
+    monthW.forEach(function(w) {
+      var pages = splitWeekByDepts(w);
+      pages.forEach(function(pw, pi) {
+        if (rowIdx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
+        doc.setFont('helvetica', 'bold');
+        doc.text(pi === 0 ? 'KW ' + parseInt(pw.weekStart.split('-W')[1]) : '', colKW + 3, y + 6.5);
+        doc.setFont('helvetica', 'normal');
+        const rangeLabel = (pw.weekLabel || '').split('·');
+        doc.text(pi === 0 ? (rangeLabel[1] || rangeLabel[0] || '').trim() : '', colZR, y + 6.5);
+        doc.text(pw.abt || '—', colAbt, y + 6.5);
+        doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
+        var rate = pdfPageRate(pw), earn = rate * (parseFloat(pw.total) || 0);
+        earnTot += earn;
+        doc.setFont('helvetica', 'normal'); doc.text(rate > 0 ? eur(rate) : '—', colRate, y + 6.5);
+        doc.setFont('helvetica', 'bold'); doc.text(rate > 0 ? eur(earn) : '—', colEarn, y + 6.5);
+        doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
+        y += 10; rowIdx++;
+      });
+    });
+
+    y += 10; doc.setFontSize(14); doc.text('Gesamtstunden:', ml, y);
+    doc.setTextColor(24, 95, 165); doc.text((mTot % 1 === 0 ? mTot.toFixed(0) : mTot.toFixed(2)) + ' h', ml + 50, y); doc.setTextColor(0);
+    if (earnTot > 0) {
+      y += 9; doc.text('Verdienst gesamt:', ml, y);
+      doc.setTextColor(24, 95, 165); doc.text(eur(earnTot), ml + 50, y); doc.setTextColor(0);
+    }
+
     monthW.forEach(function(w) {
       splitWeekByDepts(w).forEach(function(pageData) { doc.addPage(); drawPDFContent(doc, pageData, ml, cw); });
     });

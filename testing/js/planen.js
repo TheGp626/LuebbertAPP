@@ -142,12 +142,12 @@ function pnSeatHtml(seat) {
   if (seat.kind === 'open') return '<i class="pn-seat pn-seat-open"' + (seat.role ? ' data-role="' + escapeHtml(seat.role.charAt(0)) + '"' : '') + '></i>';
   var p = seat.p, inner = escapeHtml(pnInitials(p.name));
   if (p.user_id && typeof mitAvatarInner === 'function') inner = mitAvatarInner(p.user_id, inner);
-  return '<i class="pn-seat' + (seat.kind === 'driver' ? ' pn-seat-driver' : '') + (seat.gone ? ' pn-seat-gone' : '') + '">' + inner + '</i>';
+  return '<i class="pn-seat' + (seat.kind === 'driver' ? ' pn-seat-driver' : '') + pnBadgeCls(pnBadge(p.user_id, seat.date)) + (seat.gone ? ' pn-seat-gone' : '') + '">' + inner + '</i>';
 }
 
 function pnSeatsHtml(row, gone) {
   var seats = pnSeats(row);
-  seats.forEach(function(s) { if (s.p && s.p.user_id && gone[s.p.user_id]) s.gone = true; });
+  seats.forEach(function(s) { s.date = row.date; if (s.p && s.p.user_id && gone[s.p.user_id]) s.gone = true; });
   var shown = seats.slice(0, PN_SEATS_MAX), more = seats.length - shown.length;
   return '<span class="pn-seats" aria-hidden="true">' + shown.map(pnSeatHtml).join('') + (more > 0 ? '<i class="pn-seat pn-seat-more">+' + more + '</i>' : '') + '</span>';
 }
@@ -315,9 +315,20 @@ function pnPersonHint(uid, date, rowId) {
   return h.join('');
 }
 
-function pnAvatar(uid, name) {
+// Stufe on the Einsatz day and „Neu“ (Jenni 03.12.2026): b = plan_badges row { pay_levels, shifts } → { level, neu }
+var PN_NEW_SHIFTS = 3; // fewer shifts than this so far = new
+function pnBadgeOf(b, date) {
+  if (!b) return { level: null, neu: false };
+  return { level: payLevelAt({ pay_levels: b.pay_levels || [] }, date || localDateStr()), neu: (b.shifts || 0) < PN_NEW_SHIFTS };
+}
+function pnBadge(uid, date) { return pnBadgeOf(uid && plState && plState.badges && plState.badges[uid], date); }
+function pnBadgeCls(bd) { return (bd.level ? ' pn-lvl-' + PAY_LEVELS.indexOf(bd.level) : '') + (bd.neu ? ' pn-seat-new' : ''); }
+// Text next to the name, so the colour is never the only hint
+function pnBadgeText(bd) { return (bd.neu ? ' <span class="ord-pill ord-pill-new">Neu</span>' : '') + (bd.level ? ' <span class="pn-lvl-txt">' + escapeHtml(bd.level) + '</span>' : ''); }
+
+function pnAvatar(uid, name, date) {
   var inner = escapeHtml(pnInitials(name));
-  return '<i class="pn-seat">' + (uid && typeof mitAvatarInner === 'function' ? mitAvatarInner(uid, inner) : inner) + '</i>';
+  return '<i class="pn-seat' + pnBadgeCls(pnBadge(uid, date)) + '">' + (uid && typeof mitAvatarInner === 'function' ? mitAvatarInner(uid, inner) : inner) + '</i>';
 }
 
 // What a „Hast du Zeit?“ push can point at, or null when the person could not answer it with „Ich kann“:
@@ -389,8 +400,8 @@ function pnSheetPaint() {
   cancels.forEach(function(c) { if (c.index !== -1) goneIdx[c.index] = c; });
   var people = (row.people || []).map(function(p, i) {
     var c = goneIdx[i], vb = p.user_id ? plVorbehalt(row, p.user_id) : '';
-    return '<li class="pn-person' + (c ? ' pn-person-gone' : '') + '">' + pnAvatar(p.user_id, p.name) +
-      '<span class="pn-person-main"><b>' + escapeHtml(p.name) + '</b>' +
+    return '<li class="pn-person' + (c ? ' pn-person-gone' : '') + '">' + pnAvatar(p.user_id, p.name, row.date) +
+      '<span class="pn-person-main"><b>' + escapeHtml(p.name) + pnBadgeText(pnBadge(p.user_id, row.date)) + '</b>' +
         '<span>' + (can ? '<button type="button" class="ord-textbtn" onclick="plRoleMenu(' + id + ', ' + i + ')" aria-label="Rolle von ' + escapeHtml(p.name) + ' ändern">' + escapeHtml(p.role || 'MA') + '</button>' : escapeHtml(p.role || 'MA')) +
           (vb ? ' ' + escapeHtml(vb) : '') + (p.note ? ' ' + escapeHtml(p.note) : '') + (c ? ' hat abgesagt' : '') + '</span></span>' +
       (c && can ? '<span class="pn-person-acts"><button type="button" class="ui-btn ui-btn-primary pn-small" onclick="plStartReplace(' + id + ', \'' + jsAttrArg(c.user_id) + '\')">Ersatz suchen</button>' +
@@ -410,20 +421,20 @@ function pnSheetPaint() {
   var uName = function(c) { var u = wpUsers.find(function(x) { return x.id === c.id; }); return (u && u.full_name) || c.name; };
   var meldHtml = meld.map(function(c) {
     var vb = plVorbehalt(row, c.id);
-    return '<li class="pn-person">' + pnAvatar(c.id, uName(c)) +
-      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + '</b><span>' + (vb ? '<span class="ord-pill ord-pill-warn">' + escapeHtml(vb) + '</span>' : 'hat sich gemeldet') + pnPersonHint(c.id, row.date, row.id) + '</span></span>' +
+    return '<li class="pn-person">' + pnAvatar(c.id, uName(c), row.date) +
+      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>' + (vb ? '<span class="ord-pill ord-pill-warn">' + escapeHtml(vb) + '</span>' : 'hat sich gemeldet') + pnPersonHint(c.id, row.date, row.id) + '</span></span>' +
       '<span class="pn-person-acts">' + placeBtn(c.id) +
         (decide ? '<button type="button" class="ui-icon-btn" aria-label="' + escapeHtml(uName(c)) + ' absagen" onclick="plMeldungSet(' + id + ', \'' + jsAttrArg(c.id) + '\', \'offen\', \'abgelehnt\')">' + ORD_ICON.x + '</button>' : '') +
       '</span></li>';
   }).join('');
   var freeHtml = free.map(function(c) {
-    return '<li class="pn-person">' + pnAvatar(c.id, uName(c)) + '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + '</b><span>hat Zeit</span></span>' +
+    return '<li class="pn-person">' + pnAvatar(c.id, uName(c), row.date) + '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>hat Zeit</span></span>' +
       '<span class="pn-person-acts">' + askBtn(c.id, uName(c)) + placeBtn(c.id) + '</span></li>';
   }).join('');
   var restHtml = rest.map(function(c) {
     var u = wpUsers.find(function(x) { return x.id === c.id; });
-    return '<li class="pn-person pn-cand" data-name="' + escapeHtml(c.name) + '" data-full="' + escapeHtml((u && u.full_name) || '') + '">' + pnAvatar(c.id, uName(c)) +
-      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + '</b><span>' + (pnPersonHint(c.id, row.date, row.id) || (c.applied === 'angenommen' ? 'angenommen' : '')) + '</span></span>' +
+    return '<li class="pn-person pn-cand" data-name="' + escapeHtml(c.name) + '" data-full="' + escapeHtml((u && u.full_name) || '') + '">' + pnAvatar(c.id, uName(c), row.date) +
+      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>' + (pnPersonHint(c.id, row.date, row.id) || (c.applied === 'angenommen' ? 'angenommen' : '')) + '</span></span>' +
       '<span class="pn-person-acts">' + askBtn(c.id, uName(c)) + placeBtn(c.id) + '</span></li>';
   }).join('');
 

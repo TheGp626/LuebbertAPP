@@ -329,6 +329,7 @@ async function openProtokollPrefilled(p) {
     if (!p.shift) return;
     protApplyPlanTransports(protPlanTransports(p.shift, appUsers, protVehicleTypes()));
     protApplyPlanPersonnel(protPlanCrew(p.shift, appUsers));
+    if (typeof protApplyCheckins === 'function') protApplyCheckins();
   };
 
   // The AL already started this very protocol → keep the draft, only fill what's missing

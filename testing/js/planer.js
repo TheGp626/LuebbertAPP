@@ -631,7 +631,8 @@ async function plRender() {
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),
       supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1), // migration planen_flow
       supabaseClient.rpc('minors_among', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }), // unter 18: never placed at night
-      supabaseClient.from('app_users').select('id, paused_until').not('paused_until', 'is', null) // „pausiert“: not offered
+      supabaseClient.from('app_users').select('id, paused_until').not('paused_until', 'is', null), // „pausiert“: not offered
+      supabaseClient.rpc('plan_badges', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }) // Stufe + „Neu“ (migration plan_stufen)
     ]);
   } catch (e) { res = [{ error: e }]; }
   if (seq !== plSeq || !plActive()) return;
@@ -649,11 +650,12 @@ async function plRender() {
     if (a.vorbehalt) vb['o|' + k + '|' + a.user_id] = a.vorbehalt;
   });
   ((res[6] && !res[6].error && res[6].data) || []).forEach(function(p) { tracked[p.id] = true; });
-  var minors = {}, paused = {};
+  var minors = {}, paused = {}, badges = {};
+  ((res[12] && !res[12].error && res[12].data) || []).forEach(function(r) { badges[r.user_id] = r; });
   ((res[11] && !res[11].error && res[11].data) || []).forEach(function(r) { paused[r.id] = r.paused_until; });
   ((res[10] && !res[10].error && res[10].data) || []).forEach(function(r) { minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
-    tracked: tracked, minors: minors, paused: paused, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
+    tracked: tracked, minors: minors, paused: paused, badges: badges, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
     // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     var pi;

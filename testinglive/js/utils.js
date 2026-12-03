@@ -68,6 +68,14 @@ function weekLabelFromVal(val) {
   return 'KW ' + parseInt(parts[1]) + '  ·  ' + fmtDateFull(mon) + ' – ' + fmtDateFull(sun);
 }
 
+// Check-in time („Ich bin da / Ich gehe“) as the protocol takes it: device clock, rounded to the nearest 15 minutes
+function quarterTime(iso) {
+  var d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return '';
+  var m = Math.round((d.getHours() * 60 + d.getMinutes()) / 15) * 15 % 1440;
+  return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
+}
+
 function timeToMins(t) {
   if (!t) return null;
   var p = t.split(':'); 

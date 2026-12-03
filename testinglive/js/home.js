@@ -86,10 +86,54 @@ function homeTodayHtml(s) {
   // On site the plan and the material list come first (js/vorort.js), the details below
   return homeHeroHtml(s, 'Heute' + (s.date !== localDateStr() ? ' Nacht' : ''), true) +
     (typeof voBlockHtml === 'function' ? voBlockHtml(s) : '') +
-    '<div class="w-card home-today wp-open">' + wpDetails(s) +
+    '<div class="w-card home-today wp-open">' +
+    '<div class="home-today-actions home-checkin" id="home-checkin" data-day="' + escapeHtml(s.date) + '" hidden></div>' + wpDetails(s) +
     '<div class="home-today-actions">' + wpProtButton(s, 'primary') +
       '<button type="button" class="ord-textbtn" onclick="selectMode(\'wochenplan\')">Im Wochenplan öffnen</button></div>' +
   '</div>';
+}
+
+// „Ich bin da / Ich gehe“ (Jenni 03.12.2026): the taps go to checkins, the AL's protocol takes the times (rounded to
+// 15 min). Only until the protocol of that day is out: then the database refuses them (checkin_open) and nothing shows.
+function homeCheckinHtml(day, c) {
+  var came = c && quarterTime(c.came_at), left = c && quarterTime(c.left_at);
+  var btn = function(kind, label) { return '<button type="button" class="w-btn w-btn-accent" onclick="homeCheckin(\'' + escapeHtml(day) + '\', \'' + kind + '\')">' + label + '</button>'; };
+  if (!came) return btn('came_at', 'Ich bin da');
+  if (!left) return '<span>Da seit <b>' + came + '</b></span>' + btn('left_at', 'Ich gehe');
+  return '<span>Da <b>' + came + ' – ' + left + '</b> · geht so ins Protokoll</span>';
+}
+
+async function homeCheckinLoad(day) {
+  var me = wpMe();
+  if (!me || !document.getElementById('home-checkin')) return;
+  var r;
+  try {
+    r = await Promise.all([
+      supabaseClient.from('checkins').select('came_at, left_at').eq('user_id', me).eq('day', day).maybeSingle(),
+      supabaseClient.rpc('checkin_open', { p_user: me, p_day: day })
+    ]);
+  } catch (e) { return; }
+  var box = document.getElementById('home-checkin');
+  // before the migration, offline, or the protocol is out: no buttons
+  if (!box || box.dataset.day !== day || r[0].error || r[1].error || r[1].data !== true) return;
+  box.innerHTML = homeCheckinHtml(day, r[0].data);
+  box.hidden = false;
+}
+
+async function homeCheckin(day, kind) {
+  var me = wpMe();
+  if (!me) return;
+  var row = { user_id: me, day: day };
+  row[kind] = new Date().toISOString();
+  var r;
+  try { r = await supabaseClient.from('checkins').upsert(row, { onConflict: 'user_id,day' }).select('came_at, left_at').single(); } catch (e) { r = { error: e }; }
+  if (r.error) {
+    showToast(r.error.code === '42501' ? 'Das Protokoll ist schon raus. Sag deinem AL deine Zeit.' : 'Hat nicht geklappt. Prüf deine Verbindung und tipp nochmal.', 'danger');
+    return homeCheckinLoad(day);
+  }
+  showToast(kind === 'came_at' ? 'Angekommen: ' + quarterTime(r.data.came_at) : 'Gegangen: ' + quarterTime(r.data.left_at));
+  var box = document.getElementById('home-checkin');
+  if (box) box.innerHTML = homeCheckinHtml(day, r.data);
 }
 
 function homeNextHtml(s) {
@@ -107,6 +151,7 @@ function homeShowNext(shift) {
   box.innerHTML = s ? homeNextHtml(s) : (userRole === 'MA' || userRole === 'AL')
     ? '<div class="w-empty"><b>Kein Einsatz geplant</b><p>Sobald du im Wochenplan stehst, siehst du ihn hier.</p>' +
       '<button type="button" class="w-btn" onclick="selectMode(\'wochenplan\')">Zum Plan</button></div>' : '';
+  if (s && homeIsToday(s.date, localDateStr())) homeCheckinLoad(s.date);
 }
 
 var _homeSeq = 0, _homeFetchedAt = 0, _homeFetchedFor = null;

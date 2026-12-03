@@ -1692,6 +1692,14 @@ async function exportMonthlyPDF(mKey) {
   doc.save(fN); showToast('📄 Monats-PDF gespeichert!');
 }
 
+// A page is one department: the person's pay for that function (MA / AL can differ), else the general rate; 0 = hours only
+function pdfPageRate(data) {
+  var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
+  var rDay = ((data.days || []).filter(function(dd) { return dd.isoDate; }).pop() || {}).isoDate || null; // the week's level (from 2027)
+  return rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos, rDay)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
+}
+
 function drawPDFContent(doc, data, ml, cw) {
   if (typeof LOGO_BASE64 !== 'undefined') {
     try {
@@ -1737,11 +1745,7 @@ function drawPDFContent(doc, data, ml, cw) {
   });
   y += 8; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Gesamtstunden:', ml, y); doc.setTextColor(24, 95, 165); doc.text(data.total + ' h', ml + 38, y);
   doc.setTextColor(0);
-  // A page is one department: the person's pay for that function (MA / AL can differ), else the general rate
-  var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
-  var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
-  var rDay = ((data.days || []).filter(function(dd) { return dd.isoDate; }).pop() || {}).isoDate || null; // the week's level (from 2027)
-  var rateC = rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos, rDay)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
+  var rateC = pdfPageRate(data);
   if (rateC > 0 && parseFloat(data.total) > 0) {
     var earnings = (parseFloat(data.total) * rateC).toFixed(2).replace('.', ',');
     y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
