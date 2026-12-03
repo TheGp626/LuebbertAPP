@@ -132,10 +132,6 @@ async function homeCheckinLoad(day) {
 async function homeCheckin(day, kind) {
   var me = wpMe();
   if (!me) return;
-  // „Ich gehe“ without „Ich bin da“ ends the day: ask, a tap by mistake in the morning would cut the shift
-  var box0 = document.getElementById('home-checkin');
-  if (kind === 'left_at' && box0 && box0.querySelector('[onclick*="came_at"]') &&
-      !confirm('Jetzt gehen? Dein Beginn bleibt wie geplant, das Ende ist jetzt.')) return;
   var row = { user_id: me, day: day };
   row[kind] = new Date().toISOString();
   var r;
