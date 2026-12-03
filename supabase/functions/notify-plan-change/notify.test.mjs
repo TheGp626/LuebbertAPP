@@ -52,7 +52,7 @@ test('first upload ignores leftover unassigned entries', () => {
   assert.deepEqual(p, []);
 });
 
-// ── Only a new time, a gained or a lost shift is worth a push; and never more than one push per person ──
+// Only a new time, a gained or a lost shift is worth a push; and never more than one push per person
 const upd = (shifts, removed) => buildPlanPushes({ kw: 46, version: 4, removed: removed || [] }, shifts, '2026-11-09');
 const on = (...ids) => ids.map(user_id => ({ user_id }));
 

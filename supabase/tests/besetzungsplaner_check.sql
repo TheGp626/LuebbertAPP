@@ -15,7 +15,7 @@ begin
     (v_ma, 'ZZ BP MA', 'MA', true, false), (v_plan, 'ZZ BP Planer', 'MA', true, true),
     (v_pl, 'ZZ BP PL', 'PL', true, false), (v_pl2, 'ZZ BP PL2', 'PL', true, false), (v_admin, 'ZZ BP Admin', 'Admin', true, false);
 
-  -- ── Planner (MA with the switch) ──
+  -- Planner (MA with the switch)
   perform set_config('request.jwt.claims', json_build_object('sub', v_plan, 'role', 'authenticated')::text, true);
   set local role authenticated;
   if not public.plans_week() then raise exception 'planner: plans_week() is false'; end if;
@@ -40,7 +40,7 @@ begin
   if n <> 1 then raise exception 'planner could not mark the draft published'; end if;
   reset role;
 
-  -- ── PL without the switch ──
+  -- PL without the switch
   perform set_config('request.jwt.claims', json_build_object('sub', v_pl, 'role', 'authenticated')::text, true);
   set local role authenticated;
   if public.plans_week() then raise exception 'PL counts as planner without the switch'; end if;
@@ -73,7 +73,7 @@ begin
   if not ok then raise exception 'PL switched themselves on'; end if;
   reset role;
 
-  -- ── MA without the switch ──
+  -- MA without the switch
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.plan_draft_shifts;
@@ -88,7 +88,7 @@ begin
   if not ok then raise exception 'MA wrote the published plan'; end if;
   reset role;
 
-  -- ── Admin ──
+  -- Admin
   perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
   set local role authenticated;
   if not public.plans_week() then raise exception 'Admin is no planner'; end if;

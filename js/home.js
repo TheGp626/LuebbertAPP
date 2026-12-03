@@ -1,4 +1,4 @@
-/* ══ Start page ("Heute"): next own shift as the hero card; week strip and to-do rows live in heute.js ══
+/* Start page ("Heute"): next own shift as the hero card; week strip and to-do rows live in heute.js
    Pure helpers first (testable with node --test); the DOM part follows below. */
 
 var NEXT_SHIFT_KEY = 'luebbert_next_shift';
@@ -49,7 +49,7 @@ function homeMapsUrl(s) {
   return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : null;
 }
 
-/* ── DOM part (browser only) ── */
+/* DOM part (browser only) */
 
 // "heute" / "morgen" / "am Freitag" within the next 6 days, else "am 07.11."
 function homeWhen(date) {

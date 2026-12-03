@@ -13,8 +13,6 @@ var _ordView = null;  // { jobs, failed } of the last load, re-rendered after a 
 var _ordCtx = { apps: [], interest: [], accepted: {}, links: {}, plan: [], avail: {}, names: {}, users: [] };
 var ORD_PHASE = { setup: 'Aufbau', teardown: 'Abbau' };
 
-function ordEsc(s) { return escapeHtml(s == null ? '' : String(s)); }
-
 // Phases a job shares with an earlier job of the same file (orderSharedPhases) are dropped from that job and
 // kept as sharedWith {phase: jobNo}, so the Abbau of an Aufbau + Deko + Umbau Bestätigung is staffed once
 function ordFoldShared(parsed) {
@@ -117,7 +115,7 @@ function ordToggle(jobNo) { _ordOpen[jobNo] = !_ordOpen[jobNo]; ordRenderList();
 
 function ordName(id) { return _ordCtx.names[id] || 'Unbekannt'; }
 function ordInitial(id) {
-  var letter = ordEsc((ordName(id).trim().charAt(0) || '?').toUpperCase());
+  var letter = escapeHtml((ordName(id).trim().charAt(0) || '?').toUpperCase());
   return typeof mitAvatarInner === 'function' ? mitAvatarInner(id, letter) : letter;
 }
 
@@ -185,26 +183,26 @@ function ordCardHtml(x) {
   var phase = j.setup ? orderPhaseAction(j, 'setup') : j.event ? 'Veranstaltung' : orderPhaseAction(j, 'teardown');
   var sub = [ordVenueLabel(x.title), j.room, j.jobNo].filter(Boolean).join(' · ');
   var head = '<button type="button" class="ord-head" aria-expanded="' + open + '" onclick="ordToggle(\'' + jsAttrArg(j.jobNo) + '\')">' +
-    '<span class="ord-time"><b>' + ordEsc(first && first.start.length > 10 ? first.start.slice(11, 16) : '—') + '</b><span>' + phase + '</span></span>' +
-    '<span class="ord-head-main"><span class="ord-title-row"><b class="ord-title">' + ordEsc(j.name) + '</b>' + ORD_ICON.chevron + '</span>' +
-      '<span class="ord-sub">' + ordEsc(sub) + '</span><span class="ord-pills">' + ordPills(x) + '</span></span></button>';
+    '<span class="ord-time"><b>' + escapeHtml(first && first.start.length > 10 ? first.start.slice(11, 16) : '—') + '</b><span>' + phase + '</span></span>' +
+    '<span class="ord-head-main"><span class="ord-title-row"><b class="ord-title">' + escapeHtml(j.name) + '</b>' + ORD_ICON.chevron + '</span>' +
+      '<span class="ord-sub">' + escapeHtml(sub) + '</span><span class="ord-pills">' + ordPills(x) + '</span></span></button>';
   if (!open) return '<div class="ord-card">' + head + '</div>';
   var mats = j.materials || [], count = mats.reduce(function(n, g) { return n + g.items.length; }, 0);
   return '<div class="ord-card ord-card-open">' + head + '<div class="ord-body">' +
     ordSlotHtml(x, 'setup') + ordSlotHtml(x, 'teardown') +
     Object.keys(j.sharedWith || {}).map(function(ph) {
-      return '<div class="ui-sub ord-shared">' + ORD_PHASE[ph] + ' zusammen mit Auftrag ' + ordEsc(j.sharedWith[ph]) + '</div>';
+      return '<div class="ui-sub ord-shared">' + ORD_PHASE[ph] + ' zusammen mit Auftrag ' + escapeHtml(j.sharedWith[ph]) + '</div>';
     }).join('') +
-    '<div class="ord-meta">' + (j.event ? '<span>Veranstaltung: ' + ordEsc(ordRange(j.event)) + '</span>' : '') +
-      '<span>AL: ' + (j.lead ? ordEsc(j.lead) : 'offen') + (j.room ? ' · Raum: ' + ordEsc(j.room) : '') + '</span>' +
-      (x.folderName ? '<span>Ordner: ' + ordEsc(x.folderName) + '</span>' : '') + '</div>' +
+    '<div class="ord-meta">' + (j.event ? '<span>Veranstaltung: ' + escapeHtml(ordRange(j.event)) + '</span>' : '') +
+      '<span>AL: ' + (j.lead ? escapeHtml(j.lead) : 'offen') + (j.room ? ' · Raum: ' + escapeHtml(j.room) : '') + '</span>' +
+      (x.folderName ? '<span>Ordner: ' + escapeHtml(x.folderName) + '</span>' : '') + '</div>' +
     '<div class="ord-chips">' +
       (count ? '<details class="ord-chip-d"><summary class="ord-chip">Material <b>' + count + '</b></summary><div class="ord-chip-body">' +
         mats.map(function(g) {
-          return '<div class="ord-group">' + ordEsc(g.group) + '</div><ul class="ord-items">' +
-            g.items.map(function(it) { return '<li><b>' + ordEsc(it.qty) + '×</b> ' + ordEsc(it.name) + '</li>'; }).join('') + '</ul>';
+          return '<div class="ord-group">' + escapeHtml(g.group) + '</div><ul class="ord-items">' +
+            g.items.map(function(it) { return '<li><b>' + escapeHtml(it.qty) + '×</b> ' + escapeHtml(it.name) + '</li>'; }).join('') + '</ul>';
         }).join('') + '</div></details>' : '') +
-      (j.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + ordEsc(j.notes).replace(/\n/g, '<br>') + '</div></details>' : '') +
+      (j.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + escapeHtml(j.notes).replace(/\n/g, '<br>') + '</div></details>' : '') +
       '<button type="button" class="ord-chip" onclick="ordOpenPdf(\'' + jsAttrArg(x.file.id) + '\')">' + ORD_ICON.file + 'PDF</button>' +
     '</div></div></div>';
 }
@@ -228,7 +226,7 @@ function ordSlotHtml(x, phase) {
     '<button type="button" aria-label="Einen MA weniger"' + (needed ? '' : ' disabled') + ' onclick="ordStep(\'' + jobArg + '\', \'' + field + '\', -1)">' + ORD_ICON.minus + '</button>' +
     '<output>' + (needed == null ? '–' : needed) + '<small>MA</small></output>' +
     '<button type="button" aria-label="Einen MA mehr"' + (needed >= 99 ? ' disabled' : '') + ' onclick="ordStep(\'' + jobArg + '\', \'' + field + '\', 1)">' + ORD_ICON.plus + '</button></div>';
-  var top = '<div class="ord-slot-top"><div class="ord-slot-name"><b>' + orderPhaseAction(x.job, phase) + '</b><span>' + ordEsc(ordRange(x.job[phase])) + '</span></div>' + stepper + '</div>';
+  var top = '<div class="ord-slot-top"><div class="ord-slot-name"><b>' + orderPhaseAction(x.job, phase) + '</b><span>' + escapeHtml(ordRange(x.job[phase])) + '</span></div>' + stepper + '</div>';
   if (!needed && !apps.length) {
     return '<section class="ord-slot">' + top + '<div class="ord-slot-sub">' + (needed === 0 ? 'Keine MA ausgeschrieben.' : 'Trag ein, wie viele MA ihr braucht.') + '</div></section>';
   }
@@ -243,33 +241,33 @@ function ordSlotHtml(x, phase) {
         '<div class="ord-bar"><i class="ord-bar-' + cls + '" style="width:' + pct + '%"></i></div></div>';
     })();
   var dayOptions = _ordCtx.plan.filter(function(p) { return p.date === date; }).map(function(p) {
-    return '<option value="' + ordEsc(p.date + '|' + p.key) + '"' + (ps && ps.key === p.key ? ' selected' : '') + '>' + ordEsc((p.venue || '') + ' · ' + (p.title || '')) + '</option>';
+    return '<option value="' + escapeHtml(p.date + '|' + p.key) + '"' + (ps && ps.key === p.key ? ' selected' : '') + '>' + escapeHtml((p.venue || '') + ' · ' + (p.title || '')) + '</option>';
   }).join('');
-  var link = '<div class="ord-link"><span class="ord-link-text">' + ORD_ICON.link + (ps ? 'Daniels Plan: ' + ordEsc(ps.title || ps.venue || '') : 'Nicht in Daniels Plan') + '</span>' +
+  var link = '<div class="ord-link"><span class="ord-link-text">' + ORD_ICON.link + (ps ? 'Daniels Plan: ' + escapeHtml(ps.title || ps.venue || '') : 'Nicht in Daniels Plan') + '</span>' +
     (!ordCanEdit() ? '</div>' : '<details class="ord-link-edit"><summary>ändern</summary><label><span class="sr-only">Verknüpfung mit Daniels Plan</span>' +
-    '<select data-job="' + ordEsc(slot.job_no) + '" data-phase="' + phase + '" onchange="ordSetLink(this)">' +
+    '<select data-job="' + escapeHtml(slot.job_no) + '" data-phase="' + phase + '" onchange="ordSetLink(this)">' +
     '<option value="">Eintrag wählen …</option><option value="auto">Automatisch</option><option value="none">Nicht verknüpfen</option>' + dayOptions + '</select></label></details></div>');
   var decide = function(a, status) { return 'ordDecide(\'' + jobArg + '\', \'' + phase + '\', \'' + jsAttrArg(a.user_id) + '\', \'' + status + '\')'; };
   var person = function(id, cls, right) {
-    return '<li class="ord-person"><span class="ord-avatar ' + cls + '">' + ordInitial(id) + '</span><span class="ord-person-name">' + ordEsc(ordName(id)) + '</span>' + right + '</li>';
+    return '<li class="ord-person"><span class="ord-avatar ' + cls + '">' + ordInitial(id) + '</span><span class="ord-person-name">' + escapeHtml(ordName(id)) + '</span>' + right + '</li>';
   };
   var people = daniel.map(function(id) { return person(id, '', '<span class="ord-person-note">Daniels Plan</span>'); }).join('') +
     extra.map(function(a) {
       return person(a.user_id, 'ord-avatar-ok', '<span class="ord-person-note ord-tone-ok">angenommen</span><button type="button" class="ord-textbtn" onclick="' + decide(a, 'offen') + '">Zurücknehmen</button>');
     }).join('') +
     drivers.map(function(id) {
-      return '<li class="ord-person ord-person-driver"><span class="ord-avatar">' + ORD_ICON.truck + '</span><span class="ord-person-name">' + ordEsc(ordName(id)) + ' · Fahrer</span><span class="ord-person-note">zählt nicht</span></li>';
+      return '<li class="ord-person ord-person-driver"><span class="ord-avatar">' + ORD_ICON.truck + '</span><span class="ord-person-name">' + escapeHtml(ordName(id)) + ' · Fahrer</span><span class="ord-person-note">zählt nicht</span></li>';
     }).join('');
   var night = ordPhaseNight(x.job[phase]);
   var hint = function(uid) { return ordHints(uid, date, ps) + ordShare(uid); };
   var open = ordByShare(apps.filter(function(a) { return a.status === 'offen'; }), function(a) { return a.user_id; });
   var rejected = apps.filter(function(a) { return a.status === 'abgelehnt'; });
   var requests = open.map(function(a) {
-    return '<li class="ord-req"><div class="ord-req-top"><span class="ord-avatar ord-avatar-new">' + ordInitial(a.user_id) + '</span><b class="ord-person-name">' + ordEsc(ordName(a.user_id)) + '</b>' + hint(a.user_id) + '</div>' +
+    return '<li class="ord-req"><div class="ord-req-top"><span class="ord-avatar ord-avatar-new">' + ordInitial(a.user_id) + '</span><b class="ord-person-name">' + escapeHtml(ordName(a.user_id)) + '</b>' + hint(a.user_id) + '</div>' +
       '<div class="ord-req-acts">' + (ordMinorLocked(a.user_id, night) ? ORD_MINOR_LOCK : '<button type="button" class="ord-accept" onclick="' + decide(a, 'angenommen') + '">' + ORD_ICON.check + 'Annehmen</button>') +
-      '<button type="button" class="ord-reject" aria-label="' + ordEsc(ordName(a.user_id)) + ' ablehnen" onclick="' + decide(a, 'abgelehnt') + '">' + ORD_ICON.x + '</button></div></li>';
+      '<button type="button" class="ord-reject" aria-label="' + escapeHtml(ordName(a.user_id)) + ' ablehnen" onclick="' + decide(a, 'abgelehnt') + '">' + ORD_ICON.x + '</button></div></li>';
   }).join('') + rejected.map(function(a) {
-    return '<li class="ord-person ord-person-off"><span class="ord-avatar">' + ordInitial(a.user_id) + '</span><span class="ord-person-name">' + ordEsc(ordName(a.user_id)) + ' · abgelehnt</span>' +
+    return '<li class="ord-person ord-person-off"><span class="ord-avatar">' + ordInitial(a.user_id) + '</span><span class="ord-person-name">' + escapeHtml(ordName(a.user_id)) + ' · abgelehnt</span>' +
       (ordMinorLocked(a.user_id, night) ? '' : '<button type="button" class="ord-textbtn" onclick="' + decide(a, 'angenommen') + '">Doch annehmen</button>') + '</li>';
   }).join('');
   return '<section class="ord-slot">' + top + progress + link +
@@ -278,7 +276,7 @@ function ordSlotHtml(x, phase) {
       : needed > taken.length && ordCanDecide() ? '<div class="ord-slot-sub">Noch keine Meldungen.</div>' : '') +
     (needed > taken.length && ordCanDecide() && date >= localDateStr() ? '<button type="button" class="ord-textbtn" onclick="ordAskPick(\'order\', \'' + jobArg + '\', \'' + phase + '\', \'' +
       jsAttrArg([ordDay(date) + (x.job[phase].start ? ' ' + x.job[phase].start.slice(11, 16) : ''), ordVenueLabel(x.title), ORD_PHASE[phase]].filter(Boolean).join(' · ')) + '\', ' + !!ordPhaseNight(x.job[phase]) + ')">Jemanden fragen</button>' : '') +
-    (extra.length ? '<div class="ord-slot-sub">Angenommen über Auftrag: ' + extra.map(function(a) { return ordEsc(ordName(a.user_id)); }).join(', ') + ' – Daniel Bescheid geben, damit er sie einplant.</div>' : '') +
+    (extra.length ? '<div class="ord-slot-sub">Angenommen über Auftrag: ' + extra.map(function(a) { return escapeHtml(ordName(a.user_id)); }).join(', ') + ' – Daniel Bescheid geben, damit er sie einplant.</div>' : '') +
   '</section>';
 }
 
@@ -376,7 +374,7 @@ function ordListHtml(view) {
     (fresh ? ' · ' + fresh + (fresh === 1 ? ' neue Meldung' : ' neue Meldungen') : '') + '</p>';
   return summary + (box ? ordInboxHtml(box, ordAvailable(view.jobs, localDateStr())) : '') + (view.jobs.length ? html : '<div class="wp-empty">Keine kommenden Aufträge in den Projektordnern.</div>') +
     view.failed.map(function(f) {
-      return '<div class="ord-failed"><span>Nicht erkannt: ' + ordEsc(f.name) + '</span>' +
+      return '<div class="ord-failed"><span>Nicht erkannt: ' + escapeHtml(f.name) + '</span>' +
         '<button type="button" class="ord-textbtn" onclick="ordOpenPdf(\'' + jsAttrArg(f.id) + '\')">Ansehen</button></div>';
     }).join('');
 }
@@ -390,8 +388,8 @@ function ordRenderList() {
   content.querySelectorAll('details.dash-nk-job').forEach(function(d) { if (openJobs[(d.querySelector('summary b') || {}).textContent]) d.open = true; });
 }
 
-// ── Nachkalkulation: what the protocols of an Auftrag add up to (dashNachkalk in dashboard.js). Admin and PL only:
-// they read every protocol; someone with just „Sieht Bewerbungen“ would get a sum of their own shifts. ──
+// Nachkalkulation: what the protocols of an Auftrag add up to (dashNachkalk in dashboard.js). Admin and PL only:
+// they read every protocol; someone with just „Sieht Bewerbungen“ would get a sum of their own shifts.
 var _ordNk = null; // null = not loaded (or not allowed) → no section
 
 function ordNachkalkHtml(jobs, open) {
@@ -425,7 +423,7 @@ async function ordLoadCtx() {
   // An order stays listed until its Abbau, so its Aufbau can already lie in the past: load the plan entries 14 days back
   var ordPlanFrom = localDateStr(new Date(Date.now() - 14 * 864e5));
   var res = await Promise.all([
-    supabaseClient.from('order_applications').select('*'), // '*': vorbehalt only after migration jenni_runde_3
+    supabaseClient.from('order_applications').select('*'), // '*': the vorbehalt column only exists after its migration
     supabaseClient.from('order_plan_links').select('job_no, phase, plan_date, plan_key'),
     supabaseClient.from('plan_shifts').select('id, week_id, date, key, venue, location, title, wann, open_slots, plan_assignments(user_id, name, role)').gte('date', ordPlanFrom),
     supabaseClient.from('availability').select('user_id, day, level').gte('day', today),
@@ -498,13 +496,13 @@ function ordInboxHtml(box, avail) {
       : 'ordDecide(\'' + jsAttrArg(it.job_no) + '\', \'' + it.phaseKey + '\', \'' + jsAttrArg(it.user_id) + '\', \'' + status + '\')';
   };
   var row = function(it, accepted) {
-    var what = [ordDay(it.date) + (it.time ? ' ' + it.time : ''), it.title, it.phase, it.full].filter(Boolean).map(ordEsc).join(' · ');
+    var what = [ordDay(it.date) + (it.time ? ' ' + it.time : ''), it.title, it.phase, it.full].filter(Boolean).map(escapeHtml).join(' · ');
     return '<li class="ord-req"><div class="ord-inbox-what">' + what + '</div>' +
       '<div class="ord-req-top"><span class="ord-avatar ' + (accepted ? 'ord-avatar-ok' : 'ord-avatar-new') + '">' + ordInitial(it.user_id) + '</span>' +
-        '<b class="ord-person-name">' + ordEsc(ordName(it.user_id)) + '</b>' + (it.vorbehalt ? '<span class="ord-pill ord-pill-warn">' + ordEsc(it.vorbehalt) + '</span>' : '') + (accepted ? '' : ordHints(it.user_id, it.date, it.ps) + ordShare(it.user_id)) +
+        '<b class="ord-person-name">' + escapeHtml(ordName(it.user_id)) + '</b>' + (it.vorbehalt ? '<span class="ord-pill ord-pill-warn">' + escapeHtml(it.vorbehalt) + '</span>' : '') + (accepted ? '' : ordHints(it.user_id, it.date, it.ps) + ordShare(it.user_id)) +
         (accepted ? '<button type="button" class="ord-textbtn" onclick="' + call(it, 'offen') + '">Zurücknehmen</button>' : '') + '</div>' +
       (accepted ? '' : '<div class="ord-req-acts">' + (ordMinorLocked(it.user_id, it.night) ? ORD_MINOR_LOCK : '<button type="button" class="ord-accept" onclick="' + call(it, 'angenommen') + '">' + ORD_ICON.check + 'Annehmen</button>') +
-        '<button type="button" class="ord-reject" aria-label="' + ordEsc(ordName(it.user_id)) + ' ablehnen" onclick="' + call(it, 'abgelehnt') + '">' + ORD_ICON.x + '</button></div>') +
+        '<button type="button" class="ord-reject" aria-label="' + escapeHtml(ordName(it.user_id)) + ' ablehnen" onclick="' + call(it, 'abgelehnt') + '">' + ORD_ICON.x + '</button></div>') +
     '</li>';
   };
   return '<section class="ord-inbox"><div class="ord-inbox-head"><div class="ord-label">Meldungen' + (box.open.length ? ' · ' + box.open.length + ' offen' : '') + '</div>' +
@@ -516,7 +514,7 @@ function ordInboxHtml(box, avail) {
     ((avail || []).length ? '<div class="ord-label">Hätten laut Verfügbarkeit Zeit</div><ul class="ord-reqs">' + avail.map(function(g) {
       var what = [ordDay(g.date) + (g.time ? ' ' + g.time : ''), g.title, g.phase].filter(Boolean).join(' · ');
       var add = function(p) {
-        return '<li class="ord-person"><span class="ord-avatar">' + ordInitial(p.user_id) + '</span><span class="ord-person-name">' + ordEsc(ordName(p.user_id)) + '</span>' +
+        return '<li class="ord-person"><span class="ord-avatar">' + ordInitial(p.user_id) + '</span><span class="ord-person-name">' + escapeHtml(ordName(p.user_id)) + '</span>' +
           (p.notfall ? '<span class="ord-pill ord-pill-warn">nur im Notfall</span>' : '') + ordShare(p.user_id) +
           '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + g.kind + '\', \'' + jsAttrArg(g.kind === 'shift' ? g.week_id : g.job_no) + '\', \'' +
             jsAttrArg(g.kind === 'shift' ? g.shift_key : g.phaseKey) + '\', \'' + jsAttrArg(p.user_id) + '\', \'' + jsAttrArg(what) + '\')">Fragen</button>' +
@@ -524,7 +522,7 @@ function ordInboxHtml(box, avail) {
             jsAttrArg(g.kind === 'shift' ? g.shift_key : g.phaseKey) + '\', \'' + jsAttrArg(p.user_id) + '\')">Annehmen</button></li>';
       };
       var rest = g.people.slice(5);
-      return '<li class="ord-req"><div class="ord-inbox-what">' + [what, g.full].filter(Boolean).map(ordEsc).join(' · ') + '</div><ul class="ord-people">' + g.people.slice(0, 5).map(add).join('') + '</ul>' +
+      return '<li class="ord-req"><div class="ord-inbox-what">' + [what, g.full].filter(Boolean).map(escapeHtml).join(' · ') + '</div><ul class="ord-people">' + g.people.slice(0, 5).map(add).join('') + '</ul>' +
         (rest.length ? '<details class="ord-more"><summary class="ord-textbtn">+' + rest.length + ' weitere</summary><ul class="ord-people">' + rest.map(add).join('') + '</ul></details>' : '') + '</li>';
     }).join('') + '</ul>' : '') +
   '</section>';
@@ -574,7 +572,7 @@ function ordAvailable(jobs, today) {
   return groups.sort(function(a, b) { return a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.title.localeCompare(b.title); });
 }
 
-// ── „Hey, hast du Zeit?“ (Jenni, 25.11.2026): a push to one person about one shift (Edge Function ask-shift) ──
+// „Hey, hast du Zeit?“: a push to one person about one shift (Edge Function ask-shift)
 async function ordAsk(kind, a, b, userId, label, name) {
   var body = kind === 'shift' ? { kind: kind, week_id: a, shift_key: b, user_id: userId, label: label } : { kind: kind, job_no: a, phase: b, user_id: userId, label: label };
   var r;
@@ -598,7 +596,7 @@ function ordAskPick(kind, a, b, label, night) {
   _ordAskFor = { kind: kind, a: a, b: b, label: label };
   var forAll = typeof appSetting === 'function' && appSetting('availability_for_all') === true; // same rule as ask-shift mayBeAsked
   window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u) && !ordMinorLocked(u.id, night); });
-  pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + ordEsc(label) + '</p>' +
+  pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + escapeHtml(label) + '</p>' +
     '<div class="ui-field"><span>Wen fragen?</span>' + uiComboHtml('ord-ask-name', '', 'Name tippen…', 'ordAskPicked', '', '_ordAskUsers') + '</div>' +
     '<p class="ui-sub">Die Person bekommt eine Push-Nachricht und meldet sich mit „Ich kann“ im Wochenplan.</p>' });
 }

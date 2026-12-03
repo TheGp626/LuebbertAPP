@@ -314,7 +314,7 @@ function plToParsed(week, rows, users) {
   return { year: week.year, kw: week.kw, weekStart: week.weekStart, weekEnd: week.weekEnd, shifts: shifts, warnings: [] };
 }
 
-// Pyramide (Briefing 26.11.2026, D1): suggested team for n people – 1 AL, Senior Hands (1, from 6 people 2, from 12 people 3),
+// Pyramide: suggested team for n people – 1 AL, Senior Hands (1, from 6 people 2, from 12 people 3),
 // the rest Hands; 1–2 people without AL. → { al, senior, hand } or null for 0
 function plPyramid(n) {
   n = parseInt(n, 10) || 0;
@@ -357,7 +357,7 @@ function plCandidates(row, rows, users, avail, applied, tracked, paused) {
   });
 }
 
-/* ── Meldungen ("Ich kann") ↔ draft rows ──
+/* Meldungen ("Ich kann") ↔ draft rows
  * Two sources: order_applications (Auftrag phase, keyed job_no|phase) and plan_shift_interest (an entry of the published
  * plan with open places, keyed by plan week + shift key). A draft row finds its published entry by the key plToParsed gives it. */
 
@@ -460,7 +460,7 @@ function plRemovePerson(row, index) {
   return (row.people || []).filter(function(_, i) { return i !== index; });
 }
 
-// ── Absagen (plan_cancellations): cancels = { planKey: [userId] } of the open ones ──
+// Absagen (plan_cancellations): cancels = { planKey: [userId] } of the open ones
 // → [{ user_id, index, name }] for one row; index = place on the row, -1 when the person is no longer on it
 function plCancelsOnRow(row, key, cancels, users) {
   if (!key || !cancels || !cancels[key]) return [];
@@ -545,7 +545,7 @@ function plPdfTable(week, rows) {
   return out;
 }
 
-/* ── DOM part (browser only) ── */
+/* DOM part (browser only) */
 
 var plMondayIso = null;   // week on the board
 var plSeq = 0;            // bumped per load; a slower earlier load must not overwrite a newer one
@@ -555,8 +555,6 @@ var plOpenRow = null;     // row id whose "Person hinzufügen" list is open
 function plWho() {
   return { id: (typeof wpMe === 'function') ? wpMe() : null, role: typeof userRole !== 'undefined' ? userRole : null, plans: !!window.currentUserPlansWeek };
 }
-function plE(s) { return escapeHtml(s == null ? '' : String(s)); }
-
 // "Plant den Wochenplan" of the logged-in person. An error (migration not applied yet) hides the planner for everyone.
 async function plLoadFlag() {
   try {
@@ -627,7 +625,7 @@ async function plRender() {
       supabaseClient.from('plan_weeks').select('id, version, file_name').eq('year', week.year).eq('kw', week.kw).maybeSingle(),
       plLoadPhases(),
       supabaseClient.from('availability').select('user_id, day, level').gte('day', week.weekStart).lte('day', week.weekEnd),
-      supabaseClient.from('order_applications').select('*'), // '*': vorbehalt only after migration jenni_runde_3
+      supabaseClient.from('order_applications').select('*'), // '*': the vorbehalt column only exists after its migration
       supabaseClient.rpc('availability_people'),
       supabaseClient.from('plan_draft_shifts').select('kind').limit(1),
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),
@@ -1000,7 +998,7 @@ async function plDeleteWeek() {
   if (app && typeof initWochenplan === 'function') await initWochenplan(); else await plRender(); // the other sections still held the deleted plan
 }
 
-/* ── Edit sheet ── */
+/* Edit sheet */
 
 async function plSaveStaff(jobNo, phase, need) {
   var up = { job_no: jobNo, updated_at: new Date().toISOString() };
@@ -1021,8 +1019,8 @@ function plEditRow(id) {
   if (!st || (id && !row) || (id ? !plCanEdit(row, who) : !plCanPublish(who))) return;
   var planner = plCanPublish(who), job = !!(row && row.job_no), v = row || { date: st.week.weekStart, need: 0 };
   var field = function(label, html) { return '<label class="ui-field"><span>' + label + '</span>' + html + '</label>'; };
-  var inp = function(key, ph) { return '<input type="text" id="pl-f-' + key + '" value="' + plE(v[key] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off">'; };
-  var area = function(key, ph, rows) { return '<textarea id="pl-f-' + key + '" rows="' + (rows || 2) + '" placeholder="' + (ph || '') + '">' + plE(v[key] || '') + '</textarea>'; };
+  var inp = function(key, ph) { return '<input type="text" id="pl-f-' + key + '" value="' + escapeHtml(v[key] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off">'; };
+  var area = function(key, ph, rows) { return '<textarea id="pl-f-' + key + '" rows="' + (rows || 2) + '" placeholder="' + (ph || '') + '">' + escapeHtml(v[key] || '') + '</textarea>'; };
   var days = '';
   for (var i = 0; i < 7; i++) {
     var d = plAddDays(st.week.weekStart, i);
@@ -1030,21 +1028,21 @@ function plEditRow(id) {
   }
   var aps = wpUsers.filter(function(u) { return u.is_active !== false && PLAN_PL_ROLES.indexOf(u.role) !== -1; });
   var apOpts = '<option value="">Niemand</option>' + aps.map(function(u) {
-    return '<option value="' + plE(u.id) + '"' + (u.id === v.ap_user_id ? ' selected' : '') + '>' + plE(u.full_name) + '</option>';
-  }).join('') + (v.ap && !v.ap_user_id ? '<option value="_keep" selected>' + plE(v.ap) + ' (nur Name)</option>' : '');
+    return '<option value="' + escapeHtml(u.id) + '"' + (u.id === v.ap_user_id ? ' selected' : '') + '>' + escapeHtml(u.full_name) + '</option>';
+  }).join('') + (v.ap && !v.ap_user_id ? '<option value="_keep" selected>' + escapeHtml(v.ap) + ' (nur Name)</option>' : '');
   var m = document.createElement('div');
   m.id = 'pl-sheet';
   m.className = 'sig-modal ui-sheet open';
   m.style.setProperty('--sheet-w', '520px');
   m.innerHTML = '<div class="sig-modal-inner"><div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + (row ? 'Eintrag bearbeiten' : 'Freier Eintrag') + '</h3></div>' +
-    (job ? '<div class="ui-sub" style="margin-bottom:12px;">Der Tag kommt aus dem Auftrag ' + plE(row.job_no) + ' (im Projektordner änderbar). Die MA-Zahl gilt für den ganzen ' + (PL_PHASE[row.phase] || 'Einsatz') + ' des Auftrags.</div>'
+    (job ? '<div class="ui-sub" style="margin-bottom:12px;">Der Tag kommt aus dem Auftrag ' + escapeHtml(row.job_no) + ' (im Projektordner änderbar). Die MA-Zahl gilt für den ganzen ' + (PL_PHASE[row.phase] || 'Einsatz') + ' des Auftrags.</div>'
       : field('Tag', '<select id="pl-f-date">' + days + '</select>')) +
     (st.hasKind ? field('Art', '<select id="pl-f-kind">' + PL_KIND_ORDER.map(function(k) {
       return '<option value="' + k + '"' + (k === (plKind(v) || 'auftrag') ? ' selected' : '') + '>' + PL_KINDS[k].long + '</option>';
     }).join('') + '</select>') : '') +
     field('Ort', inp('venue', 'z.B. Estrel')) +
     field('Raum / Veranstaltung', area('location', 'eine Zeile pro Angabe')) +
-    field('Was (Material, eine Zeile pro Position)', '<textarea id="pl-f-was" rows="5" placeholder="4 Loungesofa weiß&#10;2 Stehtische&#10;1 Teppich 3 x 4 m">' + plE(plWasText(v)) + '</textarea>') +
+    field('Was (Material, eine Zeile pro Position)', '<textarea id="pl-f-was" rows="5" placeholder="4 Loungesofa weiß&#10;2 Stehtische&#10;1 Teppich 3 x 4 m">' + escapeHtml(plWasText(v)) + '</textarea>') +
     field('Wann', area('wann', 'z.B. Aufbau: 9 Uhr')) +
     (planner ? field('PL (Projektleitung)', '<select id="pl-f-ap">' + apOpts + '</select>') : '') +
     field('MA gebraucht', '<input type="number" id="pl-f-need" min="0" max="99" inputmode="numeric" value="' + (v.need || 0) + '">') +
@@ -1067,7 +1065,7 @@ function plJobPickHtml(row) {
   if (!jobs.length) return '';
   return '<label class="ui-field"><span>Auftrag zuordnen</span><select id="pl-f-job"><option value="">kein Auftrag</option>' +
     jobs.map(function(r) {
-      return '<option value="' + plE(r.id) + '">' + plE(r.job_no + ' ' + (PL_PHASE[r.phase] || '') + ' · ' + (r.title || r.venue || '')) +
+      return '<option value="' + escapeHtml(r.id) + '">' + escapeHtml(r.job_no + ' ' + (PL_PHASE[r.phase] || '') + ' · ' + (r.title || r.venue || '')) +
         (plUntouchedJobRow(r) ? '' : ' (hat schon Leute)') + '</option>';
     }).join('') + '</select><small class="ui-sub">Die Auftragszeile wird hier angehängt. Ist sie noch leer, verschwindet sie.</small></label>';
 }
@@ -1145,7 +1143,7 @@ async function plDeleteRow(id) {
   plPaint();
 }
 
-/* ── Publish: through the import preview of wochenplan.js ── */
+/* Publish: through the import preview of wochenplan.js */
 
 async function plPublish() {
   var st = plState;
@@ -1200,7 +1198,7 @@ async function plAfterPublish(week, parsed, weekId, lastChange) {
   plState = null;
 }
 
-/* ── PDF in the plan layout: Datum | Was | Wann | Wer | PL (his column "AP" names the Projektleitung) ── */
+/* PDF in the plan layout: Datum | Was | Wann | Wer | PL (his column "AP" names the Projektleitung) */
 
 async function plExportPdf() {
   var st = plState;

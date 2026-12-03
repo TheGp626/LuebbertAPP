@@ -18,7 +18,7 @@ begin
   insert into public.app_user_private (user_id, hourly_rate_conni, email) values
     (v_ma, 12, 'ma@example.invalid'), (v_bh, 20, 'bh@example.invalid');
 
-  -- ── PL ──
+  -- PL
   perform set_config('request.jwt.claims', json_build_object('sub', v_pl, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.app_user_private where user_id in (v_ma, v_bh);
@@ -73,7 +73,7 @@ begin
   if not ok then raise exception 'check failed: PL created a user'; end if;
   reset role;
 
-  -- ── AL: still no worker edits, no pay ──
+  -- AL: still no worker edits, no pay
   -- v_al is inactive now (= Gast): use the MA turned AL instead
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -84,7 +84,7 @@ begin
   if n <> 0 then raise exception 'check failed: AL edited a worker'; end if;
   reset role;
 
-  -- ── Buchhaltung: unchanged, may assign Admin ──
+  -- Buchhaltung: unchanged, may assign Admin
   perform set_config('request.jwt.claims', json_build_object('sub', v_bh, 'role', 'authenticated')::text, true);
   set local role authenticated;
   update public.app_users set role = 'Admin' where id = v_pl;

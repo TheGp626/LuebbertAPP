@@ -1,4 +1,4 @@
-/* ══ App frame: tabs by task, not by data type (rework 2026-11-24) ══
+/* App frame: tabs by task, not by data type
    Heute      – everything for today and on site (job, Aufbauplan, Material, Protokoll, to-dos)
    Plan       – the week (Meine Schichten, Ganze Woche, Planen)
    Unterlagen – Pläne, Ordner, Produkte in one place, switched by a segment on top
@@ -75,7 +75,7 @@ function navActiveSection(sections, activeModule, view) {
   return s ? s.id : null;
 }
 
-/* ── DOM ── */
+/* DOM */
 
 var _navCurrent = { tabs: [], more: [] };
 
@@ -164,7 +164,7 @@ function navSection(tabId, sectionId) {
 
 if (typeof window !== 'undefined' && window.matchMedia) {
   var _navMq = window.matchMedia('(min-width: 1024px)');
-  var _navMqFn = function() { if (typeof navPaint === 'function') navPaint(); };
+  var _navMqFn = function() { navPaint(); };
   if (_navMq.addEventListener) _navMq.addEventListener('change', _navMqFn); else if (_navMq.addListener) _navMq.addListener(_navMqFn);
 }
 

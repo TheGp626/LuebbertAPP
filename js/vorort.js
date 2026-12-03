@@ -1,4 +1,4 @@
-/* ══ "Vor Ort": Aufbauplan and Material abhaken as the two big buttons of a job ══
+/* "Vor Ort": Aufbauplan and Material abhaken as the two big buttons of a job
    On site these are what gets opened most, so they sit right under the job on Heute and on the next job in the
    Wochenplan instead of behind Ordner → Projekt → Plan and the details. The project folder of a plan entry is found
    like the protocol finds its project number (einsaetze around that day, folder name against venue/title), minus the
@@ -45,16 +45,14 @@ function voSortPlans(files) {
   return (files || []).slice().sort(function(a, b) { return rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), 'de'); });
 }
 
-/* ── DOM part ── */
+/* DOM part */
 
 var _voPlans = {}; // shift id → { folder: {id, name} | null, plans: [] } (or a pending promise)
-
-function voEsc(t) { return typeof escapeHtml === 'function' ? escapeHtml(t) : String(t); }
 
 function voBlockHtml(s) {
   if (!s || !s.id) return '';
   var mat = typeof mcHasMaterial === 'function' && mcHasMaterial(s) && mcCanOpen(s);
-  var id = voEsc(s.id);
+  var id = escapeHtml(s.id);
   setTimeout(function() { voFill(s); }, 0);
   return '<div class="vo" id="vo-' + id + '">' +
     '<button type="button" class="vo-tile" id="vo-plan-' + id + '" onclick="event.stopPropagation(); voOpenPlans(\'' + id + '\')" disabled>' +

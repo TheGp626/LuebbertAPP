@@ -1,6 +1,6 @@
 -- Verfügbarkeit: unlocked workers block days ('nein' = geht nicht, 'notfall' = nur im Notfall); no row = available.
 -- Planners (Admin or plan_interest_viewer, see sees_plan_interest()) read everyone's rows and get the people list
--- via availability_people(). Spec: docs/superpowers/specs/2026-11-06-verfuegbarkeit-design.md (local).
+-- via availability_people().
 -- Rollback: supabase/rollback/20261106_verfuegbarkeit_rollback.sql. Check: supabase/tests/verfuegbarkeit_check.sql.
 
 create table public.availability (

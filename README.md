@@ -5,7 +5,7 @@
 angefangen als kleiner Stundenzettel für mich selbst, jetzt irgendwie eine halbe Unternehmens-Software geworden. läuft als PWA: im browser öffnen, zum homescreen hinzufügen, fertig. funktioniert offline, keine installation über einen store nötig.
 
 🌐 **live:** https://thegp626.github.io/LuebbertAPP/
-🧪 **testversion:** https://thegp626.github.io/LuebbertAPP/experimental/ (orangener balken unten, eigenes homescreen-icon)
+🧪 **testversion:** https://thegp626.github.io/LuebbertAPP/testing/ (eigene testdatenbank, eigenes homescreen-icon)
 
 ---
 
@@ -168,7 +168,8 @@ angefangen als kleiner Stundenzettel für mich selbst, jetzt irgendwie eine halb
 - fremde bibliotheken (supabase-js, jsPDF, pdf.js, chart.js) liegen mit fester version in `vendor/`, kein CDN. update: siehe `vendor/README.md`
 - jsPDF, pdf.js und chart.js lädt die app erst, wenn sie gebraucht werden (`loadLib` in `utils.js`, buttons nehmen `needLib`). `sw.js` speichert sie trotzdem vorab (`LAZY_ASSETS`), damit PDFs offline gehen. neue lib = in beide listen.
 - start ohne warten: der service worker liefert `index.html` sofort aus dem speicher. eine neue version kommt nur über einen neuen `CACHE`-namen in `sw.js`, also bei jeder änderung hochzählen, sonst bleibt das handy auf der alten version. vendor-dateien werden beim update aus dem alten speicher kopiert statt neu geladen.
-- branch `experimental` = testversion, gebaut in den ordner `experimental/` auf `main`
+- neue arbeit auf branch `redesign`, `tools/publish.sh "<nachricht>"` baut daraus `testing/` (testdatenbank) und `testinglive/` (live-daten) auf `main`. `experimental/` ist eingefroren
+- tests kurz: `tools/test.sh`
 
 ---
 

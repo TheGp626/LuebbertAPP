@@ -23,7 +23,7 @@ declare
   tok uuid;
   st text;
 begin
-  -- ── setup (as owner, no JWT: the booking guard does not apply) ──
+  -- setup (as owner, no JWT: the booking guard does not apply)
   perform set_config('request.jwt.claims', '', true);
   insert into public.app_users (id, full_name, role, is_active) values
     (v_gast, 'ZZ RLS Gast', 'Gast', true), (v_ma, 'ZZ RLS MA', 'MA', true), (v_al, 'ZZ RLS AL', 'AL', true),
@@ -46,7 +46,7 @@ begin
   select count(*) into n_users from public.app_users;
   select count(*) into n_private from public.app_user_private;
 
-  -- ── catalog ──
+  -- catalog
   select count(*) into n from pg_policies
    where schemaname in ('public', 'storage') and policyname not like 'rls\_%'
      and ('authenticated' = any(roles) or 'public' = any(roles))
@@ -68,7 +68,7 @@ begin
     raise exception 'check failed: app_users still holds pay, limit or email';
   end if;
 
-  -- ── EXECUTE rights ──
+  -- EXECUTE rights
   if not has_function_privilege('anon', 'public.login_names()', 'execute')
      or not has_function_privilege('authenticated', 'public.login_names()', 'execute') then
     raise exception 'check failed: login_names not executable';
@@ -91,7 +91,7 @@ begin
     raise exception 'check failed: app_role/user_directory/renew_calendar_token/register_push_subscription rights wrong';
   end if;
 
-  -- ── Gast ──
+  -- Gast
   perform set_config('request.jwt.claims', json_build_object('sub', v_gast, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.shifts;           if n <> 0 then raise exception 'check failed: Gast sees % shifts', n; end if;
@@ -110,7 +110,7 @@ begin
   if not ok then raise exception 'check failed: Gast could upload to project-files'; end if;
   reset role;
 
-  -- ── MA ──
+  -- MA
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.app_user_private where user_id = v_ma;
@@ -157,7 +157,7 @@ begin
   if tok is null then raise exception 'check failed: renew_calendar_token returned null'; end if;
   reset role;
 
-  -- ── AL ──
+  -- AL
   perform set_config('request.jwt.claims', json_build_object('sub', v_al, 'role', 'authenticated')::text, true);
   set local role authenticated;
   select count(*) into n from public.app_users;
@@ -203,7 +203,7 @@ begin
   if n <> 0 then raise exception 'check failed: MA still sees the handed-over push subscription'; end if;
   reset role;
 
-  -- ── PL ──
+  -- PL
   perform set_config('request.jwt.claims', json_build_object('sub', v_pl, 'role', 'authenticated')::text, true);
   set local role authenticated;
   insert into public.project_folders (name) values ('ZZ RLS folder PL');
@@ -211,7 +211,7 @@ begin
   insert into storage.objects (bucket_id, name) values ('project-files', 'zz-rls-pl.txt');
   reset role;
 
-  -- ── Buchhaltung ──
+  -- Buchhaltung
   perform set_config('request.jwt.claims', json_build_object('sub', v_bh, 'role', 'authenticated')::text, true);
   set local role authenticated;
   update public.shifts set status = 'eingetragen' where id = s_open;
@@ -240,7 +240,7 @@ begin
   if not ok then raise exception 'check failed: Buchhaltung uploaded a plan week'; end if;
   reset role;
 
-  -- ── Admin ──
+  -- Admin
   perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
   set local role authenticated;
   delete from public.app_users where id = v_del;
@@ -248,7 +248,7 @@ begin
   if n <> 1 then raise exception 'check failed: Admin could not delete a user'; end if;
   reset role;
 
-  -- ── service_role (Edge Functions): the booking guard does not apply ──
+  -- service_role (Edge Functions): the booking guard does not apply
   -- sub of the AL on purpose: only the service_role claim may skip the guard
   perform set_config('request.jwt.claims', json_build_object('sub', v_al, 'role', 'service_role')::text, true);
   update public.shifts set status = 'offen' where id = s_open;

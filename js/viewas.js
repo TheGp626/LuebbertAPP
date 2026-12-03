@@ -1,4 +1,4 @@
-/* ══ "Ansicht als …": an Admin looks at the app as MA, AL, PL, Buchhaltung or Gast without logging in again ══
+/* "Ansicht als …": an Admin looks at the app as MA, AL, PL, Buchhaltung or Gast without logging in again
    Only the interface switches (userRole, tabs, screens, cost columns). The database still answers as the Admin, so
    lists can show more than the real role would see, and anything saved is saved as the Admin. Remembered per device
    until switched back; a non-Admin login ignores it. Pure helper first (node --test), the DOM part below. */
@@ -13,7 +13,7 @@ function viewAsEffective(realRole, stored) {
   return stored;
 }
 
-/* ── DOM part ── */
+/* DOM part */
 
 function viewAsStored() { try { return localStorage.getItem(VIEW_AS_KEY) || ''; } catch (e) { return ''; } }
 function viewAsReal() { return (typeof currentUser !== 'undefined' && currentUser && currentUser.realRole) || (typeof userRole !== 'undefined' ? userRole : null); }

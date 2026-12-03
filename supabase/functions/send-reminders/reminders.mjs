@@ -73,7 +73,7 @@ export function groupPushes(items) {
   });
 }
 
-// ── Plan jobs (Wochenplan → reminders): one job per AL + date ──
+// Plan jobs (Wochenplan → reminders): one job per AL + date
 
 // planRows: [{al_id, date, venue, title, wann (text), ap_user_id}] from plan AL assignments.
 // A non-cancelled folder job on the same AL + date wins (it has its own PL and log).
@@ -150,7 +150,7 @@ export function groupPlanPushes(jobs) {
   });
 }
 
-// ── Evening push: one message per AL about tomorrow ──
+// Evening push: one message per AL about tomorrow
 // items: {al_id, date, source:'plan', venue, title, wann[], team[], open[{count,role}], pl}
 //      | {al_id, date, source:'folder', folderName, action}
 // Plan details win: a folder job is only used for an AL without plan jobs tomorrow.
@@ -191,7 +191,7 @@ export function buildEveningPushes(items) {
   return out;
 }
 
-// ── Test push (admin settings tab, body {mode:'test', user_id, pin}) ──
+// Test push (admin settings tab, body {mode:'test', user_id, pin})
 // The Berlin time in the text tells several tests apart
 export function testPush(nowIso) {
   const time = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(nowIso));
@@ -220,7 +220,7 @@ export function plMail(items) {
   return { subject, text, html };
 }
 
-// ── Monthly "check your hours" push: 2 days before the billing cut-off (cut-off 20 → the 18th), 9:00 ──
+// Monthly "check your hours" push: 2 days before the billing cut-off (cut-off 20 → the 18th), 9:00
 // shortcut: a cut-off of 1 or 2 has no day before it in the same month → no push; fine while it stays around 20
 export function isHoursCheckDay(todayIso, cutoff) {
   const day = Number(String(todayIso).slice(8, 10));

@@ -1,5 +1,5 @@
 // notify-attendance: Web Push to the Personalteam when the AL marks someone as kurzfristig abgesagt, krank or
-// nicht erschienen in a protocol (Jenni, Briefing 26.11.2026). Recipients: everyone with app_users.personalteam
+// nicht erschienen in a protocol. Recipients: everyone with app_users.personalteam
 // (migration 20261222); while nobody has it, Admins and „Personaler“ (plan_interest_viewer). Called by the app after a protocol is saved.
 // Rows are claimed (protocol_attendance.alerted_at) before sending, so a retry or second save never pushes twice.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';

@@ -60,7 +60,7 @@ test('ordRange: same day, multi-day, date-only end', () => {
   assert.equal(ctx.ordRange(null), '—');
 });
 
-// ── Cache: each PDF is parsed once ──
+// Cache: each PDF is parsed once
 const files3 = [{ id: 'fresh' }, { id: 'old' }, { id: 'new' }];
 const okResult = no => ({ project: '26-0001', title: 't', jobs: [ordJob(no, '2026-11-10T08:00', '2026-11-11T08:00')], warnings: [] });
 
@@ -101,7 +101,7 @@ test('ordResolve: a failing cache write still shows the parsed jobs', async () =
   assert.equal(r.parsed.a.jobs[0].jobNo, '26-0003.01');
 });
 
-// ── MA numbers ──
+// MA numbers
 function staffClient(fail) {
   const calls = [];
   return { calls, from: () => { const b = { upsert(row, o) { calls.push({ row, o }); return b; },
@@ -166,7 +166,7 @@ test('ordCardHtml: materials listed per group, escaped, no prices', () => {
   assert.match(html, /Stuhl &quot;Clara&quot;/);
 });
 
-// ── Bewerbungen (PL) ──
+// Bewerbungen (PL)
 const vjob = () => Object.assign(ordJob('26-0415.01', '2026-11-09T10:00', '2026-11-13T10:00'), { name: 'Neuköllnspeicher' });
 const vx = () => ({ job: vjob(), file: { id: 'f' }, folderName: 'O', project: '26-0415', title: '261112_Estrel_Vernissage Streletzki' });
 function setCtx(extra) {
@@ -258,7 +258,7 @@ test('ordSlotHtml: MA number set to 0 keeps the applications visible as „nicht
   assert.doesNotMatch(ctx.ordCardHtml(x), /<img/);
 });
 
-// ── Layout: collapsed cards, status pills, day groups, stepper, drivers ──
+// Layout: collapsed cards, status pills, day groups, stepper, drivers
 test('ordCardHtml: collapsed by default with phase pills and a „neu“ badge; open shows the phase blocks', () => {
   setCtx({ apps: [{ job_no: '26-0415.01', phase: 'setup', user_id: 'u2', status: 'offen' },
     { job_no: '26-0415.01', phase: 'setup', user_id: 'u3', status: 'offen' }] });
@@ -326,7 +326,7 @@ test('ordCardHtml: venue shown as written in the title (umlauts kept)', () => {
   assert.match(ctx.ordCardHtml(x), /Neuköllnspeicher · /);
 });
 
-// ── Inbox (both kinds of Meldungen) ──
+// Inbox (both kinds of Meldungen)
 function inboxCtx(extra) {
   stubToday('2026-11-06');
   vm.runInContext('_ordSaved = { "26-0447.01": { staff_setup: 2, staff_teardown: null } }', ctx);
@@ -436,7 +436,7 @@ test('ordInboxHtml: nothing for non-deciders', () => {
   ctx.currentUserSeesInterest = false;
 });
 
-// ── Review fixes ──
+// Review fixes
 test('fix: a PL without the switch sees no Meldungen on the cards (own row from RLS), no „neu“', () => {
   setCtx({ apps: [{ job_no: '26-0415.01', phase: 'setup', user_id: 'u2', status: 'offen' }] });
   ctx.userRole = 'PL';
@@ -479,7 +479,7 @@ test('fix: ordSetLink "Automatisch" without a stored link is no error (nothing t
   assert.equal(toast, null);
 });
 
-// ── „Hätten laut Verfügbarkeit Zeit“ ──
+// „Hätten laut Verfügbarkeit Zeit“
 const U = (id, extra) => Object.assign({ id, full_name: 'N ' + id, role: 'MA', is_active: true, availability_enabled: true, can_drive: false }, extra || {});
 function availCtx(extra) {
   inboxCtx(Object.assign({

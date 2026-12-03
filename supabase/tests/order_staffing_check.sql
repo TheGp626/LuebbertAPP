@@ -10,7 +10,7 @@ begin
   insert into public.app_users (id, full_name, role, is_active) values
     (v_pl, 'ZZ OS PL', 'PL', true), (v_ma, 'ZZ OS MA', 'MA', true);
 
-  -- ── PL writes and reads ──
+  -- PL writes and reads
   perform set_config('request.jwt.claims', json_build_object('sub', v_pl, 'role', 'authenticated')::text, true);
   set local role authenticated;
   insert into public.order_staffing (job_no, staff_setup) values ('99-9999.01', 4);
@@ -25,7 +25,7 @@ begin
   exception when check_violation then ok := true; end;
   if not ok then raise exception 'bad job_no accepted'; end if;
 
-  -- ── MA sees nothing, writes nothing ──
+  -- MA sees nothing, writes nothing
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;

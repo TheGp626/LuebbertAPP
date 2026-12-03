@@ -11,13 +11,13 @@
   <title>LÜBBERT APP</title>
 
 
-  <link rel="stylesheet" href="css/style.css?v=48">
-  <link rel="stylesheet" href="css/ui.css?v=59">
-  <link rel="stylesheet" href="css/werk.css?v=45">
+  <link rel="stylesheet" href="css/style.css?v=50">
+  <link rel="stylesheet" href="css/ui.css?v=61">
+  <link rel="stylesheet" href="css/werk.css?v=47">
 </head>
 
 <body>
-  <!-- ── AUTH OVERLAY ── -->
+  <!-- Auth overlay -->
   <div id="auth-overlay" style="display: none;">
     <div class="auth-hero">
       <img src="icons/logo-vertical-white.png" class="auth-logo" alt="Lübbert Event Interiors" width="480" height="327">
@@ -42,7 +42,7 @@
   </div>
 
   <div class="app">
-    <!-- ── MODULE TOP BAR (hidden on the start page) ── -->
+    <!-- MODULE TOP BAR (hidden on the start page) -->
     <div class="ui-topbar" id="topbar" style="display: none;">
       <div class="ui-topbar-mid">
         <div class="ui-topbar-title" id="topbar-title"></div>
@@ -55,10 +55,10 @@
       </div>
     </div>
 
-    <!-- ── SECTIONS OF A TAB (js/nav.js navHubPaint): Pläne | Ordner | Produkte, Protokolle | Personal | Admin ── -->
+    <!-- Sections of a tab (js/nav.js navHubPaint): Pläne | Ordner | Produkte, Protokolle | Personal | Admin -->
     <div class="w-hub" id="w-hub" hidden></div>
 
-    <!-- ── SEGMENT SWITCH (Stundenzettel) ── -->
+    <!-- SEGMENT SWITCH (Stundenzettel) -->
     <div class="ui-topnav" id="main-nav" style="display: none;">
       <div class="ui-seg">
         <button class="top-tab active" id="nav-meine" onclick="openMeine()">Übersicht</button>
@@ -66,7 +66,7 @@
       </div>
     </div>
 
-    <!-- ── SEGMENT SWITCH (Protokoll) ── -->
+    <!-- SEGMENT SWITCH (Protokoll) -->
     <div class="ui-topnav" id="prot-nav" style="display: none;">
       <div class="ui-seg">
         <button class="top-tab active" id="nav-protokoll" onclick="navigateProt('protokoll')">Erfassen</button>
@@ -74,7 +74,7 @@
       </div>
     </div>
 
-    <!-- ══════════ STARTUP PAGE ══════════ -->
+    <!-- Startup page -->
     <div class="page active" id="page-startup">
       <div class="ui-home w-heute" id="heute">
         <img src="icons/logo-horizontal.png" class="w-logo w-logo-home w-logo-light" alt="Lübbert Event Interiors" width="420" height="113">
@@ -92,7 +92,7 @@
       </div>
     </div>
 
-    <!-- ══════════ MEINE STUNDEN (js/meine.js) ══════════ -->
+    <!-- MEINE STUNDEN (js/meine.js) -->
     <div class="page" id="page-meine" style="overflow-y:auto; -webkit-overflow-scrolling:touch;">
       <div class="ui-page meine">
         <div class="meine-me" id="meine-me"></div>
@@ -102,7 +102,7 @@
       </div>
     </div>
 
-    <!-- ══════════ ERFASSEN PAGE ══════════ -->
+    <!-- Erfassen page -->
     <div class="page" id="page-home">
       <div class="stunden-scroll">
       <div class="ui-page stunden-head">
@@ -144,7 +144,7 @@
       </div>
     </div>
 
-    <!-- ══════════ VERLAUF PAGE ══════════ -->
+    <!-- Verlauf page -->
     <div class="page" id="page-history">
       <div class="history-scroll">
         <div class="ui-page">
@@ -157,7 +157,7 @@
       </div>
     </div>
 
-    <!-- ══════════ PROTOKOLL PAGE ══════════ -->
+    <!-- Protokoll page -->
     <div class="page" id="page-protokoll">
       <div class="prot-scroll" id="prot-scroll">
         <div class="prot-nav-wrap"><div class="prot-restart" id="prot-restart"></div><div class="prot-step-count" id="prot-step-count"></div><div class="ui-chipbar" id="prot-section-nav"></div></div>
@@ -274,14 +274,14 @@
       </div>
     </div>
 
-    <!-- ══════════ PROTOKOLL VERLAUF PAGE ══════════ -->
+    <!-- Protokoll history page -->
     <div class="page" id="page-protokoll-history">
       <div class="history-scroll">
         <div class="ui-page"><div id="prot-history-list"></div></div>
       </div>
     </div>
 
-    <!-- ══════════ ADMIN PAGE (/admin, Admin only, js/admin.js) ══════════ -->
+    <!-- ADMIN PAGE (/admin, Admin only, js/admin.js) -->
     <div class="page" id="page-fahrten" style="overflow-y:auto; -webkit-overflow-scrolling:touch;">
       <div class="ui-page"><div id="fahrten-body"></div></div>
     </div>
@@ -299,17 +299,17 @@
       </div>
     </div>
 
-    <!-- ══════════ OFFICE DASHBOARD PAGE ══════════ -->
+    <!-- Office dashboard page -->
     <div class="page" id="page-dashboard">
       <div class="dash-container">
 
-        <!-- DASHBOARD TABS -->
+        <!-- Dashboard tabs -->
         <div class="ui-seg dash-tabs" role="tablist" style="display: none;">
           <button type="button" id="dash-tab-prot" class="active" onclick="switchDashTab('prot')">Protokolle</button>
           <button type="button" id="dash-tab-work" onclick="switchDashTab('work')">Personal</button>
         </div>
 
-        <!-- TAB: PROTOKOLLE -->
+        <!-- Tab: protokolle -->
         <div id="dash-view-prot" style="display: block;">
           <div id="dash-scope"></div>
           <div class="ui-stats" id="dash-stats"></div>
@@ -416,7 +416,7 @@
       </div>
     </div>
 
-    <!-- ══════════ PRODUKTDATENBANK PAGE ══════════ -->
+    <!-- Produktdatenbank page -->
     <div class="page" id="page-produkte">
       <div class="dash-container">
         <div class="produkt-head">
@@ -441,8 +441,8 @@
       </div>
     </div>
 
-    <!-- ══════════ PROJEKTORDNER PAGE ══════════ -->
-    <!-- ══════════ WOCHENPLAN PAGE ══════════ -->
+    <!-- Projektordner page -->
+    <!-- Wochenplan page -->
     <div class="page" id="page-wochenplan" style="overflow-y:auto; -webkit-overflow-scrolling:touch;">
       <div class="dash-container wp-wrap">
         <div id="wp-main">
@@ -491,7 +491,7 @@
     <div class="page" id="page-ordner" style="overflow-y:auto; -webkit-overflow-scrolling:touch;">
       <div class="dash-container ordner-wrap">
 
-        <!-- ── ORDNER LIST VIEW ── -->
+        <!-- Ordner list view -->
         <div id="ordner-list-view">
           <div class="ui-seg ordner-seg" id="ordner-seg" role="group" aria-label="Ansicht">
             <button type="button" class="active" data-view="ordner" aria-pressed="true" onclick="setOrdnerView('ordner')">Ordner</button>
@@ -515,7 +515,7 @@
           </div>
         </div>
 
-        <!-- ── ORDNER DETAIL VIEW ── -->
+        <!-- Ordner detail view -->
         <div id="ordner-detail-view" style="display:none;">
           <button type="button" class="stunden-link ordner-back" onclick="ordnerGoBack()">‹ Zurück</button>
           <h2 id="ordner-detail-title" class="ui-title ordner-title">Ordner</h2>
@@ -532,7 +532,7 @@
       </div>
     </div>
 
-  <!-- ── MITARBEITER HINZUFÜGEN (Sheet; toggleAddUserForm opens/closes it) ── -->
+  <!-- Mitarbeiter hinzufügen (sheet; toggleAddUserForm opens/closes it) -->
   <div id="add-user-modal" class="sig-modal ui-sheet" style="--sheet-w:520px">
     <div class="sig-modal-inner" id="add-user-form">
       <div class="ui-sheet-head">
@@ -575,7 +575,7 @@
     </div>
   </div>
 
-  <!-- ── PRODUKT FORMULAR (Sheet) ── -->
+  <!-- PRODUKT FORMULAR (Sheet) -->
   <div id="produkt-form-modal" class="sig-modal ui-sheet" style="--sheet-w:560px">
     <div class="sig-modal-inner" id="produkt-form">
       <div class="ui-sheet-head">
@@ -603,7 +603,7 @@
     </div>
   </div>
 
-  <!-- ── ORDNER FORMULAR (Sheet) ── -->
+  <!-- ORDNER FORMULAR (Sheet) -->
   <div id="ordner-form-modal" class="sig-modal ui-sheet" style="--sheet-w:520px">
     <div class="sig-modal-inner" id="ordner-form">
       <div class="ui-sheet-head">
@@ -630,7 +630,7 @@
     </div>
   </div>
 
-  <!-- ── PRODUKT VIEWER MODAL ── -->
+  <!-- Produkt viewer modal -->
   <div id="produkt-viewer-modal" class="sig-modal" style="display:none;">
     <div class="sig-modal-inner" style="width:96vw; max-width:960px; height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
       <div class="sig-modal-head" style="padding:14px 16px; flex-shrink:0; border-bottom:1px solid var(--border);">
@@ -648,11 +648,11 @@
       </div>
     </div>
   </div>
-    <!-- ── TAB BAR (js/nav.js): Heute · Plan · Unterlagen · Büro · Ich ── -->
+    <!-- TAB BAR (js/nav.js): Heute · Plan · Unterlagen · Büro · Ich -->
     <nav id="w-tabbar" class="w-tabbar" aria-label="Hauptnavigation" hidden></nav>
   </div>
 
-  <!-- ── MEDIA LIGHTBOX ── -->
+  <!-- Media lightbox -->
   <div id="media-lightbox" class="media-lightbox" onclick="lightboxBackdropClick(event)">
     <button class="lightbox-close" onclick="closeLightbox()">&#x2715;</button>
     <button class="lightbox-arrow lightbox-prev" onclick="lightboxNav(-1)">&#x2039;</button>
@@ -663,7 +663,7 @@
 
   <div class="toast" id="toast"></div>
 
-  <!-- DASHBOARD DETAIL MODAL -->
+  <!-- Dashboard detail modal -->
   <div id="dash-detail-modal" class="sig-modal ui-sheet" style="--sheet-w:800px">
     <div class="sig-modal-inner" style="max-height: 90vh; overflow-y: auto;">
       <div class="sig-modal-head">
@@ -703,7 +703,7 @@
     </div>
   </div>
 
-  <!-- DASHBOARD PROTOCOL EDIT SHEET -->
+  <!-- Dashboard protocol edit sheet -->
   <div id="dash-prot-edit-modal" class="sig-modal ui-sheet" style="--sheet-w:640px">
     <div class="sig-modal-inner">
       <div class="ui-sheet-head">
@@ -770,7 +770,7 @@
     </div>
   </div>
 
-  <!-- ── SIGNATURE MODAL ── -->
+  <!-- Signature modal -->
   <div class="sig-modal" id="sig-modal">
     <div class="sig-modal-inner">
       <div class="sig-modal-head">
@@ -790,7 +790,7 @@
     </div>
   </div>
 
-  <!-- ── OPTIONEN (personal settings; logic in js/app.js "SETTINGS", styles .opt-* in css/ui.css) ── -->
+  <!-- OPTIONEN (personal settings; logic in js/app.js "SETTINGS", styles .opt-* in css/ui.css) -->
   <div class="sig-modal ui-sheet" id="settings-modal" style="--sheet-w:520px">
     <div class="sig-modal-inner opt-sheet">
       <div class="ui-sheet-head">
@@ -849,7 +849,7 @@
     </div>
   </div>
 
-  <!-- ══════════ SCHICHT BEARBEITEN MODAL ══════════ -->
+  <!-- Schicht bearbeiten modal -->
   <div id="shift-edit-modal" class="sig-modal ui-sheet" style="--sheet-w:420px">
     <div class="sig-modal-inner">
       <div class="ui-sheet-head">
@@ -888,7 +888,7 @@
     </div>
   </div>
 
-  <!-- ══════════ MITARBEITER BEARBEITEN MODAL ══════════ -->
+  <!-- Mitarbeiter bearbeiten modal -->
   <div id="edit-worker-modal" class="sig-modal ui-sheet ew" style="--sheet-w:480px">
     <div class="sig-modal-inner" style="max-height:92vh; display:flex; flex-direction:column;">
       <div class="ui-sheet-head">
@@ -1013,44 +1013,44 @@
   </div>
 
   <!-- Scripts -->
-  <script src="js/errors.js?v=7"></script>
+  <script src="js/errors.js?v=8"></script>
   <script src="js/problem.js?v=2"></script>
   <script src="vendor/supabase-js-2.119.0.js"></script>
   <script src="js/supabase-config.js?v=10"></script>
-  <script src="js/auth.js?v=53"></script>
-  <script src="js/viewas.js?v=1"></script>
+  <script src="js/auth.js?v=54"></script>
+  <script src="js/viewas.js?v=2"></script>
   <script src="js/logo.js?v=10"></script>
-  <script src="js/formulas.js?v=28"></script>
-  <script src="js/utils.js?v=30"></script>
-  <script src="js/ui.js?v=12"></script>
-  <script src="js/nav.js?v=14"></script>
-  <script src="js/changelog.js?v=2"></script>
-  <script src="js/settings.js?v=23"></script>
-  <script src="js/mitarbeiter.js?v=21"></script>
-  <script src="js/stundenzettel.js?v=47"></script>
-  <script src="js/protokoll.js?v=82"></script>
+  <script src="js/formulas.js?v=29"></script>
+  <script src="js/utils.js?v=32"></script>
+  <script src="js/ui.js?v=13"></script>
+  <script src="js/nav.js?v=16"></script>
+  <script src="js/changelog.js?v=3"></script>
+  <script src="js/settings.js?v=24"></script>
+  <script src="js/mitarbeiter.js?v=22"></script>
+  <script src="js/stundenzettel.js?v=49"></script>
+  <script src="js/protokoll.js?v=84"></script>
   <script src="js/erinnerung.js?v=16"></script>
   <script src="js/plan-pdf.js?v=3"></script>
-  <script src="js/plan-parser.js?v=33"></script>
+  <script src="js/plan-parser.js?v=34"></script>
   <script src="js/order-parser.js?v=12"></script>
-  <script src="js/order-slots.js?v=6"></script>
-  <script src="js/planer.js?v=19"></script>
-  <script src="js/auftraege.js?v=23"></script>
-  <script src="js/planen.js?v=12"></script>
-  <script src="js/frage.js?v=1"></script>
-  <script src="js/wochenplan.js?v=48"></script>
-  <script src="js/material.js?v=7"></script>
-  <script src="js/home.js?v=15"></script>
-  <script src="js/vorort.js?v=2"></script>
-  <script src="js/meine.js?v=6"></script>
-  <script src="js/heute.js?v=16"></script>
-  <script src="js/fahrertag.js?v=4"></script>
-  <script src="js/dashboard.js?v=91"></script>
+  <script src="js/order-slots.js?v=7"></script>
+  <script src="js/planer.js?v=20"></script>
+  <script src="js/auftraege.js?v=24"></script>
+  <script src="js/planen.js?v=13"></script>
+  <script src="js/frage.js?v=2"></script>
+  <script src="js/wochenplan.js?v=49"></script>
+  <script src="js/material.js?v=8"></script>
+  <script src="js/home.js?v=16"></script>
+  <script src="js/vorort.js?v=3"></script>
+  <script src="js/meine.js?v=7"></script>
+  <script src="js/heute.js?v=17"></script>
+  <script src="js/fahrertag.js?v=5"></script>
+  <script src="js/dashboard.js?v=93"></script>
   <script src="js/fehler.js?v=3"></script>
-  <script src="js/admin.js?v=5"></script>
-  <script src="js/produkte.js?v=22"></script>
-  <script src="js/ordner.js?v=46"></script>
-  <script src="js/app.js?v=43"></script>
+  <script src="js/admin.js?v=6"></script>
+  <script src="js/produkte.js?v=23"></script>
+  <script src="js/ordner.js?v=47"></script>
+  <script src="js/app.js?v=44"></script>
 </body>
 
 </html>

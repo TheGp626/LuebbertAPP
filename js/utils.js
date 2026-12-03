@@ -33,7 +33,7 @@ function fmtDateFull(d) {
   return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); 
 }
 
-// ISO week of today. Date-only UTC math: the old version counted the time of day
+// ISO week of today. Date-only UTC math, so the time of day can't shift the week
 // and returned the following week for most of 2027.
 function currentWeekVal() {
   var d = new Date();
@@ -201,6 +201,11 @@ function showToast(msg, type, onTap) {
   t._toastTimer = setTimeout(hide, onTap ? 6000 : 2200);
 }
 
+// 1234.5 → "1.234,50 €"
+function fmtEuro(n) {
+  return (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
 function escapeHtml(str) {
   if (str == null) return '';
   return String(str)
@@ -283,7 +288,7 @@ function getBillingPeriodLabel(mKey, cutoff) {
   return start + ' – ' + pad(Math.min(cutoff - 1, lastDay)) + thisMonth;
 }
 
-// ── EINSÄTZE (AL-Erinnerung) ──
+// EINSÄTZE (AL-Erinnerung)
 // Compares the folder's saved jobs with the edited form rows.
 // Rows without id are new; saved ids missing from the form are removed; changed fields → update.
 // Merges the app_user_private embed (object or one-element array) into the row; missing → null
@@ -390,7 +395,7 @@ async function needLib(name) {
   try { await loadLib(name); return true; }
   catch (e) {
     console.error('loadLib', name, e);
-    if (typeof showToast === 'function') showToast('Funktion konnte nicht geladen werden. Prüf deine Verbindung.', 'danger');
+    showToast('Funktion konnte nicht geladen werden. Prüf deine Verbindung.', 'danger');
     return false;
   }
 }
@@ -417,4 +422,8 @@ function pdfPatch(doc) {
     doc[name] = function() { var a = Array.prototype.slice.call(arguments); a[0] = fix(a[0]); return orig.apply(doc, a); };
   });
   return doc;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { escapeHtml: escapeHtml, fmtEuro: fmtEuro };
 }

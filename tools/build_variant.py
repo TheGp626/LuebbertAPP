@@ -7,7 +7,7 @@ import sys, os, shutil
 variant, src, main, out, sha = sys.argv[1:6]
 assert variant in ('testing', 'testinglive')
 live = variant == 'testinglive'
-SKIP = {'.gitignore', 'README.md', 'experimental', 'testing', 'testinglive', 'supabase', 'tests', 'CNAME', 'CLAUDE.md', '.claude', '.graphifyignore', 'graphify-out', 'tools'}
+SKIP = {'.gitignore', 'README.md', 'experimental', 'testing', 'testinglive', 'supabase', 'tests', 'CNAME', 'tools'}
 if live:
     cfg = open(os.path.join(main, 'js/supabase-config.js'), encoding='utf-8').read()
     assert 'jbrvghmkftvnkjmyoigv' in cfg, 'live config expected'

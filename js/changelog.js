@@ -37,7 +37,7 @@ function showChangelogIfNew() {
   try { seen = localStorage.getItem('luebbert_changelog_seen') || ''; } catch (e) {}
   const entries = unseenChangelog(CHANGELOG, seen);
   if (!entries.length) return;
-  const esc = typeof uiEsc === 'function' ? uiEsc : s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const body = entries.map(e => {
     const steps = e.lastIsHint ? e.items.slice(0, -1) : e.items;
     const hint = e.lastIsHint ? e.items[e.items.length - 1] : '';

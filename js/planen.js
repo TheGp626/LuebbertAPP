@@ -1,9 +1,9 @@
-/* ══ PLANEN: staffing the week (Jenni, 25.11.2026), the section „Planen“ of the Plan tab (wpSetView('plan') → initPlanen).
+/* PLANEN: staffing the week, the section „Planen“ of the Plan tab (wpSetView('plan') → initPlanen).
    The data is the Besetzungsplaner's (planer.js: plState, plSave, plPlace, plPublish …); this file only paints it:
    a week board where every place is a seat, and one sheet per Einsatz with everything needed to fill it.
    New Auftragsbestätigungen are still read in the background (ordParseNew, auftraege.js), so their phases arrive here.
    „Plant den Wochenplan“ and „Sieht Bewerbungen“ are one switch „Planung“ (migration planung_ein_schalter).
-   Pure helpers first (tests/planen.test.js), then the DOM part. Styles: .pn-* in css/ui.css. ══ */
+   Pure helpers first (tests/planen.test.js), then the DOM part. Styles: .pn-* in css/ui.css. */
 
 var PN_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 var PN_SEATS_MAX = 12; // more places than this show as "+n"
@@ -116,7 +116,7 @@ function pnWeekRange(week) {
     : a.getUTCDate() + '. ' + PN_MONTHS[a.getUTCMonth()] + ' – ' + b.getUTCDate() + '. ' + PN_MONTHS[b.getUTCMonth()];
 }
 
-/* ── DOM ── */
+/* DOM */
 
 var _pnJobs = {};       // job no → { job, file } from the Auftragsbestätigungen (material, notes, PDF)
 var _pnQuery = '';      // search text in the sheet, kept across repaints
@@ -138,11 +138,9 @@ async function initPlanen() {
   await plRender();
 }
 
-function pnE(s) { return escapeHtml(s == null ? '' : String(s)); }
-
 function pnSeatHtml(seat) {
-  if (seat.kind === 'open') return '<i class="pn-seat pn-seat-open"' + (seat.role ? ' data-role="' + pnE(seat.role.charAt(0)) + '"' : '') + '></i>';
-  var p = seat.p, inner = pnE(pnInitials(p.name));
+  if (seat.kind === 'open') return '<i class="pn-seat pn-seat-open"' + (seat.role ? ' data-role="' + escapeHtml(seat.role.charAt(0)) + '"' : '') + '></i>';
+  var p = seat.p, inner = escapeHtml(pnInitials(p.name));
   if (p.user_id && typeof mitAvatarInner === 'function') inner = mitAvatarInner(p.user_id, inner);
   return '<i class="pn-seat' + (seat.kind === 'driver' ? ' pn-seat-driver' : '') + pnBadgeCls(pnBadge(p.user_id, seat.date)) + (seat.gone ? ' pn-seat-gone' : '') + '">' + inner + '</i>';
 }
@@ -162,10 +160,10 @@ function pnRowHtml(r) {
   var count = r.need == null ? 'MA?' : need || open ? filled + '/' + (need || filled) : (filled ? String(filled) : '');
   var label = (r.venue || 'Ohne Ort') + (r.title ? ', ' + r.title : '') + (r.need == null ? ', MA-Zahl fehlt noch' : need ? ', ' + filled + ' von ' + need + ' besetzt' : '') +
     (waiting ? ', ' + waiting + (waiting === 1 ? ' Meldung' : ' Meldungen') : '') + (nGone ? ', ' + nGone + ' abgesagt' : '');
-  return '<button type="button" class="pn-row pn-' + pnRowState(r) + '" onclick="pnOpen(\'' + jsAttrArg(r.id) + '\')" aria-label="' + pnE(label) + '">' +
-    '<span class="pn-time"><b>' + pnE(w.time || '–') + '</b><small>' + pnE(w.label || (r.phase ? PL_PHASE[r.phase] : '')) + '</small></span>' +
+  return '<button type="button" class="pn-row pn-' + pnRowState(r) + '" onclick="pnOpen(\'' + jsAttrArg(r.id) + '\')" aria-label="' + escapeHtml(label) + '">' +
+    '<span class="pn-time"><b>' + escapeHtml(w.time || '–') + '</b><small>' + escapeHtml(w.label || (r.phase ? PL_PHASE[r.phase] : '')) + '</small></span>' +
     '<span class="pn-main">' +
-      '<span class="pn-what"><b>' + pnE(r.venue || 'Ohne Ort') + '</b>' + (r.title ? '<span>' + pnE(r.title) + '</span>' : '') + plKindTag(r) + '</span>' +
+      '<span class="pn-what"><b>' + escapeHtml(r.venue || 'Ohne Ort') + '</b>' + (r.title ? '<span>' + escapeHtml(r.title) + '</span>' : '') + plKindTag(r) + '</span>' +
       pnSeatsHtml(r, gone) +
       ((waiting || nGone || changed || st.stale.indexOf(r.id) !== -1) ? '<span class="pn-flags">' +
         (changed ? '<span class="pn-flag pn-flag-changed">Auftrag geändert</span>' : '') +
@@ -173,7 +171,7 @@ function pnRowHtml(r) {
         (nGone ? '<span class="pn-flag pn-flag-gone">' + nGone + ' abgesagt</span>' : '') +
         (st.stale.indexOf(r.id) !== -1 ? '<span class="pn-flag pn-flag-gone">Auftrag nicht mehr gültig</span>' : '') + '</span>' : '') +
     '</span>' +
-    '<span class="pn-count">' + pnE(count) + '</span>' +
+    '<span class="pn-count">' + escapeHtml(count) + '</span>' +
   '</button>';
 }
 
@@ -196,7 +194,7 @@ function pnHeadHtml(st, who) {
     '<div class="pn-weeknav">' + arrow(-1, 'Vorige Woche', st.week.weekStart <= b.min, 'M14 6l-6 6 6 6') +
       '<div class="pn-weektitle"><b>KW ' + st.week.kw + '</b><span>' + pnWeekRange(st.week) + '</span></div>' +
       arrow(1, 'Nächste Woche', st.week.weekStart >= b.max, 'M10 6l6 6-6 6') + '</div>' +
-    (st.draft ? '<div class="pn-status">' + pnE(status) + '</div>' +
+    (st.draft ? '<div class="pn-status">' + escapeHtml(status) + '</div>' +
       '<div class="pn-actions">' +
         '<div class="ui-seg pn-viewseg" role="group" aria-label="Ansicht">' +
           '<button type="button" class="' + (pnView() === 'board' ? 'active' : '') + '" aria-pressed="' + (pnView() === 'board') + '" onclick="pnSetView(\'board\')">Tafel</button>' +
@@ -224,7 +222,7 @@ function pnStripHtml(days) {
       : d.open ? '<em class="pn-strip-open">' + d.open + '</em>' : d.unknown ? '<em class="pn-strip-unknown">?</em>' : '<em class="pn-strip-ok">✓</em>';
     var label = PL_DAYS[dt.getUTCDay()] + ' ' + dt.getUTCDate() + '.: ' + (!d.rows.length ? 'kein Einsatz' : d.open ? d.open + ' offen' : d.unknown ? 'MA-Zahl fehlt' : 'alles besetzt') +
       (d.open && d.unknown ? ', bei ' + d.unknown + ' fehlt die MA-Zahl' : '');
-    return '<button type="button" class="pn-strip-day' + (d.date === today ? ' pn-today' : '') + '" aria-label="' + pnE(label) + '" onclick="pnJump(\'' + d.date + '\')">' +
+    return '<button type="button" class="pn-strip-day' + (d.date === today ? ' pn-today' : '') + '" aria-label="' + escapeHtml(label) + '" onclick="pnJump(\'' + d.date + '\')">' +
       '<span>' + PL_DAYS_SHORT[dt.getUTCDay()] + '</span><b>' + dt.getUTCDate() + '</b>' + mark + '</button>';
   }).join('') + '</nav>';
 }
@@ -247,7 +245,7 @@ function pnAlertsHtml(st, rows, who) {
     (nGone === 1 ? '1 Absage braucht Ersatz' : nGone + ' Absagen brauchen Ersatz') + '</button>';
   out += lost.map(function(c) {
     var u = wpUsers.find(function(x) { return x.id === c.user_id; });
-    return '<div class="pn-alert pn-alert-gone">' + pnE(u ? u.full_name : 'Jemand') + ' hat für ' + pnE(c.key.split('|').slice(1).join(' ')) + ' (' + plDayShort(c.key.slice(0, 10)) +
+    return '<div class="pn-alert pn-alert-gone">' + escapeHtml(u ? u.full_name : 'Jemand') + ' hat für ' + escapeHtml(c.key.split('|').slice(1).join(' ')) + ' (' + plDayShort(c.key.slice(0, 10)) +
       ') abgesagt, der Eintrag steht nicht mehr im Entwurf.' + (planner ? ' <button type="button" class="ord-textbtn" onclick="plCancelDone(\'' + jsAttrArg(c.key) + '\', \'' + jsAttrArg(c.user_id) + '\')">Erledigt</button>' : '') + '</div>';
   }).join('');
   return out ? '<div class="pn-alerts">' + out + '</div>' : '';
@@ -292,7 +290,7 @@ function pnPaint() {
   pnSheetPaint();
 }
 
-/* ── The Einsatz sheet ── */
+/* The Einsatz sheet */
 
 function pnOpen(id) {
   plOpenRow = id;
@@ -326,10 +324,10 @@ function pnBadgeOf(b, date) {
 function pnBadge(uid, date) { return pnBadgeOf(uid && plState && plState.badges && plState.badges[uid], date); }
 function pnBadgeCls(bd) { return (bd.level ? ' pn-lvl-' + PAY_LEVELS.indexOf(bd.level) : '') + (bd.neu ? ' pn-seat-new' : ''); }
 // Text next to the name, so the colour is never the only hint
-function pnBadgeText(bd) { return (bd.neu ? ' <span class="ord-pill ord-pill-new">Neu</span>' : '') + (bd.level ? ' <span class="pn-lvl-txt">' + pnE(bd.level) + '</span>' : ''); }
+function pnBadgeText(bd) { return (bd.neu ? ' <span class="ord-pill ord-pill-new">Neu</span>' : '') + (bd.level ? ' <span class="pn-lvl-txt">' + escapeHtml(bd.level) + '</span>' : ''); }
 
 function pnAvatar(uid, name, date) {
-  var inner = pnE(pnInitials(name));
+  var inner = escapeHtml(pnInitials(name));
   return '<i class="pn-seat' + pnBadgeCls(pnBadge(uid, date)) + '">' + (uid && typeof mitAvatarInner === 'function' ? mitAvatarInner(uid, inner) : inner) + '</i>';
 }
 
@@ -378,7 +376,7 @@ function pnSheetPaint() {
     if (said === 'nein') return '<span class="ui-pill ui-pill-danger">Nein</span>';
     if (said === 'ja') return '<span class="ui-pill ui-pill-ok">Ja</span>';
     if (said) return '<span class="ui-pill">gefragt</span>';
-    // Only people unlocked for Verfügbarkeit may be asked (ask-shift mayBeAsked, Jenni 29.11.2026)
+    // Only people unlocked for Verfügbarkeit may be asked (ask-shift mayBeAsked)
     return ask && decide && st.tracked && st.tracked[uid] && !plMinorAtNight(row, uid) ? '<button type="button" class="ord-textbtn" onclick="ordAsk(\'' + ask.kind + '\', \'' + jsAttrArg(ask.a) + '\', \'' + jsAttrArg(ask.b) + '\', \'' +
       jsAttrArg(uid) + '\', \'' + jsAttrArg(askLabel) + '\', \'' + jsAttrArg(name) + '\')">Fragen</button>' : '';
   };
@@ -389,8 +387,8 @@ function pnSheetPaint() {
   var canNeed = row.job_no ? (((typeof ordCanEdit === 'function') && ordCanEdit()) || plCanPublish(who)) : can;
   var stepper = '<div class="pn-need">' +
     '<div><b>' + (row.need == null ? 'Wie viele MA? Noch nicht eingetragen' : need ? filled + ' von ' + need + ' besetzt' : filled ? filled + ' eingeplant' : 'Noch keine MA gebraucht') + '</b>' +
-      '<span>' + (row.job_no ? 'MA laut Auftrag ' + pnE(row.job_no) : 'MA für diesen Eintrag') + '</span>' +
-      (need ? '<span>' + pnE(plPyramidText(need)) + '</span>' : '') + '</div>' +
+      '<span>' + (row.job_no ? 'MA laut Auftrag ' + escapeHtml(row.job_no) : 'MA für diesen Eintrag') + '</span>' +
+      (need ? '<span>' + escapeHtml(plPyramidText(need)) + '</span>' : '') + '</div>' +
     (canNeed ? '<div class="ord-step" role="group" aria-label="MA gebraucht">' +
       '<button type="button" aria-label="Einen MA weniger"' + (need ? '' : ' disabled') + ' onclick="pnNeed(' + id + ', -1)">' + ORD_ICON.minus + '</button>' +
       '<output>' + (row.need == null ? '–' : need) + '<small>MA</small></output>' +
@@ -403,15 +401,15 @@ function pnSheetPaint() {
   var people = (row.people || []).map(function(p, i) {
     var c = goneIdx[i], vb = p.user_id ? plVorbehalt(row, p.user_id) : '';
     return '<li class="pn-person' + (c ? ' pn-person-gone' : '') + '">' + pnAvatar(p.user_id, p.name, row.date) +
-      '<span class="pn-person-main"><b>' + pnE(p.name) + pnBadgeText(pnBadge(p.user_id, row.date)) + '</b>' +
-        '<span>' + (can ? '<button type="button" class="ord-textbtn" onclick="plRoleMenu(' + id + ', ' + i + ')" aria-label="Rolle von ' + pnE(p.name) + ' ändern">' + pnE(p.role || 'MA') + '</button>' : pnE(p.role || 'MA')) +
-          (vb ? ' ' + pnE(vb) : '') + (p.note ? ' ' + pnE(p.note) : '') + (c ? ' hat abgesagt' : '') + '</span></span>' +
+      '<span class="pn-person-main"><b>' + escapeHtml(p.name) + pnBadgeText(pnBadge(p.user_id, row.date)) + '</b>' +
+        '<span>' + (can ? '<button type="button" class="ord-textbtn" onclick="plRoleMenu(' + id + ', ' + i + ')" aria-label="Rolle von ' + escapeHtml(p.name) + ' ändern">' + escapeHtml(p.role || 'MA') + '</button>' : escapeHtml(p.role || 'MA')) +
+          (vb ? ' ' + escapeHtml(vb) : '') + (p.note ? ' ' + escapeHtml(p.note) : '') + (c ? ' hat abgesagt' : '') + '</span></span>' +
       (c && can ? '<span class="pn-person-acts"><button type="button" class="ui-btn ui-btn-primary pn-small" onclick="plStartReplace(' + id + ', \'' + jsAttrArg(c.user_id) + '\')">Ersatz suchen</button>' +
         '<button type="button" class="ord-textbtn" onclick="plCancelDrop(' + id + ', \'' + jsAttrArg(c.user_id) + '\')">Nur austragen</button></span>'
-        : can ? '<button type="button" class="ui-icon-btn" aria-label="' + pnE(p.name) + ' austragen" onclick="plRemove(' + id + ', ' + i + ')">' + ORD_ICON.x + '</button>' : '') +
+        : can ? '<button type="button" class="ui-icon-btn" aria-label="' + escapeHtml(p.name) + ' austragen" onclick="plRemove(' + id + ', ' + i + ')">' + ORD_ICON.x + '</button>' : '') +
     '</li>';
   }).join('') + cancels.filter(function(c) { return c.index === -1; }).map(function(c) {
-    return '<li class="pn-person pn-person-gone"><span class="pn-person-main"><b>' + pnE(c.name) + '</b><span>hat abgesagt und steht nicht mehr drauf</span></span>' +
+    return '<li class="pn-person pn-person-gone"><span class="pn-person-main"><b>' + escapeHtml(c.name) + '</b><span>hat abgesagt und steht nicht mehr drauf</span></span>' +
       (can ? '<button type="button" class="ord-textbtn" onclick="plCancelDone(\'' + jsAttrArg(st.keys[row.id]) + '\', \'' + jsAttrArg(c.user_id) + '\')">Erledigt</button>' : '') + '</li>';
   }).join('');
 
@@ -424,19 +422,19 @@ function pnSheetPaint() {
   var meldHtml = meld.map(function(c) {
     var vb = plVorbehalt(row, c.id);
     return '<li class="pn-person">' + pnAvatar(c.id, uName(c), row.date) +
-      '<span class="pn-person-main"><b>' + pnE(uName(c)) + '</b><span>' + (vb ? '<span class="ord-pill ord-pill-warn">' + pnE(vb) + '</span>' : 'hat sich gemeldet') + pnPersonHint(c.id, row.date, row.id) + '</span></span>' +
+      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>' + (vb ? '<span class="ord-pill ord-pill-warn">' + escapeHtml(vb) + '</span>' : 'hat sich gemeldet') + pnPersonHint(c.id, row.date, row.id) + '</span></span>' +
       '<span class="pn-person-acts">' + placeBtn(c.id) +
-        (decide ? '<button type="button" class="ui-icon-btn" aria-label="' + pnE(uName(c)) + ' absagen" onclick="plMeldungSet(' + id + ', \'' + jsAttrArg(c.id) + '\', \'offen\', \'abgelehnt\')">' + ORD_ICON.x + '</button>' : '') +
+        (decide ? '<button type="button" class="ui-icon-btn" aria-label="' + escapeHtml(uName(c)) + ' absagen" onclick="plMeldungSet(' + id + ', \'' + jsAttrArg(c.id) + '\', \'offen\', \'abgelehnt\')">' + ORD_ICON.x + '</button>' : '') +
       '</span></li>';
   }).join('');
   var freeHtml = free.map(function(c) {
-    return '<li class="pn-person">' + pnAvatar(c.id, uName(c), row.date) + '<span class="pn-person-main"><b>' + pnE(uName(c)) + '</b><span>hat Zeit</span></span>' +
+    return '<li class="pn-person">' + pnAvatar(c.id, uName(c), row.date) + '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>hat Zeit</span></span>' +
       '<span class="pn-person-acts">' + askBtn(c.id, uName(c)) + placeBtn(c.id) + '</span></li>';
   }).join('');
   var restHtml = rest.map(function(c) {
     var u = wpUsers.find(function(x) { return x.id === c.id; });
-    return '<li class="pn-person pn-cand" data-name="' + pnE(c.name) + '" data-full="' + pnE((u && u.full_name) || '') + '">' + pnAvatar(c.id, uName(c), row.date) +
-      '<span class="pn-person-main"><b>' + pnE(uName(c)) + '</b><span>' + (pnPersonHint(c.id, row.date, row.id) || (c.applied === 'angenommen' ? 'angenommen' : '')) + '</span></span>' +
+    return '<li class="pn-person pn-cand" data-name="' + escapeHtml(c.name) + '" data-full="' + escapeHtml((u && u.full_name) || '') + '">' + pnAvatar(c.id, uName(c), row.date) +
+      '<span class="pn-person-main"><b>' + escapeHtml(uName(c)) + pnBadgeText(pnBadge(c.id, row.date)) + '</b><span>' + (pnPersonHint(c.id, row.date, row.id) || (c.applied === 'angenommen' ? 'angenommen' : '')) + '</span></span>' +
       '<span class="pn-person-acts">' + askBtn(c.id, uName(c)) + placeBtn(c.id) + '</span></li>';
   }).join('');
 
@@ -445,26 +443,26 @@ function pnSheetPaint() {
     var mats = job.job.materials || [], n = mats.reduce(function(k, g) { return k + g.items.length; }, 0);
     details = '<div class="pn-docs">' +
       (n ? '<details class="ord-chip-d"><summary class="ord-chip">Material <b>' + n + '</b></summary><div class="ord-chip-body">' + mats.map(function(g) {
-        return '<div class="ord-group">' + pnE(g.group) + '</div><ul class="ord-items">' + g.items.map(function(it) { return '<li><b>' + pnE(it.qty) + '×</b> ' + pnE(it.name) + '</li>'; }).join('') + '</ul>';
+        return '<div class="ord-group">' + escapeHtml(g.group) + '</div><ul class="ord-items">' + g.items.map(function(it) { return '<li><b>' + escapeHtml(it.qty) + '×</b> ' + escapeHtml(it.name) + '</li>'; }).join('') + '</ul>';
       }).join('') + '</div></details>' : '') +
-      (job.job.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + pnE(job.job.notes).replace(/\n/g, '<br>') + '</div></details>' : '') +
+      (job.job.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + escapeHtml(job.job.notes).replace(/\n/g, '<br>') + '</div></details>' : '') +
       '<button type="button" class="ord-chip" onclick="ordOpenPdf(\'' + jsAttrArg(job.file.id) + '\')">' + ORD_ICON.file + 'Auftragsbestätigung</button></div>';
   } else if (plLines(row.details).length) {
-    details = '<ul class="pl-was">' + plLines(row.details).map(function(t) { return '<li>' + pnE(t) + '</li>'; }).join('') + '</ul>';
+    details = '<ul class="pl-was">' + plLines(row.details).map(function(t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('') + '</ul>';
   }
 
   var html = '<div class="sig-modal-inner pn-sheet-inner">' +
     '<div class="ui-sheet-head"><div class="pn-sheet-when">' + PL_DAYS[dt.getUTCDay()] + ', ' + dt.getUTCDate() + '. ' + PN_MONTHS[dt.getUTCMonth()] +
-      (w.time ? '<span>' + pnE([w.prefix, w.time, w.label].filter(Boolean).join(' ')) + '</span>' : '') + '</div>' +
+      (w.time ? '<span>' + escapeHtml([w.prefix, w.time, w.label].filter(Boolean).join(' ')) + '</span>' : '') + '</div>' +
       '<button type="button" class="ui-icon-btn" onclick="pnClose()" aria-label="Schließen"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
-    '<h3 class="pn-sheet-title">' + pnE(row.venue || 'Ohne Ort') + (row.title ? '<span>' + pnE(row.title) + '</span>' : '') + '</h3>' +
-    (plLines(row.location).length || row.ap ? '<p class="pn-sheet-sub">' + pnE(plLines(row.location).join(', ')) + (row.ap ? (plLines(row.location).length ? '<br>' : '') + 'PL ' + pnE(row.ap) : '') + '</p>' : '') +
+    '<h3 class="pn-sheet-title">' + escapeHtml(row.venue || 'Ohne Ort') + (row.title ? '<span>' + escapeHtml(row.title) + '</span>' : '') + '</h3>' +
+    (plLines(row.location).length || row.ap ? '<p class="pn-sheet-sub">' + escapeHtml(plLines(row.location).join(', ')) + (row.ap ? (plLines(row.location).length ? '<br>' : '') + 'PL ' + escapeHtml(row.ap) : '') + '</p>' : '') +
     details +
     (can ? '<div class="pn-edit"><button type="button" class="ord-textbtn" onclick="plEditRow(' + id + ')">Eintrag bearbeiten</button>' +
       (!row.job_no && plCanPublish(who) ? '<button type="button" class="ord-textbtn" onclick="pnDuplicateMenu(' + id + ')">Duplizieren</button>' : '') + '</div>' : '') +
     pnChangesHtml(row, can) + pnStaleHtml(row) +
     stepper +
-    (rp ? '<div class="pn-replace">Ersatz für <b>' + pnE(rp.name) + '</b> wählen <button type="button" class="ord-textbtn" onclick="pnStopReplace()">Abbrechen</button></div>' : '') +
+    (rp ? '<div class="pn-replace">Ersatz für <b>' + escapeHtml(rp.name) + '</b> wählen <button type="button" class="ord-textbtn" onclick="pnStopReplace()">Abbrechen</button></div>' : '') +
     (people ? '<h4 class="pn-h">Eingeplant</h4><ul class="pn-list">' + people + '</ul>' : '') +
     (meldHtml ? '<h4 class="pn-h">Haben sich gemeldet</h4><ul class="pn-list">' + meldHtml + '</ul>' : '') +
     // No „Fragen“ yet: say why instead of a missing button (an answer needs an Auftrag phase or a published entry)
@@ -472,7 +470,7 @@ function pnSheetPaint() {
     (can || decide ? (freeHtml ? '<h4 class="pn-h">Haben an dem Tag Zeit</h4><ul class="pn-list">' + freeHtml + '</ul>' : '') +
       '<h4 class="pn-h">' + (meldHtml || freeHtml ? 'Alle anderen' : 'Person einplanen') + '</h4>' +
       '<div class="pl-find">' +
-        '<input type="search" class="meta-input" id="pl-search" placeholder="Name suchen" aria-label="Name suchen" autocomplete="off" autocapitalize="words" value="' + pnE(_pnQuery) + '" ' +
+        '<input type="search" class="meta-input" id="pl-search" placeholder="Name suchen" aria-label="Name suchen" autocomplete="off" autocapitalize="words" value="' + escapeHtml(_pnQuery) + '" ' +
           'oninput="pnFilter()" onkeydown="if (event.key === \'Enter\') { event.preventDefault(); pnSearchEnter(); }">' +
         (can ? '<label class="pl-role"><span>als</span><select class="meta-input" id="pl-role" aria-label="Rolle beim Einplanen">' +
           PL_ROLES.map(function(x) { return '<option>' + x + '</option>'; }).join('') + '</select></label>' : '') +
@@ -503,7 +501,7 @@ function pnSheetPaint() {
 function pnChangesHtml(row, can) {
   var lines = pnChangeLines(row);
   if (!lines.length) return '';
-  return '<div class="pn-changed"><b>Die Auftragsbestätigung hat sich geändert</b><ul>' + lines.map(function(l) { return '<li>' + pnE(l) + '</li>'; }).join('') + '</ul>' +
+  return '<div class="pn-changed"><b>Die Auftragsbestätigung hat sich geändert</b><ul>' + lines.map(function(l) { return '<li>' + escapeHtml(l) + '</li>'; }).join('') + '</ul>' +
     (can ? '<button type="button" class="ui-btn pn-small" onclick="pnSeen(\'' + jsAttrArg(row.id) + '\')">Gesehen</button>' : '') + '</div>';
 }
 
@@ -517,7 +515,7 @@ async function pnSeen(id) {
 function pnStaleHtml(row) {
   if (!plState || plState.stale.indexOf(row.id) === -1) return '';
   var planner = plCanPublish(plWho()), id = "'" + jsAttrArg(row.id) + "'";
-  return '<div class="pn-stale"><b>Auftrag ' + pnE(row.job_no) + ' ist nicht mehr gültig</b><span>Er ist verschoben, storniert oder nicht mehr in den Projektordnern.</span>' +
+  return '<div class="pn-stale"><b>Auftrag ' + escapeHtml(row.job_no) + ' ist nicht mehr gültig</b><span>Er ist verschoben, storniert oder nicht mehr in den Projektordnern.</span>' +
     (planner ? '<div class="pn-stale-acts"><button type="button" class="ui-btn ui-btn-danger pn-small" onclick="plDeleteRow(' + id + ')">Eintrag löschen</button>' +
       '<button type="button" class="ui-btn pn-small" onclick="pnKeepStale(' + id + ')">Behalten</button></div>' : '') + '</div>';
 }
@@ -573,7 +571,7 @@ async function pnNeed(id, delta) {
   await plSave(row, { need: v });
 }
 
-/* ── Quick Einsatz, duplicate, Woche vorbereiten ── */
+/* Quick Einsatz, duplicate, Woche vorbereiten */
 
 function pnNewId() { return (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : null; }
 
@@ -595,7 +593,7 @@ function pnSheetOpen(id, title, body) {
   m.style.setProperty('--sheet-w', '520px');
   m.setAttribute('role', 'dialog');
   m.setAttribute('aria-label', title);
-  m.innerHTML = '<div class="sig-modal-inner"><div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + pnE(title) + '</h3>' +
+  m.innerHTML = '<div class="sig-modal-inner"><div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + escapeHtml(title) + '</h3>' +
     '<button type="button" class="ui-icon-btn" onclick="document.getElementById(\'' + id + '\').remove()" aria-label="Schließen"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' + body + '</div>';
   m.addEventListener('click', function(e) { if (e.target === m) m.remove(); });
   document.body.appendChild(m);
@@ -617,7 +615,7 @@ function pnQuickOpen() {
     '<div class="pn-quick-grid">' + field('MA gebraucht', '<input type="number" id="pnq-need" min="0" max="99" inputmode="numeric" value="2">') +
       field('PL', '<select id="pnq-ap"><option value="">Niemand</option>' + (typeof wpUsers !== 'undefined' ? wpUsers : [])
         .filter(function(u) { return u.is_active !== false && PLAN_PL_ROLES.indexOf(u.role) !== -1; })
-        .map(function(u) { return '<option value="' + pnE(u.id) + '">' + pnE(u.full_name) + '</option>'; }).join('') + '</select>') +
+        .map(function(u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.full_name) + '</option>'; }).join('') + '</select>') +
       (st.hasKind ? field('Art', '<select id="pnq-kind">' + PL_KIND_ORDER.map(function(k) { return '<option value="' + k + '">' + PL_KINDS[k].label + '</option>'; }).join('') + '</select>') : '') + '</div>' +
     '<p class="pn-none">„Was“: oben, was es ist, darunter pro Zeile ein Teil (Material). Raum und Notizen gehen über „Alle Felder“ oder später über „Eintrag bearbeiten“.</p>' +
     '<div class="ui-sheet-actions"><button type="button" class="ui-btn" onclick="document.getElementById(\'pn-quick\').remove(); plEditRow(null)">Alle Felder</button>' +
@@ -691,8 +689,8 @@ async function pnPrepareOpen() {
     ? '<p class="pn-none">Einträge ohne Auftrag aus KW ' + prev.kw + '. Die angehakten kommen auf denselben Wochentag in KW ' + st.week.kw + ', ohne Personal.</p>' +
       '<ul class="pn-list">' + free.map(function(x, i) {
         var dt = plUtc(x.date);
-        return '<li class="pn-person"><label class="pn-check"><input type="checkbox" data-i="' + i + '" checked> <span><b>' + pnE(PL_DAYS_SHORT[dt.getUTCDay()] + ' ' + (x.venue || '')) + '</b> ' +
-          pnE([x.title, planWhen(plLines(x.wann)).time].filter(Boolean).join(', ')) + '</span></label></li>';
+        return '<li class="pn-person"><label class="pn-check"><input type="checkbox" data-i="' + i + '" checked> <span><b>' + escapeHtml(PL_DAYS_SHORT[dt.getUTCDay()] + ' ' + (x.venue || '')) + '</b> ' +
+          escapeHtml([x.title, planWhen(plLines(x.wann)).time].filter(Boolean).join(', ')) + '</span></label></li>';
       }).join('') + '</ul>' +
       '<div class="ui-sheet-actions"><button type="button" class="ui-btn ui-btn-primary" onclick="pnPrepareSave()">Übernehmen</button></div>'
     : '<p class="pn-none">KW ' + prev.kw + ' hat keine Einträge ohne Auftrag zum Übernehmen.</p>');
@@ -712,7 +710,7 @@ async function pnPrepareSave() {
   }
 }
 
-/* ── Publish inside PLANEN ── */
+/* Publish inside PLANEN */
 
 // What publishing changes, for the confirm sheet. diff = planDiff(old, parsed.shifts) or null for the first Stand.
 // people = app users on new or changed entries, taken off an entry, and on removed ones (an estimate: notify-plan-change decides).
@@ -758,8 +756,8 @@ function pnPublishSheet(imp, week) {
   var users = wpUsers.filter(function(u) { return u.is_active !== false && u.role !== 'Gast'; });
   var names = open.length ? '<div class="pn-names"><b>Namen ohne App-Konto</b><span>Gehört einer davon zu jemandem in der App, wähl ihn aus: dann bekommt er den Einsatz und die Push-Nachricht. Die App merkt sich das.</span>' +
     open.map(function(r) {
-      return '<label class="ui-field"><span>„' + pnE(r.name) + '“ ' + r.count + '×</span><select data-alias="' + pnE(r.key) + '"><option value="">Kein App-Konto (nur Name)</option>' +
-        users.map(function(u) { return '<option value="' + pnE(u.id) + '">' + pnE(u.full_name) + '</option>'; }).join('') + '</select></label>';
+      return '<label class="ui-field"><span>„' + escapeHtml(r.name) + '“ ' + r.count + '×</span><select data-alias="' + escapeHtml(r.key) + '"><option value="">Kein App-Konto (nur Name)</option>' +
+        users.map(function(u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.full_name) + '</option>'; }).join('') + '</select></label>';
     }).join('') + '</div>' : '';
   try { checks = planChecks(p.shifts, null); } catch (e) { console.error('Prüfung:', e); }
   var nothing = diff && !sum.neu && !sum.geaendert && !sum.entfernt;
@@ -767,10 +765,10 @@ function pnPublishSheet(imp, week) {
   pnSheetOpen('pn-publish', 'KW ' + p.kw + ' veröffentlichen',
     (nothing ? '<p class="pn-none">Seit dem letzten Veröffentlichen hat sich nichts geändert.</p>'
       : '<div class="pn-pubstats">' + (diff ? stat(sum.neu, 'neu') + stat(sum.geaendert, 'geändert') + stat(sum.entfernt, 'entfernt') : stat(p.shifts.length, p.shifts.length === 1 ? 'Einsatz' : 'Einsätze')) + '</div>' +
-        '<p class="pn-pubpeople">' + (sum.people.length ? '<b>Eine Push-Nachricht bekommen voraussichtlich:</b> ' + pnE(sum.people.join(', ')) : 'Niemand mit App-Konto ist betroffen, es gehen keine Push-Nachrichten raus.') + '</p>') +
+        '<p class="pn-pubpeople">' + (sum.people.length ? '<b>Eine Push-Nachricht bekommen voraussichtlich:</b> ' + escapeHtml(sum.people.join(', ')) : 'Niemand mit App-Konto ist betroffen, es gehen keine Push-Nachrichten raus.') + '</p>') +
     names +
-    (p.warnings.length ? '<div class="pn-changed">' + p.warnings.map(pnE).join('<br>') + '</div>' : '') +
-    (checks.length ? '<div class="pn-changed"><b>Bitte prüfen</b><ul>' + checks.slice(0, 8).map(function(c) { return '<li>' + pnE(c.text) + '</li>'; }).join('') + '</ul>' +
+    (p.warnings.length ? '<div class="pn-changed">' + p.warnings.map(escapeHtml).join('<br>') + '</div>' : '') +
+    (checks.length ? '<div class="pn-changed"><b>Bitte prüfen</b><ul>' + checks.slice(0, 8).map(function(c) { return '<li>' + escapeHtml(c.text) + '</li>'; }).join('') + '</ul>' +
       (checks.length > 8 ? '<span>… und ' + (checks.length - 8) + ' weitere.</span>' : '') + 'Nur Hinweise, veröffentlichen geht trotzdem.</div>' : '') +
     '<div class="ui-sheet-actions"><button type="button" class="ui-btn" onclick="document.getElementById(\'pn-publish\').remove()">Abbrechen</button>' +
       '<button type="button" class="ui-btn ui-btn-primary" id="pn-publish-go" onclick="pnPublishGo()"' + (nothing ? ' disabled' : '') + '>Veröffentlichen</button></div>');
@@ -801,7 +799,7 @@ async function pnPublishGo() {
   }
 }
 
-/* ── Table view (wide screens): the week like Daniel's Excel sheet, Tag | Was | Wann | Wer | PL ── */
+/* Table view (wide screens): the week like Daniel's Excel sheet, Tag | Was | Wann | Wer | PL */
 
 var PN_VIEW_KEY = 'luebbert_pn_view';
 function pnWide() { return typeof window !== 'undefined' && window.matchMedia ? matchMedia('(min-width: 900px)').matches : false; }
@@ -823,12 +821,12 @@ function pnTableHtml(days) {
     d.rows.forEach(function(r, i) {
       body += '<tr class="pn-tr pn-' + pnRowState(r) + '" tabindex="0" onclick="pnOpen(\'' + jsAttrArg(r.id) + '\')" onkeydown="if (event.key === \'Enter\') pnOpen(\'' + jsAttrArg(r.id) + '\')">' +
         (i === 0 ? '<th scope="rowgroup" rowspan="' + d.rows.length + '" id="pn-day-' + d.date + '">' + day + (d.open ? '<em class="pn-day-open">' + d.open + ' offen</em>' : '') + '</th>' : '') +
-        '<td class="pn-td-was">' + pnE(planShiftName(r, ', ')) + (plKindTag(r) ? ' ' + plKindTag(r) : '') +
-          (plLines(r.details).length ? '<small>' + pnE(plLines(r.details).join(', ')) + '</small>' : '') +
+        '<td class="pn-td-was">' + escapeHtml(planShiftName(r, ', ')) + (plKindTag(r) ? ' ' + plKindTag(r) : '') +
+          (plLines(r.details).length ? '<small>' + escapeHtml(plLines(r.details).join(', ')) + '</small>' : '') +
           (pnChangeLines(r).length ? ' <span class="pn-flag pn-flag-changed">Auftrag geändert</span>' : '') + '</td>' +
-        '<td class="pn-td-wann">' + pnE(plLines(r.wann).join(', ')) + '</td>' +
-        '<td>' + pnE(pnWhoText(r)) + '</td>' +
-        '<td class="pn-td-pl">' + pnE(r.ap || '') + '</td></tr>';
+        '<td class="pn-td-wann">' + escapeHtml(plLines(r.wann).join(', ')) + '</td>' +
+        '<td>' + escapeHtml(pnWhoText(r)) + '</td>' +
+        '<td class="pn-td-pl">' + escapeHtml(r.ap || '') + '</td></tr>';
     });
   });
   return '<div class="pn-tablewrap"><table class="pn-table"><colgroup><col class="pn-c-tag"><col class="pn-c-was"><col class="pn-c-wann"><col class="pn-c-wer"><col class="pn-c-pl"></colgroup><thead><tr><th scope="col">Tag</th><th scope="col">Was</th><th scope="col">Wann</th><th scope="col">Wer</th><th scope="col">PL</th></tr></thead><tbody>' +
