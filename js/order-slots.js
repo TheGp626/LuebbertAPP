@@ -104,7 +104,7 @@ function ordCanApply(slot, me, today, role, planShift) {
   return !!(me && role && role !== 'Gast' && ordSlotDate(slot) >= today && !slot.my_status && ordAssignedIds(planShift, true).indexOf(me) === -1);
 }
 
-// ── Einsätze in the project folder (einsaetze.job_no/phase) override day and AL of the Auftragsbestätigung ──
+// Einsätze in the project folder (einsaetze.job_no/phase) override day and AL of the Auftragsbestätigung
 // {start,end} moved to another start day: times stay, a later end moves by the same number of days
 function ordShiftRange(r, day) {
   if (!r || !r.start || !day) return r;

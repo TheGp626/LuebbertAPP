@@ -201,7 +201,7 @@ test('login refreshes the Stundenzettel name label (shared device: no stale name
   assert.match(auth, /snInput\.value = user\.full_name;[\s\S]{0,200}syncStundenName\(\)/);
 });
 
-// ── Bug round 2026-10-30 ──
+// Bug round 2026-10-30
 test('weekToEditorState: a stored Mo–Mi week fills the editor (buildDays must not start empty)', () => {
   const { weekToEditorState } = load(['weekToEditorState', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
   const w = week('MA frei', [[sh('08:00', '16:00', 'MA frei', { sig: 'SIG', ort: 'Halle' })], [sh('09:00', '17:00', 'MA frei')], [sh('10:00', '14:00', undefined), sh('15:00', '18:00', 'AL frei', { isProtocol: true, protocolId: 'p1' })], [], [], [], []]);

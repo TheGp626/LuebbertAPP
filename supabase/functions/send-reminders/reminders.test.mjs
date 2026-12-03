@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { berlinDate, isBerlinNineAm, daysSince, classify, groupPushes, plMail, mergePlanJobs, groupPlanPushes, planWindowStart, buildEveningPushes, berlinHour, planMailLogKeys, pendingPlIds, testPush, testPushResult } from './reminders.mjs';
 
-// ── Plan jobs (Wochenplan → reminders) ──
+// Plan jobs (Wochenplan → reminders)
 const row = (o) => Object.assign({ al_id: 'A', date: '2026-10-26', venue: 'Estrel', title: 'CH I', wann: 'Aufbau: 8 Uhr', ap_user_id: 'P1' }, o);
 
 test('mergePlanJobs: same AL twice on one day → one job with both venues', () => {
@@ -116,7 +116,7 @@ test('pl_mail is retried on later days until it went out once', () => {
   assert.equal(classify({ date: '2026-10-19', cancelled: false }, false, t, true), 'none');     // already mailed
 });
 
-// ── Evening push (ALs, the evening before) ──
+// Evening push (ALs, the evening before)
 const ev = (o) => Object.assign({ al_id: 'A', date: '2026-11-04', source: 'plan', venue: 'VBKI', title: 'Apollo Saal',
   wann: ['Aufbau: 10 Uhr'], team: ['Arina'], open: [{ count: 3, role: 'MA' }], pl: 'Maike' }, o);
 
@@ -175,7 +175,7 @@ test('evening: an equipment line as title ("7 Loungesessel …") is left out', (
   assert.equal(p.title, 'Morgen: VBKI');
 });
 
-// ── Test push (admin settings tab) ──
+// Test push (admin settings tab)
 test('testPush: fixed message that opens the app', () => {
   const p = testPush('2026-10-28T17:05:00Z');
   assert.equal(p.title, 'Test-Push');
@@ -190,7 +190,7 @@ test('testPushResult: no device, reached, or failed', () => {
   assert.deepEqual(testPushResult({ ok: 0, failed: 1, removed: 0 }), { status: 'failed', devices: 0, failed: 1 });
 });
 
-// ── Review fixes ──
+// Review fixes
 test('evening: "bis" / "ab" prefix stays in the push text', () => {
   const [p] = buildEveningPushes([ev({ wann: ['Abbau: bis 18 Uhr'] })]);
   assert.match(p.body, /^bis 18:00 Abbau/);

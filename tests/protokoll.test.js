@@ -86,7 +86,7 @@ function protData(extra) {
   }, extra || {});
 }
 
-// ── Finding 1: child insert failures must fail the sync ──
+// Finding 1: child insert failures must fail the sync
 test('sync: failed shift insert returns null and reports the created row id', async () => {
   sb.rows.projects = { id: 'proj-1' };
   sb.fail['shifts.insert'] = { message: 'boom' };
@@ -134,7 +134,7 @@ test('retry: a partially inserted protocol is updated on the next try, not inser
   assert.equal(sb.calls.filter(c => c.table === 'shifts' && c.op === 'insert').length, 1);
 });
 
-// ── Finding 3: holiday flag ──
+// Finding 3: holiday flag
 test('sync: is_holiday comes from the data, not from an unset protState.holiday', async () => {
   sb.rows.projects = { id: 'proj-1' };
   ctx.__data = protData({ holiday: true });
@@ -143,7 +143,7 @@ test('sync: is_holiday comes from the data, not from an unset protState.holiday'
   assert.equal(ins.payload.is_holiday, true);
 });
 
-// ── Finding 13: fest flag survives an offline start ──
+// Finding 13: fest flag survives an offline start
 test('sync: fest flag on the personnel row is used when the user list is empty', async () => {
   sb.rows.projects = { id: 'proj-1' };
   ctx.__data = protData({ personnel: [{ pos: 'MA', userId: 'u-ma', name: 'Max', fest: true, start: '08:00', end: '16:00', pause: '0' }] });
@@ -176,7 +176,7 @@ test('protSelectedId keeps the known id until the user list has loaded', () => {
   assert.equal(f('', null, false), null);
 });
 
-// ── Finding 12: draft owner ──
+// Finding 12: draft owner
 test('protDraftBelongsTo', () => {
   const f = run('protDraftBelongsTo');
   assert.equal(f({ ownerId: 'a' }, 'a'), true);
@@ -220,7 +220,7 @@ test('saveProtDraft stores the owner and keeps the AL id while the select is emp
   assert.equal(d.alId, 'u-al');
 });
 
-// ── Finding 2: re-sync keeps unsynced local edits ──
+// Finding 2: re-sync keeps unsynced local edits
 test('mergeProtHistory keeps an unsynced local edit', () => {
   const archive = [{ id: 'L1', supabaseId: 'S1', event: 'local edit', synced: false }, { id: 'S2', supabaseId: 'S2', event: 'old', synced: true, mailed: false, signature: 'sig' }];
   const out = plain(run('mergeProtHistory')(archive, [
@@ -237,7 +237,7 @@ test('mergeProtHistory keeps an unsynced local edit', () => {
   assert.equal(out[2].signature, null);
 });
 
-// ── Shared row mapper (history + dashboard PDF) ──
+// Shared row mapper (history + dashboard PDF)
 test('protRowToEntry maps a server row with null location and numbers', () => {
   const e = plain(run('protRowToEntry')({
     id: 'S1', date: '2026-10-28', action: 'Abbau', is_holiday: true, total_cost: 12.5,
@@ -254,7 +254,7 @@ test('protRowToEntry maps a server row with null location and numbers', () => {
   assert.deepEqual([e.personnel[0].pos, e.personnel[0].fest, e.personnel[0].start], ['MA', true, '08:00']);
 });
 
-// ── Finding 5: PDF builder stringifies values ──
+// Finding 5: PDF builder stringifies values
 function fakeDoc() {
   const texts = [];
   const doc = new Proxy({}, { get: (_, k) => {
@@ -349,7 +349,7 @@ test('protCostLines: same total as calcProtCosts, one line per transport and per
   assert.deepEqual(r2, { lines: [], total: 0 });
 });
 
-// ── Driver hours (cost only) ──
+// Driver hours (cost only)
 const withDriver = (t, extra) => Object.assign(JSON.parse(JSON.stringify(COST_FIXTURE)), { transports: [Object.assign({ type: 'Sprinter', driver: 'Tom', punctuality: 'pünktlich', delay: '' }, t)] }, extra || {});
 
 test('protCostLines: driver with hours adds a line, unregistered driver is billed as Fahrer frei', () => {
@@ -415,7 +415,7 @@ test('protRowToEntry maps driver hours and user id back; old rows stay without h
   assert.equal(e.transports[1].driverUserId, '');
 });
 
-// ── Personnel prefill from a Wochenplan shift ──
+// Personnel prefill from a Wochenplan shift
 const planShift = extra => Object.assign({ date: '2026-10-30', wann: ['Aufbau: 8 Uhr'], people: [] }, extra);
 const users = [{ id: 'u-anna', full_name: 'Anna Albers', is_fest: true }, { id: 'u-bert', full_name: 'Bert Brandt', is_fest: false }];
 
@@ -590,7 +590,7 @@ test('typing an Aushilfe name updates the row title right away', () => {
   assert.equal(dom['prot-pname-0'].textContent, 'Zoe');
 });
 
-// ── "Meine Protokolle" ──
+// "Meine Protokolle"
 test('protIsMine: creator, AL or PL counts; old rows without created_by count via AL/PL', () => {
   const f = run('protIsMine');
   assert.equal(f({ createdBy: 'u-me' }, 'u-me'), true);
@@ -656,7 +656,7 @@ test('sync: before the migration (no created_by column) the insert is retried wi
   assert.ok(!('created_by' in inserts[1].payload));
 });
 
-// ── Bug round 2026-10-30 ──
+// Bug round 2026-10-30
 const shRow = (id, status, extra) => Object.assign({ id, user_id: 'u-ma', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, status, shift_date: '2026-10-28' }, extra || {});
 
 test('sync edit: shifts are updated in place; booked rows keep their id (changed hours go back to offen), only open rows are deleted', async () => {
@@ -922,7 +922,7 @@ test('protShiftChanges: a booked shift whose times change goes back to offen; an
   assert.deepEqual(ch.updates.map(u => [u.id, u.patch.end_time, u.patch.status]), [['s1', '17:00', 'offen']]);
 });
 
-// ── Bug round 2026-11-02 ──
+// Bug round 2026-11-02
 test('sync edit: a signature-less form (server signature not kept locally) does not overwrite signature_text', async () => {
   sb.rows.projects = { id: 'proj-1' };
   ctx.__data = protData({ signature: null });
@@ -945,7 +945,7 @@ test('deleteProtHistory: a delete RLS answers with 0 rows keeps the local entry'
   assert.equal(JSON.parse(store.luebbert_protokoll_history).length, 1);
 });
 
-// ── Role RLS task 3 ──
+// Role RLS task 3
 test('fetchAppUsers: no app_users query for MA/Gast; office roles select without email', async () => {
   for (const role of ['MA', 'Gast']) {
     run('var userRole = ' + JSON.stringify(role));
@@ -1026,7 +1026,7 @@ test('protLongerThanAl: AL over midnight, MA starting after midnight and ending 
   assert.deepEqual(plain(run('protLongerThanAl')(rows, 'al')), ['Eda']);
 });
 
-// ── Transport, PL and crew prefill from a Wochenplan shift ──
+// Transport, PL and crew prefill from a Wochenplan shift
 const TYPES = ['Hängerzug', 'LKW', 'Spedition', 'Sprinter'];
 const staff = users.concat([{ id: 'u-pl', full_name: 'Judith Lang', role: 'PL' }, { id: 'u-pl2', full_name: 'Ilka Sommer', role: 'PL' }, { id: 'u-adm', full_name: 'Judith Admin', role: 'Admin', is_active: false }]);
 
@@ -1084,7 +1084,7 @@ test('protPlanPl: linked account first, else a name only one active PL goes by',
   assert.equal(pl({ ap: 'Judith' }, staff.concat([{ id: 'u-pl3', full_name: 'Judith Zwei', role: 'PL' }])), null);
 });
 
-// ── Auftragsnummer on a protocol ──
+// Auftragsnummer on a protocol
 test('protJobNo / protJobNoValid / protPhaseOfAction', () => {
   assert.equal(run('protJobNo')(' 26-0447.01 '), '26-0447.01');
   assert.equal(run('protJobNo')(null), '');

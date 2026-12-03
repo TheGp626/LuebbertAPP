@@ -1,6 +1,6 @@
-// ── RATEN & FORMELN ──
+// Raten & formeln
 
-// ── PROTOKOLL RATES ──
+// Protokoll rates
 
 // Fallback only (offline before the first settings load): admins edit the rates in Einstellungen
 // (app_settings.vehicle_rates). € per job: wk = Mo–Fr, sa = Saturday, so = Sunday, na = night trip (optional).
@@ -55,7 +55,7 @@ var PROT_PERSONNEL_RATES = {
 };
 
 // Fallback only: admins edit the agency rates in Einstellungen (app_settings.agency_rates), € per hour.
-// Values of Jenni's briefing 26.11.2026 (Rockit: Nacht and Sonntag 45, Feiertag 60).
+// Agency rates (Rockit: Nacht and Sonntag 45, Feiertag 60).
 var AGENCY_RATE_DEFAULTS = {
   Zenjob: { Tag: 24.17, Nacht: 30.05, Sonntag: 35.92, Feiertag: 35.92 },
   Rockit: { Tag: 30, Nacht: 45, Sonntag: 45, Feiertag: 60 }
@@ -70,7 +70,7 @@ function agencyRate(desc) {
   return typeof row[kind] === 'number' ? row[kind] : row.Tag;
 }
 
-// ── EMPLOYMENT TYPE (Beschäftigungsart) ──
+// EMPLOYMENT TYPE (Beschäftigungsart)
 // The type lives on the person (app_users.employment_type); a shift stores "<Funktion> <Typ>" (e.g. "MA Minijob")
 // as a snapshot. Old keys like "MA frei" / "AL fest" stay valid and keep the PROT_PERSONNEL_RATES table.
 var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest', 'Praktikum'];
@@ -119,7 +119,7 @@ function personRoleRate(user, pos, field) {
   return hit ? parseFloat(hit[field]) : null;
 }
 
-// ── 3-Stunden-Tageslogik (Briefing 26.11.2026, S. 2): the 3 h minimum once per Einsatz of a working day, not per shift.
+// 3-Stunden-Tageslogik: the 3 h minimum once per Einsatz of a working day, not per shift.
 // entries: one person's shifts of one working day [{ start: 'HH:MM', end: 'HH:MM', pause, travel }] (any order; end before
 // start = over midnight; travel = minutes of driving from the previous site, Arbeitszeit). opts: { min: 180, maxGap: 60 }.
 // The gap between two shifts minus travel is an unpaid break; a break up to maxGap keeps them one Einsatz, a longer one starts
@@ -172,7 +172,7 @@ function shiftsDayPaid(rows, dateOf, opts) {
   return out;
 }
 
-// No pay per hour (Briefing 26.11.2026): the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
+// No pay per hour: the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
 // so old Minijob shifts of someone who became Fest keep their pay
 function isUnpaid(user, pos) {
   var t = splitPosition(pos).type || (pos && splitPosition(pos).legacy === 'fest' ? 'Fest' : null) ||
@@ -180,10 +180,10 @@ function isUnpaid(user, pos) {
   return UNPAID_TYPES.indexOf(t) !== -1;
 }
 
-// ── Stufen (Vergütungsordnung 24.11.2026, gilt ab 01.01.2027) ──
+// Stufen (Vergütungsordnung 24.11.2026, gilt ab 01.01.2027)
 // app_users.pay_levels: [{ from: 'YYYY-MM-01', level, probation_until? }], a change always on the first of a month.
 // From PAY_LEVELS_FROM the level replaces the general Lohn (hourly_rate_conni); an own rate for the function
-// (role_rates) still wins (Patryk 02.12.2026). The rate follows the function in the shift: AL rate only as AL,
+// (role_rates) still wins. The rate follows the function in the shift: AL rate only as AL,
 // an AL working as MA gets the Senior rate. Fahrer and other functions: no level rate (as before).
 // shortcut: the rates are fixed here, not in Einstellungen; move them there when the Vergütungsordnung changes.
 var PAY_LEVELS = ['Schüler', 'Hand', 'Senior Hand', 'AL'];
@@ -239,7 +239,7 @@ function personCostRate(user, pos, date) {
     (pos ? personnelRate(pos) || null : null);
 }
 
-// ── Funktionen (migration 20261227): what someone can do, several per person; the app role (rights) stays one ──
+// Funktionen (migration 20261227): what someone can do, several per person; the app role (rights) stays one
 var PERSON_FUNCTIONS = ['Hand', 'Senior Hand', 'AL', 'Fahrer', 'Sprinter'];
 var _personFunctions = {}; // user id → functions, filled by loadPayLevels; a functions array on the user row itself wins
 function personFunctions(u) {
@@ -288,7 +288,7 @@ function personnelRate(key) {
   return row[p.func] || 0;
 }
 
-// ── STUNDENZETTEL CONSTANTS ──
+// Stundenzettel constants
 
 var STUNDEN_MONSTER_PRICE = 1.84;
 
@@ -298,7 +298,7 @@ var STUNDEN_DEPT_WAGES_DEFAULT = {
   'MA für Auf-/ Abbau': 17
 };
 
-// ── HELPER FUNCTIONS ──
+// Helper functions
 
 
 // schicht in tag/nacht/sonntag/feiertag aufteilen (für zenjob/rockit)

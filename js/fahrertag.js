@@ -1,11 +1,11 @@
 /**
- * Fahrertag (Patryk 02.12.2026, Briefing B4): drivers enter their own day in the tab „Fahrten“, the same day and while driving:
+ * Fahrertag: drivers enter their own day in the tab „Fahrten“, the same day and while driving:
  * start, stops (place, an, ab), Feierabend and the vehicle. Stored as their own shift (function Fahrer) with
  * shifts.stops / shifts.vehicle (migration 20261229); it counts once Daniel or Sonja („Gibt Fahrertage frei“) approved it.
  * The Protokoll's driver hours are not used here (a placeholder there).
  */
 
-// ── Pure helpers (tested in tests/fahrertag.test.js) ──
+// Pure helpers (tested in tests/fahrertag.test.js)
 function fahrNow(d) { d = d || new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
 // "Lager → Estrel → Messe"
@@ -63,7 +63,7 @@ function fahrTimelineHtml(s) {
   }).join('') + '</ol>';
 }
 
-// ── Tab „Fahrten“: own days for drivers, the list to approve for „Gibt Fahrertage frei“ ──
+// Tab „Fahrten“: own days for drivers, the list to approve for „Gibt Fahrertage frei“
 var _fahrApprover; // undefined = not asked yet this login
 
 function fahrIsDriver() {
@@ -159,7 +159,7 @@ async function fahrApprove(id) {
   renderFahrten();
 }
 
-// ── Sheet: one day with stops ──
+// Sheet: one day with stops
 var _fahr = null; // { id, date, approved, stops: [{place, from, to}] }
 
 function fahrSheet() {

@@ -1,5 +1,5 @@
 // Pure decisions for auto-deregister (no Deno/Node APIs → testable with `node --test`)
-// ── Automatische Abmeldung (migration 20261224, switch auto_deregister_enabled) ──
+// Automatische Abmeldung (migration 20261224, switch auto_deregister_enabled)
 // rows: inactivity_watch() [{user_id, name, since, due, stage}], sent: Set of 'user|stage|since' (inactivity_notices),
 // team: Personalteam user ids. → { pushes [{user_id, title, body, url, about, stage}], log [{user_id, stage, since}], deregister [ids] }
 // (about = the person the push is about).

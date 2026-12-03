@@ -28,8 +28,6 @@ var WP_ICON = {
   chevron: '<svg class="wp-ico wp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"/></svg>'
 };
 
-function wpEsc(s) { return escapeHtml(s == null ? '' : String(s)); }
-
 function wpParts(iso) {
   var p = iso.split('-').map(Number);
   return { y: p[0], m: p[1], d: p[2], dow: new Date(p[0], p[1] - 1, p[2]).getDay() };
@@ -96,8 +94,8 @@ function wpPeopleSummary(s) {
 function wpOpenPills(s) {
   if (s._orders && s._orders.length) return ''; // the Auftrag block shows how full it is (with the PL's number)
   return (s.open_slots || []).map(function(o) {
-    if (o.note === 'Anzahl offen') return '<span class="ui-pill ui-pill-warn">' + wpEsc(o.role) + ' fehlen</span>';
-    return '<span class="ui-pill ui-pill-warn">' + o.count + ' ' + wpEsc(o.role) + ' ' + (o.count === 1 ? 'fehlt' : 'fehlen') + '</span>';
+    if (o.note === 'Anzahl offen') return '<span class="ui-pill ui-pill-warn">' + escapeHtml(o.role) + ' fehlen</span>';
+    return '<span class="ui-pill ui-pill-warn">' + o.count + ' ' + escapeHtml(o.role) + ' ' + (o.count === 1 ? 'fehlt' : 'fehlen') + '</span>';
   }).join('');
 }
 
@@ -112,14 +110,14 @@ function wpStatusPill(s) {
   if (!s.change_status) return '';
   var f = Array.isArray(s.change_fields) ? s.change_fields : [];
   return '<span class="ui-pill ' + (s.change_status === 'neu' ? 'ui-pill-ok' : 'ui-pill-warn') + '"' +
-    (f.length ? ' title="Geändert: ' + wpEsc(f.join(', ')) + '"' : '') + '>' + wpEsc(wpStatusLabel(s)) + '</span>';
+    (f.length ? ' title="Geändert: ' + escapeHtml(f.join(', ')) + '"' : '') + '>' + escapeHtml(wpStatusLabel(s)) + '</span>';
 }
 
 function wpAvatars(people, max) {
   var shown = people.slice(0, max);
   return shown.map(function(p) {
-    var inner = wpEsc(wpInitials(p.label));
-    return '<span class="ui-avatar' + (p.isMe ? ' ui-avatar-me' : '') + '" title="' + wpEsc(p.label) + '">' + (typeof mitAvatarInner === 'function' ? mitAvatarInner(p.uid, inner) : inner) + '</span>';
+    var inner = escapeHtml(wpInitials(p.label));
+    return '<span class="ui-avatar' + (p.isMe ? ' ui-avatar-me' : '') + '" title="' + escapeHtml(p.label) + '">' + (typeof mitAvatarInner === 'function' ? mitAvatarInner(p.uid, inner) : inner) + '</span>';
   }).join('') + (people.length > max ? '<span class="ui-avatar wp-av-more">+' + (people.length - max) + '</span>' : '');
 }
 
@@ -132,25 +130,25 @@ function wpTeamLine(s) {
   if (!t.internal.length && !agency.length && !(s.open_slots || []).length) text = s.notes && /folgt/i.test(s.notes) ? 'Team folgt' : '';
   if (!text && !(s.open_slots || []).length) return '';
   return '<div class="wp-team">' + (t.internal.length ? '<span class="wp-avs">' + wpAvatars(t.internal, 4) + '</span>' : '') +
-    (text ? '<span class="wp-team-text">' + wpEsc(text) + '</span>' : '') + wpOpenPills(s) + '</div>';
+    (text ? '<span class="wp-team-text">' + escapeHtml(text) + '</span>' : '') + wpOpenPills(s) + '</div>';
 }
 
 // Full details shown when a row is expanded
 function wpDetails(s) {
-  var t = wpPeopleSummary(s), lines = function(x) { return x ? wpEsc(x).replace(/\n/g, '<br>') : ''; };
+  var t = wpPeopleSummary(s), lines = function(x) { return x ? escapeHtml(x).replace(/\n/g, '<br>') : ''; };
   var people = (s.plan_assignments || []).map(function(a) {
     var label = a.user_id ? (wpUserName(a.user_id) || a.name) : a.name, isMe = a.user_id && a.user_id === wpMe();
-    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + wpEsc(label) +
-      (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + wpEsc(a.role) + '</span>' : '') +
-      (a.note ? ' <span class="wp-chip-role">· ' + wpEsc(a.note) + '</span>' : '') + '</span>';
+    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + escapeHtml(label) +
+      (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + escapeHtml(a.role) + '</span>' : '') +
+      (a.note ? ' <span class="wp-chip-role">· ' + escapeHtml(a.note) + '</span>' : '') + '</span>';
   }).join('');
   var rest = wpWannRest(s), mat = planMaterialLines(s);
   return '<div class="wp-details">' +
-    (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(wpEsc).join('<br>') + '</div>' : '') +
+    (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(escapeHtml).join('<br>') + '</div>' : '') +
     (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + '</div>' : '') +
     (s.notes ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.truck + ' Fahrzeuge & Infos</div>' + lines(s.notes) + '</div>' : '') +
-    (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + wpEsc(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
-    (mat.length ? '<div class="wp-d-block"><div class="wp-d-label">Material</div>' + mat.map(wpEsc).join('<br>') + '</div>' : '') +
+    (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + escapeHtml(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
+    (mat.length ? '<div class="wp-d-block"><div class="wp-d-label">Material</div>' + mat.map(escapeHtml).join('<br>') + '</div>' : '') +
   '</div>';
 }
 
@@ -198,7 +196,7 @@ function wpInterestBlock(s) {
   var mine = wpMyInterest(s), call = 'event.stopPropagation(); wpToggleInterest(this, \'' + s.id + '\')';
   if (mine) {
     var vb = ((s._interest || []).find(function(r) { return r.user_id === wpMe(); }) || {}).vorbehalt;
-    return '<div class="wp-ord-action wp-int-action" onclick="event.stopPropagation()">' + wpMeldungPill(mine) + (vb ? '<span class="ui-sub">' + wpEsc(vb) + '</span>' : '') +
+    return '<div class="wp-ord-action wp-int-action" onclick="event.stopPropagation()">' + wpMeldungPill(mine) + (vb ? '<span class="ui-sub">' + escapeHtml(vb) + '</span>' : '') +
       (mine === 'offen' ? '<button type="button" class="ord-textbtn" onclick="' + call + '">Zurückziehen</button>' : '') + '</div>';
   }
   if (!wpCanApply(s, wpMe(), localDateStr(), wpWho())) return '';
@@ -206,8 +204,8 @@ function wpInterestBlock(s) {
   return '<div class="wp-ord-action wp-int-action"><button type="button" class="wp-ord-apply" onclick="' + call + '">Ich kann</button></div>';
 }
 
-// ── Absagen: "Ich kann doch nicht" on an own shift (plan_cancellations). _wpCancels = { 'weekId|key': status } of my
-// own Absagen; null while the table is missing or could not be read → no button at all ──
+// Absagen: "Ich kann doch nicht" on an own shift (plan_cancellations). _wpCancels = { 'weekId|key': status } of my
+// own Absagen; null while the table is missing or could not be read → no button at all
 var _wpCancels = null;
 async function wpLoadMyCancels() {
   var me = wpMe();
@@ -224,7 +222,7 @@ function wpCanCancel(s, me, today) {
 }
 function wpCancelSoon(date, today) { return date <= wpAddDays(today, 1); }
 // Who hears about an Absage first: the AL of the shift (they run the site); Daniel (Planung) when you are the AL or
-// none is named. Never the PL (Jenni, 25.11.2026).
+// none is named. Never the PL.
 function wpCancelContact(s, me) {
   var al = ((s && s.plan_assignments) || []).find(function(a) { return a.role === 'AL' && a.user_id !== me && a.name; });
   return al ? { role: 'AL', name: al.name } : { role: 'Planung', name: 'Daniel' };
@@ -238,7 +236,7 @@ function wpCancelBlock(s) {
   var who = wpCancelContact(s, wpMe());
   if (st === 'offen')
     return '<div class="wp-ord-action wp-cancel-action" onclick="event.stopPropagation()"><span class="ord-pill ord-pill-danger">Abgesagt · wartet auf Ersatz</span>' +
-      (who ? '<span class="ui-sub">' + wpEsc(who.name) + ' (' + who.role + ') Bescheid geben</span>' : '') +
+      (who ? '<span class="ui-sub">' + escapeHtml(who.name) + ' (' + who.role + ') Bescheid geben</span>' : '') +
       '<button type="button" class="ord-textbtn" onclick="' + call('wpWithdrawCancel') + '">Zurückziehen</button></div>';
   if (st === 'erledigt') return '<div class="wp-ord-action wp-cancel-action"><span class="ord-pill ord-pill-muted">Abgesagt · erledigt</span></div>';
   if (!wpCanCancel(s, wpMe(), localDateStr())) return '';
@@ -282,7 +280,7 @@ async function wpWithdrawCancel(btn, shiftId) {
 // Admin always, everyone else (PL included) only when "Sieht Bewerbungen" is switched on for them
 function wpSeesInterest() { return (typeof userRole !== 'undefined' && userRole === 'Admin') || !!window.currentUserSeesInterest; }
 
-// ── „Mit Vorbehalt“ (Jenni, 25.11.2026): after „Ich kann“ an optional limit (only until / only from), shown to whoever decides ──
+// „Mit Vorbehalt“: after „Ich kann“ an optional limit (only until / only from), shown to whoever decides
 // kind null → no limit (null); a bad time → undefined
 function wpVorbehalt(kind, time) {
   if (!kind) return null;
@@ -328,7 +326,7 @@ async function wpToggleInterest(btn, shiftId, vorbehalt) {
   wpRenderWeek();
 }
 
-// ── Verfügbarkeit: unlocked people block days; no row = available (table availability) ──
+// Verfügbarkeit: unlocked people block days; no row = available (table availability)
 var WP_AVAIL_LEVELS = { nein: { label: 'geht nicht', mark: '✕' }, notfall: { label: 'nur im Notfall', mark: '!' } };
 var WP_AVAIL_WEEKS = 8;
 
@@ -384,7 +382,7 @@ function wpAvailDayHtml(day, today) {
   var lv = wpAvailRows[day] || '', meta = WP_AVAIL_LEVELS[lv], p = wpParts(day), past = day < today;
   var label = WP_WEEKDAYS_LONG[p.dow] + ', ' + p.d + '.' + p.m + '.: ' + (meta ? meta.label : 'verfügbar') + (past ? ' (vorbei)' : '');
   return '<button type="button" class="wp-av-day' + (lv ? ' wp-av-' + lv : past ? '' : ' wp-av-frei') + (day === today ? ' wp-av-today' : '') + '" data-day="' + day + '"' +
-    (past ? ' disabled' : ' onclick="wpToggleAvail(\'' + day + '\')"') + ' aria-label="' + wpEsc(label) + '">' +
+    (past ? ' disabled' : ' onclick="wpToggleAvail(\'' + day + '\')"') + ' aria-label="' + escapeHtml(label) + '">' +
     '<span class="wp-av-dow">' + WP_WEEKDAYS[p.dow] + '</span><span class="wp-av-num">' + p.d + '</span>' +
     '<span class="wp-av-mark" aria-hidden="true">' + (meta ? meta.mark : past ? '' : '✓') + '</span></button>';
 }
@@ -476,7 +474,7 @@ async function wpRenderAvailGrid(monday) {
       var x = wpParts(d);
       return '<th scope="col">' + WP_WEEKDAYS[x.dow] + '<br>' + x.d + '.' + x.m + '.</th>';
     }).join('') + '</tr></thead><tbody>' + rows.map(function(row) {
-      return '<tr><th scope="row">' + wpEsc(row.name) + '</th>' + row.cells.map(function(lv) {
+      return '<tr><th scope="row">' + escapeHtml(row.name) + '</th>' + row.cells.map(function(lv) {
         var meta = WP_AVAIL_LEVELS[lv];
         return meta ? '<td class="wp-av-' + lv + '" title="' + meta.label + '"><span aria-hidden="true">' + meta.mark + '</span><span class="sr-only">' + meta.label + '</span></td>'
                     : '<td class="wp-av-frei" title="verfügbar"><span aria-hidden="true">✓</span><span class="sr-only">verfügbar</span></td>';
@@ -498,13 +496,13 @@ function wpRow(s, opts) {
   var tc = wpTimeCol(s), mine = wpMyAssignment(s), head = planShiftHeading(s);
   var sub = [head && head !== s.venue ? head : null, s.ap ? 'PL ' + s.ap : null].filter(Boolean).join(' · ');
   return '<div class="ui-row' + (mine ? ' ui-row-me' : '') + '" data-sid="' + s.id + '" onclick="wpToggle(this)" role="button" tabindex="0" aria-expanded="false">' +
-    '<div class="wp-time' + (tc.fuzzy ? ' wp-time-fuzzy' : '') + '"><b>' + wpEsc(tc.big) + '</b><span>' + wpEsc(tc.small) + '</span></div>' +
+    '<div class="wp-time' + (tc.fuzzy ? ' wp-time-fuzzy' : '') + '"><b>' + escapeHtml(tc.big) + '</b><span>' + escapeHtml(tc.small) + '</span></div>' +
     '<div class="wp-main">' +
-      '<div class="wp-head"><div class="wp-venue">' + (s.color ? '<span class="wp-dot" style="background:' + wpEsc(s.color) + '"></span>' : '') + wpEsc(s.venue || '—') +
+      '<div class="wp-head"><div class="wp-venue">' + (s.color ? '<span class="wp-dot" style="background:' + escapeHtml(s.color) + '"></span>' : '') + escapeHtml(s.venue || '—') +
         // A blue row is an Angebot (planer.js, the plan colours): say so, a dot alone does not tell people it may still fall away
         (s.color && typeof plKindOfColor === 'function' && plKindOfColor(s.color) === 'angebot' ? ' <span class="ui-pill ui-pill-info wp-angebot">Angebot</span>' : '') + '</div>' +
-        '<div class="wp-badges">' + wpStatusPill(s) + (mine ? '<span class="ui-pill ui-pill-info">Du' + (mine.role && mine.role !== 'MA' ? ' · ' + wpEsc(mine.role) : '') + '</span>' : '') + WP_ICON.chevron + '</div></div>' +
-      (opts.showDate ? '<div class="wp-sub">' + wpDayLabel(s.date) + (sub ? ' · ' + wpEsc(sub) : '') + '</div>' : (sub ? '<div class="wp-sub">' + wpEsc(sub) + '</div>' : '')) +
+        '<div class="wp-badges">' + wpStatusPill(s) + (mine ? '<span class="ui-pill ui-pill-info">Du' + (mine.role && mine.role !== 'MA' ? ' · ' + escapeHtml(mine.role) : '') + '</span>' : '') + WP_ICON.chevron + '</div></div>' +
+      (opts.showDate ? '<div class="wp-sub">' + wpDayLabel(s.date) + (sub ? ' · ' + escapeHtml(sub) : '') + '</div>' : (sub ? '<div class="wp-sub">' + escapeHtml(sub) + '</div>' : '')) +
       wpTeamLine(s) +
       wpDetails(s) +
       (s._orders || []).map(function(o) { return wpOrderBlock(o, s); }).join('') +
@@ -533,12 +531,12 @@ function wpHero(s) {
   return '<div class="wp-hero-label">Nächster Einsatz · ' + when + '</div>' +
     '<div class="ui-hero" onclick="wpToggle(this)" role="button" tabindex="0" aria-expanded="false">' +
       '<div class="wp-head"><div class="wp-hero-date">' + wpDayLabel(s.date) + '</div><div class="wp-badges">' + wpStatusPill(s) +
-        '<span class="ui-pill ui-pill-info">Du' + (mine && mine.role && mine.role !== 'MA' ? ' · ' + wpEsc(mine.role) : '') + '</span></div></div>' +
-      '<div class="wp-hero-time">' + wpEsc(tc.big) + (tc.small ? ' <span>' + wpEsc(tc.small) + '</span>' : '') + '</div>' +
-      '<div class="wp-hero-venue">' + wpEsc(s.venue || '—') + (head && head !== s.venue ? ' · ' + wpEsc(head) : '') + '</div>' +
-      (addr ? '<div class="wp-sub">' + WP_ICON.pin + ' ' + wpEsc(addr) + '</div>' : '') +
+        '<span class="ui-pill ui-pill-info">Du' + (mine && mine.role && mine.role !== 'MA' ? ' · ' + escapeHtml(mine.role) : '') + '</span></div></div>' +
+      '<div class="wp-hero-time">' + escapeHtml(tc.big) + (tc.small ? ' <span>' + escapeHtml(tc.small) + '</span>' : '') + '</div>' +
+      '<div class="wp-hero-venue">' + escapeHtml(s.venue || '—') + (head && head !== s.venue ? ' · ' + escapeHtml(head) : '') + '</div>' +
+      (addr ? '<div class="wp-sub">' + WP_ICON.pin + ' ' + escapeHtml(addr) + '</div>' : '') +
       wpTeamLine(s) +
-      (s.ap ? '<div class="wp-sub">PL ' + wpEsc(s.ap) + '</div>' : '') +
+      (s.ap ? '<div class="wp-sub">PL ' + escapeHtml(s.ap) + '</div>' : '') +
       (typeof voBlockHtml === 'function' ? voBlockHtml(s) : (typeof mcButtonHtml === 'function' ? mcButtonHtml(s, 'wp-prot-wide') : '')) +
       '<div class="wp-more">Details ' + WP_ICON.chevron + '</div>' +
       wpDetails(s) +
@@ -750,7 +748,7 @@ async function wpRenderMine() {
   });
 }
 
-// ── Calendar subscription: feed URL of the Edge Function calendar-feed (token = app_users.calendar_token) ──
+// Calendar subscription: feed URL of the Edge Function calendar-feed (token = app_users.calendar_token)
 function wpCalendarUrls(supabaseUrl, token) {
   if (!token) return null;
   var https = supabaseUrl + '/functions/v1/calendar-feed?t=' + token + '.ics';
@@ -876,7 +874,7 @@ async function wpRenderWeek() {
   var none = Promise.resolve({ data: [], error: null }); // virtual week: nothing from the scheduler yet
   var [res, iq, slots] = await Promise.all([
     week._virtual ? none : supabaseClient.from('plan_shifts').select('*, plan_assignments(*)').eq('week_id', week.id).order('date').order('sort'),
-    week._virtual ? none : supabaseClient.from('plan_shift_interest').select('*').eq('week_id', week.id), // '*': vorbehalt only after migration jenni_runde_3
+    week._virtual ? none : supabaseClient.from('plan_shift_interest').select('*').eq('week_id', week.id), // '*': the vorbehalt column only exists after its migration
     wpLoadSlots(),
     wpLoadMyCancels()
   ]);
@@ -904,7 +902,7 @@ async function wpRenderWeek() {
   var gone = (week.removed || []).filter(function(r) { return r.kind !== 'unassigned'; });
   if (gone.length) {
     html += '<div class="wp-removed"><div class="wp-removed-title">Entfallen seit dem letzten Stand</div>' +
-      gone.map(function(r) { return '<div>' + wpDayLabel(r.date) + ' · ' + wpEsc(r.venue) + (planShiftHeading(r) ? ' – ' + wpEsc(planShiftHeading(r)) : '') + '</div>'; }).join('') + '</div>';
+      gone.map(function(r) { return '<div>' + wpDayLabel(r.date) + ' · ' + escapeHtml(r.venue) + (planShiftHeading(r) ? ' – ' + escapeHtml(planShiftHeading(r)) : '') + '</div>'; }).join('') + '</div>';
   }
   Object.keys(Object.assign({}, byDay, orderByDay)).sort().forEach(function(d) {
     var p = wpParts(d), list = byDay[d] || [], orders = orderByDay[d] || [], n = list.length + orders.length;
@@ -925,7 +923,7 @@ function wpStartProtokoll(shiftId) {
   });
 }
 
-// ── Aufträge (order_slots): "Ich kann" on phases from the Auftragsbestätigungen; the planner decides in "Planen" (planer.js) ──
+// Aufträge (order_slots): "Ich kann" on phases from the Auftragsbestätigungen; the planner decides in "Planen" (planer.js)
 var _wpSlots = null; // last order_slots() result; null = not loaded / failed
 
 async function wpLoadSlots() {
@@ -960,10 +958,10 @@ function wpOrderBlock(slot, planShift) {
       ? '<button type="button" class="wp-ord-apply" onclick="event.stopPropagation(); wpOrderApply(' + args + ', true)">Ich kann</button>' : '';
   var chips = (count ? '<details class="ord-chip-d"><summary class="ord-chip">Material <b>' + count + '</b></summary><div class="ord-chip-body">' +
       mats.map(function(g) {
-        return '<div class="ord-group">' + wpEsc(g.group) + '</div><ul class="ord-items">' + (g.items || []).map(function(it) {
-          return '<li><b>' + wpEsc(it.qty) + '×</b> ' + wpEsc(it.name) + '</li>'; }).join('') + '</ul>';
+        return '<div class="ord-group">' + escapeHtml(g.group) + '</div><ul class="ord-items">' + (g.items || []).map(function(it) {
+          return '<li><b>' + escapeHtml(it.qty) + '×</b> ' + escapeHtml(it.name) + '</li>'; }).join('') + '</ul>';
       }).join('') + '</div></details>' : '') +
-    (slot.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + wpEsc(slot.notes).replace(/\n/g, '<br>') + '</div></details>' : '');
+    (slot.notes ? '<details class="ord-chip-d"><summary class="ord-chip">Hinweise</summary><div class="ord-chip-body">' + escapeHtml(slot.notes).replace(/\n/g, '<br>') + '</div></details>' : '');
   return '<div class="wp-ord-block" onclick="event.stopPropagation()">' +
     '<div class="wp-ord-head"><span class="wp-ord-tag">Auftrag</span><span class="wp-ord-meta">' + WP_PHASE[slot.phase] + ' · ' + slot.needed + ' MA</span>' + status + '</div>' +
     (chips ? '<div class="ord-chips wp-ord-chips">' + chips + '</div>' : '') +
@@ -974,11 +972,11 @@ function wpOrderBlock(slot, planShift) {
 // Phase without an entry in the weekly plan: its own row
 function wpOrderCard(slot, opts) {
   return '<div class="ui-row wp-ord-row">' +
-    '<div class="wp-time"><b>' + wpEsc(wpSlotTime(slot.start_at) || '—') + '</b><span>' + WP_PHASE[slot.phase] + '</span></div>' +
+    '<div class="wp-time"><b>' + escapeHtml(wpSlotTime(slot.start_at) || '—') + '</b><span>' + WP_PHASE[slot.phase] + '</span></div>' +
     '<div class="wp-main">' +
-      '<div class="wp-head"><div class="wp-venue">' + wpEsc(ordVenueLabel(slot.title) || '—') + '</div></div>' +
+      '<div class="wp-head"><div class="wp-venue">' + escapeHtml(ordVenueLabel(slot.title) || '—') + '</div></div>' +
       '<div class="wp-sub">' + (opts && opts.showDate ? wpDayLabel(ordSlotDate(slot)) + ' · ' : '') +
-        wpEsc([slot.name, slot.room].filter(Boolean).join(' · ')) + '</div>' +
+        escapeHtml([slot.name, slot.room].filter(Boolean).join(' · ')) + '</div>' +
       wpOrderBlock(slot, null) +
     '</div></div>';
 }
@@ -1002,9 +1000,9 @@ async function wpOrderApply(jobNo, phase, on, vorbehalt) {
   if (wpView === 'all') wpRenderWeek(); else if (wpView === 'mine') wpRenderMine();
 }
 
-// ── IMPORT ──
+// Import
 
-// ── PLAN-POSTFACH: PDFs that poll-plan-inbox took from the app's mailbox, waiting for PL/Admin ──
+// PLAN-POSTFACH: PDFs that poll-plan-inbox took from the app's mailbox, waiting for PL/Admin
 var wpInboxRows = [];
 var wpInboxPolled = 0;
 
@@ -1030,7 +1028,7 @@ async function wpRenderInbox() {
   wpInboxRows = r.data || [];
   box.innerHTML = wpInboxRows.map(function(x) {
     return '<div class="ui-card" style="margin-bottom:10px;"><div class="wp-card-title">Neuer Plan per Mail</div>' +
-      '<div class="wp-sub" style="margin-bottom:10px;">' + wpEsc(x.file_name) + ' · ' + wpEsc(new Date(x.received_at).toLocaleDateString('de-DE')) + '</div>' +
+      '<div class="wp-sub" style="margin-bottom:10px;">' + escapeHtml(x.file_name) + ' · ' + escapeHtml(new Date(x.received_at).toLocaleDateString('de-DE')) + '</div>' +
       '<button class="btn" data-id="' + x.id + '" onclick="wpInboxOpen(this.dataset.id)">Prüfen</button> ' +
       '<button class="btn" data-id="' + x.id + '" onclick="wpInboxDiscard(this.dataset.id)">Verwerfen</button></div>';
   }).join('');
@@ -1178,7 +1176,7 @@ function wpChecksHtml(checks) {
   var shown = checks.slice(0, 15);
   return '<div class="ui-card wp-check"><div class="wp-card-title">Bitte prüfen <span class="wp-sub-inline">' + checks.length + (checks.length === 1 ? ' Hinweis' : ' Hinweise') + '</span></div>' +
     '<div class="wp-sub" style="margin-bottom:8px;">Nur Hinweise, speichern geht trotzdem. Zeiten liest die App aus „Wann“ und den Notizen an den Namen.</div>' +
-    shown.map(function(c) { return '<div class="wp-check-row"><span class="ui-pill wp-check-' + c.kind + '">' + WP_CHECK_LABEL[c.kind] + '</span> ' + wpEsc(c.text) + '</div>'; }).join('') +
+    shown.map(function(c) { return '<div class="wp-check-row"><span class="ui-pill wp-check-' + c.kind + '">' + WP_CHECK_LABEL[c.kind] + '</span> ' + escapeHtml(c.text) + '</div>'; }).join('') +
     (checks.length > shown.length ? '<div class="wp-sub">… und ' + (checks.length - shown.length) + ' weitere.</div>' : '') + '</div>';
 }
 
@@ -1208,10 +1206,10 @@ function wpRenderImport() {
     var pool = r.pl ? active.filter(function(u) { return ['PL', 'Admin', 'Buchhaltung'].indexOf(u.role) !== -1; }) : active;
     var cands = r.candidates.map(function(id) { return pool.find(function(u) { return u.id === id; }); }).filter(Boolean);
     var rest = pool.filter(function(u) { return r.candidates.indexOf(u.id) === -1; });
-    var opt = function(u) { return '<option value="' + u.id + '">' + wpEsc(u.full_name) + '</option>'; };
+    var opt = function(u) { return '<option value="' + u.id + '">' + escapeHtml(u.full_name) + '</option>'; };
     return '<label class="wp-map">' +
-      '<span class="wp-map-name">„' + wpEsc(r.name) + '“' + (r.pl ? ' <small>(PL)</small>' : '') + ' <small>' + r.count + '×</small></span>' +
-      '<select class="meta-input" data-alias="' + wpEsc(k) + '">' +
+      '<span class="wp-map-name">„' + escapeHtml(r.name) + '“' + (r.pl ? ' <small>(PL)</small>' : '') + ' <small>' + r.count + '×</small></span>' +
+      '<select class="meta-input" data-alias="' + escapeHtml(k) + '">' +
         '<option value="">Nicht zuordnen (nur Name)</option>' +
         (cands.length ? '<optgroup label="Vorschläge">' + cands.map(opt).join('') + '</optgroup>' : '') +
         '<optgroup label="Alle">' + rest.map(opt).join('') + '</optgroup>' +
@@ -1233,9 +1231,9 @@ function wpRenderImport() {
   document.getElementById('wp-import-body').innerHTML =
     '<div class="ui-card">' +
       '<div class="wp-hero-date">KW ' + p.kw + ' <span class="wp-sub-inline">' + wpDayLabel(p.weekStart) + ' – ' + wpDayLabel(p.weekEnd) + '</span></div>' +
-      '<div class="wp-sub">' + p.shifts.length + ' Einsätze aus „' + wpEsc(wpImport.fileName) + '“. Telefonnummern werden nicht gespeichert.</div>' +
+      '<div class="wp-sub">' + p.shifts.length + ' Einsätze aus „' + escapeHtml(wpImport.fileName) + '“. Telefonnummern werden nicht gespeichert.</div>' +
       diffInfo +
-      (p.warnings.length ? '<div class="wp-warn-text">' + p.warnings.map(wpEsc).join('<br>') + '</div>' : '') +
+      (p.warnings.length ? '<div class="wp-warn-text">' + p.warnings.map(escapeHtml).join('<br>') + '</div>' : '') +
     '</div>' +
     wpChecksHtml(checks) +
     (names.length ? '<div class="ui-card"><div class="wp-card-title">Namen zuordnen</div>' +

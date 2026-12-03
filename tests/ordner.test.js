@@ -172,7 +172,7 @@ test('pdfFallbackHtml: when pdf.js fails only a download link is offered — nev
   assert.ok(!/docs\.google\.com/.test(fs.readFileSync(path.join(__dirname, '../js/ordner.js'), 'utf8')));
 });
 
-// ── Role RLS task 3 ──
+// Role RLS task 3
 function stubSb(rows) {
   const calls = [];
   const mk = (table) => {
@@ -223,7 +223,7 @@ test('renderOrdnerEinsaetze: AL name from directory; protocols queried for offic
   }
 });
 
-// ── Auftragsbestätigung im Ordner-Formular ──
+// Auftragsbestätigung im Ordner-Formular
 const ALS = [
   { id: 'u1', full_name: 'Max Mustermann', role: 'AL', is_active: true },
   { id: 'u2', full_name: 'Ana Lopez', role: 'MA', role_rates: [{ role: 'AL' }], is_active: true },

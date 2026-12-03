@@ -1,4 +1,4 @@
-/* ══ "Meine Stunden": the person's hours of one billing period, read from the server ══
+/* "Meine Stunden": the person's hours of one billing period, read from the server
    Hours of MA and AL come in by themselves from the protocol of their AL (shifts with protocol_id); typing them in
    (the week editor, stundenzettel.js) is only the fallback for a job without a protocol. So this screen shows what is
    there, what is still missing ("Protokoll kommt noch") and the money/limit — not an empty form.
@@ -63,7 +63,7 @@ function meineDayLabel(iso) {
   return { dow: MEINE_DOW[new Date(Date.UTC(p[0], p[1] - 1, p[2], 12)).getUTCDay()], dm: iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' };
 }
 
-/* ── DOM part ── */
+/* DOM part */
 
 var _meineKey = null, _meineSeq = 0;
 
@@ -77,18 +77,16 @@ function meineStep(delta) {
   renderMeine();
 }
 
-function meineEsc(t) { return typeof escapeHtml === 'function' ? escapeHtml(t) : String(t); }
-
 function meineRowHtml(r) {
   var d = meineDayLabel(r.date);
   var day = '<div class="meine-day"><span>' + d.dow + '</span><b>' + d.dm + '</b></div>';
   if (r.pending) {
-    return '<div class="meine-row meine-pending">' + day + '<div class="meine-main"><div class="meine-place">' + meineEsc(r.place || 'Einsatz') + '</div>' +
+    return '<div class="meine-row meine-pending">' + day + '<div class="meine-main"><div class="meine-place">' + escapeHtml(r.place || 'Einsatz') + '</div>' +
       '<div class="meine-sub">Protokoll kommt noch – die Stunden erscheinen hier, sobald dein AL es schickt</div></div></div>';
   }
   var sub = [r.von && r.bis ? r.von + '–' + r.bis : '', r.pause ? r.pause + ' min Pause' : 'ohne Pause', r.al ? 'AL ' + r.al : ''].filter(Boolean).join(', ');
-  return '<div class="meine-row">' + day + '<div class="meine-main"><div class="meine-place">' + meineEsc(r.place || (r.source === 'selbst' ? 'Selbst eingetragen' : 'Einsatz')) + '</div>' +
-    '<div class="meine-sub">' + meineEsc(sub) + '</div></div>' +
+  return '<div class="meine-row">' + day + '<div class="meine-main"><div class="meine-place">' + escapeHtml(r.place || (r.source === 'selbst' ? 'Selbst eingetragen' : 'Einsatz')) + '</div>' +
+    '<div class="meine-sub">' + escapeHtml(sub) + '</div></div>' +
     '<div class="meine-end"><b>' + meineHours(r.mins) + ' h</b><span class="' + (r.source === 'selbst' ? 'meine-src-self' : 'meine-src-prot') + '">' +
     (r.source === 'selbst' ? 'selbst' : 'Protokoll') + '</span></div></div>';
 }
@@ -137,8 +135,8 @@ async function renderMeine() {
     var m = heuteMonthModel(sum.rows[0] || null, typeof mitDefaultLimit === 'function' ? mitDefaultLimit(user) : null, range, today);
     if (m.pay != null) money = '<div class="meine-stat"><b>' + payLabel(m.pay) + '</b><span>Verdienst</span></div>';
     if (m.pct != null) money += '<div class="meine-limit"><div class="w-month-bar w-month-' + m.level + '"><i style="width:' + Math.min(100, m.pct) + '%"></i></div>' +
-      '<div class="w-month-limit">' + (m.level === 'over' ? 'Über deiner Verdienstgrenze von ' + heuteEuro(m.limit) + ' – sag bitte im Büro Bescheid.'
-        : m.pct + ' % von ' + heuteEuro(m.limit) + ', noch ' + heuteEuro(m.left) + ' frei') + '</div></div>';
+      '<div class="w-month-limit">' + (m.level === 'over' ? 'Über deiner Verdienstgrenze von ' + fmtEuro(m.limit) + ' – sag bitte im Büro Bescheid.'
+        : m.pct + ' % von ' + fmtEuro(m.limit) + ', noch ' + fmtEuro(m.left) + ' frei') + '</div></div>';
   }
   var pending = rows.length - done.length;
   var html = '<div class="meine-sum"><div class="meine-total"><b>' + meineHours(mins) + '</b><span>Stunden</span></div>' +
@@ -179,7 +177,7 @@ async function meinePdf() {
   } finally { _meinePdfBusy = false; }
 }
 
-// "Ich": who is logged in on top, the personal links at the bottom (they used to sit in the "Mehr" drawer)
+// "Ich": who is logged in on top, the personal links at the bottom
 function meineLinkRows(role, isAdmin) {
   var rows = [];
   if (['AL', 'PL', 'Admin'].indexOf(role) !== -1) rows.push({ label: 'Meine Protokolle', sub: 'gesendet und in Arbeit', icon: 'clipboard', call: "selectMode('dashboard', 'prot')" });
@@ -197,11 +195,11 @@ function renderMeineFrame() {
   if (!currentUser) return;
   var name = currentUser.full_name || '', ini = name.trim().split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase();
   var roleNames = { MA: 'Mitarbeiter', AL: 'Aufbauleitung', PL: 'Projektleitung', Buchhaltung: 'Buchhaltung', Admin: 'Admin', Gast: 'Gast' };
-  if (me) me.innerHTML = '<span class="meine-av">' + meineEsc(ini) + '</span><div><b>' + meineEsc(name) + '</b><span>' + meineEsc(roleNames[userRole] || userRole) + '</span></div>';
+  if (me) me.innerHTML = '<span class="meine-av">' + escapeHtml(ini) + '</span><div><b>' + escapeHtml(name) + '</b><span>' + escapeHtml(roleNames[userRole] || userRole) + '</span></div>';
   var isAdmin = typeof viewAsIsAdmin === 'function' && viewAsIsAdmin();
   if (links) links.innerHTML = '<div class="w-label">Mehr für dich</div>' + meineLinkRows(userRole, isAdmin).map(function(r) {
     return '<button type="button" class="meine-link" onclick="' + r.call + '"><span class="meine-link-ico">' + uiIcon(r.icon) + '</span>' +
-      '<span class="meine-link-main"><b>' + meineEsc(r.label) + '</b>' + (r.sub ? '<small>' + meineEsc(r.sub) + '</small>' : '') + '</span>' +
+      '<span class="meine-link-main"><b>' + escapeHtml(r.label) + '</b>' + (r.sub ? '<small>' + escapeHtml(r.sub) + '</small>' : '') + '</span>' +
       '<span class="meine-link-arrow" aria-hidden="true">›</span></button>';
   }).join('');
 }

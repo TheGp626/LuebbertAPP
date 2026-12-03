@@ -3,7 +3,7 @@
 // Nothing personal leaves the phone: scrubText masks quoted values, names in Postgres details, emails,
 // phone numbers and long digit runs. Only the user id (server side), role and action names go along.
 
-// ── Pure helpers (tested in tests/errors.test.js) ──
+// Pure helpers (tested in tests/errors.test.js)
 
 var SCRUB_MASK = '‹x›';
 
@@ -92,7 +92,7 @@ function errQueuePut(queue, entry, cap) {
   return q.length > cap ? q.slice(q.length - cap) : q;
 }
 
-// ── Runtime (only in a browser) ──
+// Runtime (only in a browser)
 
 var ERR_QUEUE_KEY = 'luebbert-err-queue';
 var ERR_SESSION_MAX = 20;

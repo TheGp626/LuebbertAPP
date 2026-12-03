@@ -23,7 +23,7 @@ begin
   insert into public.order_staffing (job_no, staff_setup, staff_teardown) values ('99-9999.01', 3, 2), ('99-9999.02', 1, 0);
   insert into public.order_applications (job_no, phase, user_id) values ('99-9999.01', 'setup', v_ma2);
 
-  -- ── MA ──
+  -- MA
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;
   insert into public.order_applications (job_no, phase, user_id, decided_by, decided_at, created_at)
@@ -55,7 +55,7 @@ begin
   exception when insufficient_privilege then ok := true; end;
   if not ok then raise exception 'MA reads order_parsed'; end if;
 
-  -- ── Gast ──
+  -- Gast
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', v_gast, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -65,7 +65,7 @@ begin
   select count(*) into n from public.order_slots();
   if n <> 0 then raise exception 'Gast sees slots'; end if;
 
-  -- ── PL ──
+  -- PL
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', v_pl, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -79,7 +79,7 @@ begin
   select * into r from public.order_slots() where job_no = '99-9999.01';
   if r.accepted <> 1 or r.accepted_ids <> array[v_ma] or not r.link_set or r.link_key <> 'k1' then raise exception 'order_slots for PL wrong: %', row_to_json(r); end if;
 
-  -- ── MA can't withdraw an accepted application ──
+  -- MA can't withdraw an accepted application
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', v_ma, 'role', 'authenticated')::text, true);
   set local role authenticated;

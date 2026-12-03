@@ -1,5 +1,5 @@
-/* ══ UI design layer (redesign 2026-10): tokens + shared components in the Wochenplan look.
-   Loaded after style.css. Modules move over to these classes one sub-project at a time. ══ */
+/* UI design layer: tokens + shared components in the Wochenplan look.
+   Loaded after style.css. Modules move over to these classes one sub-project at a time. */
 
 :root {
   --info: var(--accent-text); --info-bg: var(--accent-bg);
@@ -12,7 +12,7 @@
 [data-theme="dark"] { --warn: #f2b85c; --warn-bg: #3a2a0c; --ok: #9fd06a; --ok-bg: #1e3310; --danger: #f08080; --danger-bg: #3a1616; }
 @media(prefers-color-scheme:dark) { [data-theme="auto"] { --warn: #f2b85c; --warn-bg: #3a2a0c; --ok: #9fd06a; --ok-bg: #1e3310; --danger: #f08080; --danger-bg: #3a1616; } }
 
-/* ── Type ── */
+/* Type */
 .ui-title { font-size: 22px; font-weight: 700; line-height: 1.2; margin: 0; }
 .ui-num { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ui-num span { font-size: 15px; font-weight: 500; color: var(--text2); }
@@ -20,14 +20,14 @@
 .ui-sub { font-size: 13px; color: var(--text2); line-height: 1.4; }
 .ui-label { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: none; letter-spacing: 0; margin: 18px 2px 8px; }
 
-/* ── Surfaces ── */
+/* Surfaces */
 .ui-card { background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--r-card); padding: 14px; margin-bottom: 10px; }
 .ui-hero { background: var(--bg2); border: 1.5px solid var(--accent); border-radius: var(--r-hero); padding: 16px; cursor: pointer; }
 .ui-row { display: flex; gap: 12px; background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--r-card); padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
 .ui-row:active, .ui-hero:active { background: var(--bg3); }
 .ui-row-me { border: 1.5px solid var(--accent); padding: 11px 13px; }
 
-/* ── Buttons ── */
+/* Buttons */
 .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 16px; border: 0.5px solid var(--border2); border-radius: var(--r-control); background: var(--bg); color: var(--text); font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; }
 .ui-btn:active { background: var(--bg3); }
 .ui-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--w-on-accent, #fff); }
@@ -38,7 +38,7 @@
 .ui-icon-btn:active { background: var(--bg3); }
 .ui-ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
-/* ── Form fields ── */
+/* Form fields */
 .ui-field { display: block; margin-bottom: 12px; text-align: left; }
 .ui-field > span { display: block; font-size: 13px; color: var(--text2); margin-bottom: 4px; }
 .ui-field input, .ui-field select, .ui-field textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 0.5px solid var(--border2); border-radius: var(--r-control); background: var(--bg); color: var(--text); font-size: 16px; box-sizing: border-box; }
@@ -46,7 +46,7 @@
 .ui-combo-list { max-height: 200px; -webkit-overflow-scrolling: touch; }
 .ui-field input:focus, .ui-field select:focus, .ui-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 
-/* ── Pills, avatars ── */
+/* Pills, avatars */
 .ui-pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 99px; white-space: nowrap; line-height: 1.2; }
 .ui-pill-info { background: var(--info-bg); color: var(--info); }
 .ui-pill-warn { background: var(--warn-bg); color: var(--warn); }
@@ -55,12 +55,12 @@
 .ui-avatar { width: 26px; height: 26px; margin-left: -5px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; background: var(--bg3); color: var(--text2); box-shadow: 0 0 0 2px var(--bg2); }
 .ui-avatar-me { background: var(--accent); color: var(--w-on-accent, #fff); }
 
-/* ── Segmented control ── */
+/* Segmented control */
 .ui-seg { display: flex; background: var(--bg2); border: 0.5px solid var(--border); border-radius: 12px; padding: 3px; }
 .ui-seg > button { flex: 1; min-height: 40px; border: 0; background: none; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .ui-seg > button.active { background: var(--bg); color: var(--text); box-shadow: 0 0 0 0.5px var(--border2); }
 
-/* ── Module top bar ── */
+/* Module top bar */
 .ui-topbar { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg); border-bottom: 0.5px solid var(--border); position: sticky; top: 0; z-index: 50; }
 .ui-topbar-back { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--accent-text); font-size: 15px; font-weight: 500; padding: 8px 6px; cursor: pointer; flex: 0 0 auto; min-width: 72px; }
 .ui-topbar-mid { flex: 1; min-width: 0; text-align: center; }
@@ -70,7 +70,7 @@
 .ui-topnav { flex-shrink: 0; padding: 8px 12px 4px; background: var(--bg); }
 .ui-topnav > .ui-seg { flex: 1; min-width: 0; }
 
-/* ── Start page ── */
+/* Start page */
 .ui-home { width: 100%; max-width: 520px; margin: 0 auto; padding: 16px 16px 32px; box-sizing: border-box; }
 .ui-home-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-home-hello { margin: 2px 0 14px; cursor: default; -webkit-user-select: none; user-select: none; overflow-wrap: anywhere; }
@@ -84,7 +84,7 @@
 @media (max-width: 359px) { .ui-tile { font-size: 14px; padding: 12px; } }
 .ui-tile-ico { width: 36px; height: 36px; border-radius: 10px; background: var(--accent-bg); color: var(--accent-text); display: flex; align-items: center; justify-content: center; }
 
-/* ── Sheets (popups): from the bottom on phones, centred from 768px ── */
+/* Sheets (popups): from the bottom on phones, centred from 768px */
 .sig-modal.ui-sheet { padding: 0; align-items: flex-end; background: rgba(0, 0, 0, .5); }
 .sig-modal.ui-sheet > .sig-modal-inner { width: 100%; max-width: none; max-height: 90vh; overflow-y: auto; border-radius: var(--r-hero) var(--r-hero) 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); animation: ui-sheet-in .2s ease-out; }
 @keyframes ui-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -93,10 +93,10 @@
   .sig-modal.ui-sheet > .sig-modal-inner { width: min(var(--sheet-w, 640px), 100%); border-radius: var(--r-hero); }
 }
 
-/* ── Toast ── */
+/* Toast */
 .toast { background: var(--bg2); color: var(--text); border: 0.5px solid var(--border2); border-radius: var(--r-card); padding: 12px 16px; font-size: 14px; white-space: normal; text-align: center; max-width: calc(100vw - 32px); width: max-content; box-sizing: border-box; bottom: calc(20px + env(safe-area-inset-bottom)); }
 
-/* ══ Building blocks for the module redesign (parts 2–5) ══ */
+/* Building blocks shared by the modules */
 
 /* Bottom action bar inside a page (main + secondary action) */
 .ui-actionbar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 0.5px solid var(--border); margin-top: auto; flex-shrink: 0; }
@@ -205,7 +205,7 @@ input[type=checkbox].ui-switch:checked::before { transform: translateX(18px); }
 /* Costs and rates only for PL/Buchhaltung/Admin (body.no-costs set at login, js/auth.js) */
 .no-costs .cost-only { display: none !important; }
 
-/* ── Wochenplan → Verfügbarkeit (js/wochenplan.js wpRenderAvail) ── */
+/* Wochenplan → Verfügbarkeit (js/wochenplan.js wpRenderAvail) */
 .ui-seg > button[hidden] { display: none; }
 .wp-av-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text2); margin: 0 2px 12px; }
 .wp-av-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -239,7 +239,7 @@ input[type=checkbox].ui-switch:checked::before { transform: translateX(18px); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .wp-av-scroll + .wp-av-legend { margin-top: 10px; }
 
-/* ── Buchhaltung → Person (js/dashboard.js dashRenderWorkerMonth) ── */
+/* Buchhaltung → Person (js/dashboard.js dashRenderWorkerMonth) */
 .dash-worker-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .dash-worker-top .dash-worker-head { margin: 0; min-width: 0; }
 .dash-worker-controls { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; }
@@ -255,7 +255,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 .dash-shift-booked .dash-shift-main { opacity: .6; }
 .dash-work-detail, .dash-work-list { min-width: 0; } /* long project names must not widen the grid column */
 
-/* ── Buchhaltung → Auswertung (renderDashInsights) ── */
+/* Buchhaltung → Auswertung (renderDashInsights) */
 .dash-bees { padding: 0 0 10px; }
 .dash-bees-title { font-size: 12px; font-weight: 700; color: var(--warn); margin-bottom: 4px; }
 .dash-bee { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -267,7 +267,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 .dash-insight-note b { color: var(--text); font-weight: 600; }
 .dash-container { width: 100%; box-sizing: border-box; } /* fixed width: opening a panel with long text must not widen the page */
 
-/* ── Wochenplan: Aufträge (order_slots) ── */
+/* Wochenplan: Aufträge (order_slots) */
 .wp-ord-block { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-control); background: var(--bg); border: 0.5px solid var(--border); font-size: 13px; cursor: default; display: flex; flex-direction: column; gap: 8px; }
 .wp-ord-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .wp-ord-tag { font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--accent); }
@@ -281,7 +281,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 .wp-ord-row { cursor: default; }
 .wp-ord-fail { margin: 0 2px 10px; }
 
-/* ── Aufträge (auftraege.js) ── */
+/* Aufträge (auftraege.js) */
 .ord-inbox { margin: 4px 0 18px; padding: 12px; border-radius: var(--r-card); background: var(--bg2); border: 0.5px solid var(--border); }
 .ord-inbox .ord-label:first-child { margin-top: 0; }
 .ord-inbox .ord-req { background: var(--bg); }
@@ -387,7 +387,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 .ord-items { margin: 4px 0 0; padding-left: 18px; }
 .ord-failed { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 4px 14px; border-radius: var(--r-card); border: 1px dashed var(--border2); font-size: 13px; color: var(--text2); overflow-wrap: anywhere; }
 
-/* ── Besetzungsplaner (planer.js): draft board inside the Wochenplan ── */
+/* Besetzungsplaner (planer.js): draft board inside the Wochenplan */
 .pl-head .ui-pill { white-space: normal; }
 .pl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .pl-actions .ui-btn { flex: 1 1 auto; }
@@ -427,7 +427,7 @@ button.dash-shift-main:focus-visible { outline: 2px solid var(--accent); outline
 #pl-nohit { margin: 0 0 10px; }
 #pl-free-btn { white-space: normal; text-align: left; }
 
-/* ── Optionen (settings-modal): grouped rows like a phone's settings ── */
+/* Optionen (settings-modal): grouped rows like a phone's settings */
 .opt-sheet { max-height: 90vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .opt-sheet [hidden] { display: none !important; }
 .opt-sheet .ui-label { margin-top: 22px; }
@@ -593,7 +593,7 @@ button[aria-busy="true"], .ui-btn[aria-busy="true"] { opacity: .6; pointer-event
 .fehler-auto { margin: -2px 2px 10px; }
 .home-problem { margin-top: 24px; }
 
-/* ══ Admin page (/admin, js/admin.js) ══ */
+/* Admin page (/admin, js/admin.js) */
 #page-admin { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .admin-wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 14px 16px 40px; box-sizing: border-box; }
 .admin-tabs { position: sticky; top: 0; z-index: 5; margin-bottom: 14px; box-shadow: 0 6px 12px -10px rgba(0,0,0,.25); }
@@ -718,7 +718,7 @@ button.admin-sys-row .ui-ico { width: 16px; height: 16px; color: var(--text3); }
 .prot-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .prot-photo-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
 
-/* ══ PLANEN (js/planen.js): week board where every place is a seat, and one sheet per Einsatz ══ */
+/* PLANEN (js/planen.js): week board where every place is a seat, and one sheet per Einsatz */
 .pn-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
 .pn-weeknav { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; }
 .pn-weektitle { display: flex; flex-direction: column; min-width: 0; padding: 0 4px; }
@@ -844,7 +844,7 @@ div.pn-alert { font-weight: 400; cursor: default; }
 .pn-viewseg button { min-height: 36px; padding: 6px 14px; }
 .pn-tablewrap { margin-top: 8px; border: 0.5px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
 .pn-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
-/* Fixed widths: a long note in Wann wraps instead of pushing PL out of the box (Jenni/Daniel, 25.11.) */
+/* Fixed widths: a long note in Wann wraps instead of pushing PL out of the box */
 .pn-c-tag { width: 88px; } .pn-c-was { width: 28%; } .pn-c-wann { width: 25%; } .pn-c-pl { width: 100px; }
 .pn-table td { overflow-wrap: break-word; }
 .pn-table th, .pn-table td { text-align: left; vertical-align: top; padding: 9px 12px; border-top: 0.5px solid var(--border); }

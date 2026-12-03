@@ -473,7 +473,7 @@ test('plWithout: leaves out columns the database does not have yet', () => {
   assert.equal('kind' in out[0], false); assert.equal('open_other' in out[0], false); assert.equal(out[0].venue, 'Estrel');
 });
 
-// ── Absagen ──
+// Absagen
 test('plCancelsOnRow: Absagen of the row by its plan key, with the place of the person on the row', () => {
   const row = { people: [{ user_id: 'k', name: 'Konrad', role: 'AL' }, { user_id: 'm', name: 'Mats', role: 'MA' }] };
   const users = [{ id: 'k', full_name: 'Konrad Nowak' }, { id: 'x', full_name: 'Xaver Eins' }];

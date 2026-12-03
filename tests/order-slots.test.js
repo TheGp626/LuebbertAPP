@@ -117,7 +117,7 @@ test('Fahrer: not counted as MA in taken/count, but a Fahrer on the shift cannot
   assert.deepEqual([...ctx.ordDrivers(p)], ['d1']);
 });
 
-// ── Einsätze im Projektordner überschreiben Termin und AL der Auftragsbestätigung ──
+// Einsätze im Projektordner überschreiben Termin und AL der Auftragsbestätigung
 test('ordShiftRange: new start day keeps times, a later end moves by the same days', () => {
   assert.deepEqual(plain(ctx.ordShiftRange({ start: '2026-11-11T09:00', end: '2026-11-11T16:00' }, '2026-11-12')), { start: '2026-11-12T09:00', end: '2026-11-12T16:00' });
   assert.deepEqual(plain(ctx.ordShiftRange({ start: '2026-11-02T08:00', end: '2026-11-05T01:00' }, '2026-10-31')), { start: '2026-10-31T08:00', end: '2026-11-03T01:00' });

@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
   // only logged-in staff (never the bare anon key, never Gast) may have the app mail a protocol with their PDF
   const role = await callerRole(db, req);
   if (!role || role === 'Gast') return json({ error: 'forbidden' }, 403);
-  // photos only exists from migration jenni_runde_4 on: without it the protocol is loaded (and mailed) without photos
+  // the photos column only exists after its migration: without it the protocol is loaded (and mailed) without photos
   const load = (withPhotos: boolean) => db
     .from('protocols')
     .select(`id, date, action, job_no, shortages,${withPhotos ? ' photos,' : ''} notes_damages, notes_incidents, notes_feedback, al_name_fallback, pl_name_fallback, pl_id, mailed_at, side_of,

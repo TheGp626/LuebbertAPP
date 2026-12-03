@@ -1,4 +1,4 @@
-// „Hast du Zeit?“ answered in the app (Patryk, 25.11.2026): whoever was asked (Edge Function ask-shift) gets a popup with
+// „Hast du Zeit?“ answered in the app: whoever was asked (Edge Function ask-shift) gets a popup with
 // the shift and answers Ja or Nein. Ja = „Ich kann“ (the Meldung is written as the person, RLS as for the button in the
 // Wochenplan), then the answer is stored (RPC answer_ask). Nein is stored and shown to whoever decides.
 // Shown after login, when the app comes back to the foreground, and from the push (?ask=1 reloads the app).

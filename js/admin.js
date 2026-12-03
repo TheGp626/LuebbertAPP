@@ -1,4 +1,4 @@
-/* ══ Admin page (/admin, Admin role only): Übersicht with key figures, Einstellungen, Fehlerberichte ══
+/* Admin page (/admin, Admin role only): Übersicht with key figures, Einstellungen, Fehlerberichte
    The settings form lives in js/settings.js, the error list in js/fehler.js; this file owns the page,
    the #admin route and the statistics. Pure helpers first (tests/admin.test.js), DOM part below. */
 
@@ -139,7 +139,7 @@ function adminFmtNum(n, digits) {
   return Number(n || 0).toLocaleString('de-DE', { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 });
 }
 
-/* ── DOM part (browser only) ── */
+/* DOM part (browser only) */
 
 var _admin = { tab: 'stats', data: null, st: null, loading: false, errorsNew: 0 };
 
@@ -277,7 +277,7 @@ function adminStatsHtml(st, data) {
     adminFourthKpiHtml(st, data, kpi) +
     '</div>';
 
-  // ── Bars: shifts per month, last 12 months ──
+  // Bars: shifts per month, last 12 months
   var max = Math.max.apply(null, st.months.map(function(m) { return m.count; }).concat([1]));
   var peak = st.months.reduce(function(a, m) { return m.count > a.count ? m : a; }, st.months[0]);
   var bars = st.months.map(function(m, i) {
@@ -297,7 +297,7 @@ function adminStatsHtml(st, data) {
     '<div class="admin-card-head"><h3>Schichten pro Monat</h3><span class="ui-sub">letzte 12 Monate · ' + escapeHtml(monthName) + ' läuft noch</span></div>' +
     '<div class="admin-chart" id="admin-chart">' + bars + '<div class="admin-tip" id="admin-tip" hidden></div></div>' + table + '</section>';
 
-  // ── Ranked lists ──
+  // Ranked lists
   var listHtml = function(rows, labelOf, valueOf, subOf) {
     var top = Math.max.apply(null, rows.map(valueOf).concat([1]));
     return rows.map(function(r, i) {
@@ -314,7 +314,7 @@ function adminStatsHtml(st, data) {
     (st.agencyThis ? ' · ' + st.agencyThis + ' ohne App-Konto' : '') + '</span></div>' +
     (st.byRole.length ? listHtml(st.byRole, function(r) { return r.role; }, function(r) { return r.count; }) : empty) + '</section>';
 
-  // ── Weekdays (this month) ──
+  // Weekdays (this month)
   var wdMax = Math.max.apply(null, st.weekdays.concat([1]));
   var wd = '<section class="admin-card"><div class="admin-card-head"><h3>Wochentage</h3><span class="ui-sub">' + escapeHtml(monthName) + '</span></div><div class="admin-week">' +
     ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function(n, i) {
@@ -322,7 +322,7 @@ function adminStatsHtml(st, data) {
       return '<div class="admin-wd" title="' + n + ': ' + c + ' Schichten"><div class="admin-wd-cell' + (a > 0.55 ? ' admin-wd-strong' : '') + '" style="--a:' + a.toFixed(2) + '"><b>' + c + '</b></div><span>' + n + '</span></div>';
     }).join('') + '</div></section>';
 
-  // ── System ──
+  // System
   var meta = (typeof _appSettingsMeta !== 'undefined' && _appSettingsMeta) ? _appSettingsMeta : null;
   var who = meta && meta.updated_by && typeof allUsers !== 'undefined' ? (allUsers.find(function(u) { return u.id === meta.updated_by; }) || {}).full_name : null;
   var version = typeof getAppVersion === 'function' ? getAppVersion() : '–';

@@ -1,6 +1,7 @@
 // Run from the repo root: node --test tests/ui.test.js
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+global.escapeHtml = require('../js/utils.js').escapeHtml;
 const U = require('../js/ui.js');
 
 test('uiEmptyHtml escapes title and text', () => {
