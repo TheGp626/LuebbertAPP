@@ -65,10 +65,12 @@ function wpMyAssignment(s) {
   return me ? (s.plan_assignments || []).find(function(a) { return a.user_id === me; }) || null : null;
 }
 
-// Time column: real start time, else a word from the plan ("tagsüber"), else a dash
+// Time column: own start time from my plan note ("ab 17 Uhr"), else the shift's start time, else a word from the plan
+// ("tagsüber"), else a dash
 function wpTimeCol(s) {
   var lines = s.wann ? String(s.wann).split('\n') : [];
-  var w = planWhen(lines);
+  var w = planWhen(lines), mine = wpMyAssignment(s), own = mine && mine.note ? planWhen([mine.note]) : null;
+  if (own && own.time && own.prefix !== 'bis') return { big: own.time, small: own.end ? 'bis ' + own.end : (w.label || '') };
   if (w.time) return { big: (w.prefix === 'bis' ? 'bis ' : w.prefix === 'ab' ? 'ab ' : '') + w.time, small: w.label || (w.end ? 'bis ' + w.end : '') };
   var word = (lines[0] || '').split(':').slice(1).join(':').trim() || (lines[0] || '');
   return { big: word && word.length <= 11 ? word : '—', small: w.label || '', fuzzy: true };
