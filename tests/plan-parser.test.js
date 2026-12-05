@@ -944,3 +944,16 @@ test('planWithoutProtocol: an Aufbau protocol does not cover the Abbau shift of 
   assert.deepEqual(P.planWithoutProtocol(shifts, [{ date: '2026-12-11', event: 'Galadinner' }], '2026-12-01', '2026-12-31'), [], 'no action: covers both');
   assert.equal(P.planWithoutProtocol(shifts, [], '2026-12-01', '2026-12-31').length, 2, 'Aufbau and Abbau listed separately');
 });
+
+test('planParse: Wer lines beside a later team line start at its time; a van line beside a delivery takes that time (KW 50 Saal Europa)', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Saal Europa'],
+    ['Vorbau in Saal Europa: 14 Uhr', 'Anlieferung STB: 15 Uhr', 'Anlieferung Stehtische: 16 Uhr', 'Schnellumbau Team: 17:00 Uhr', '(Umbauzeitfenster: 17.30 - 19.30 Uhr)', 'Abholung: 22 Uhr'],
+    ['Paul', 'BAR PL 1 | Kacper (AL)', 'BAR PL 2 | Marcin', 'Paul', 'Robin', 'Frank', '1 x Zenjob (16.30 - 20.30 Uhr)', 'Anas Yousif'], []));
+  assert.deepEqual(r.shifts[0].people.map(p => p.name + ':' + p.note),
+    ['Paul:ab 14 Uhr', 'Kacper:BAR PL 1, ab 15 Uhr', 'Marcin:BAR PL 2, ab 16 Uhr', 'Robin:ab 17 Uhr', 'Frank:ab 17 Uhr', 'Anas Yousif:16.30 - 20.30 Uhr']);
+});
+
+test('planParse: one team time → no extra notes, even when the list runs past delivery and pick-up lines', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Gala'], ['Aufbau: 9 Uhr', 'Anlieferung Bar: 10 Uhr', 'Abholung Leergut: 12 Uhr'], ['Anna (AL)', 'Bob', 'Cem'], []));
+  assert.deepEqual(r.shifts[0].people.map(p => p.note || null), [null, null, null]);
+});

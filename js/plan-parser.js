@@ -173,10 +173,12 @@ function planPerson(text, defaultRole) {
 }
 
 // One shift's "Wer" cell → assigned people, open slots and plain notes
-function planParseWer(lines) {
-  var people = [], open = [], notes = [], group = null, sameAsAbove = false, headRole = null;
+// times: optional, per line the team time beside it (planWerTimes) → person.at
+function planParseWer(lines, times) {
+  var people = [], open = [], notes = [], group = null, sameAsAbove = false, headRole = null, at = null;
   function addPerson(p) {
     if (!p) return;
+    if (at) p.at = at;
     var key = p.name.toLowerCase();
     var existing = people.find(function(x) { return x.name.toLowerCase() === key; });
     if (existing) { if (p.role === 'AL') existing.role = 'AL'; return; }
@@ -187,7 +189,8 @@ function planParseWer(lines) {
     group = null;
     headRole = null;
   }
-  lines.forEach(function(raw) {
+  lines.forEach(function(raw, idx) {
+    at = (times && times[idx]) || null;
     var line = planStripPhones(raw).trim();
     if (!line) return;
     if (/^siehe oben$/i.test(line)) { sameAsAbove = true; return; }
@@ -270,12 +273,32 @@ function planSplitTeardown(shifts) {
     // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
     var y = (s.wannY || [])[at], werY = s.werY || [], low = function(i) { return y != null && werY[i] != null && werY[i] >= y - 2; };
     var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
+    var wt = s.werT || [], downT = wt.filter(function(t, i) { return low(i); }), upT = wt.filter(function(t, i) { return !low(i); });
     out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), wann: s.wann.slice(at),
-      werLines: down.length ? down : s.werLines.slice() }));
-    if (down.length) s.werLines = up;
+      werLines: down.length ? down : s.werLines.slice(), werT: down.length ? downT : wt.slice() }));
+    if (down.length) { s.werLines = up; s.werT = upT; }
     s.wann = s.wann.slice(0, at);
   });
   return out;
+}
+
+// "Vorbau: 14 Uhr" beside Paul, "Schnellumbau Team: 17:00 Uhr" beside the rest (KW 50 Saal Europa): each Wer line takes
+// the time of the team line at or above it. Delivery and pick-up lines count only for the van line beside them
+// ("BAR PL 1 | Marcin" next to "Anlieferung STB: 15 Uhr"); a long team list running past "Abholung: 18 Uhr" keeps its time.
+var PLAN_TEAM_LINE = /aufbau|umbau|vorbau|umstellen|\bteam\b/i;
+var PLAN_LOGISTICS_LINE = /lieferung|abholung|leergut|lkw|shuttle|abtransport|rücktour/i;
+function planWerTimes(s) {
+  var wy = s.wannY || [], ry = s.werY || [];
+  return s.werLines.map(function(l, i) {
+    var t = null, van = l.indexOf('|') !== -1;
+    s.wann.forEach(function(w, j) {
+      if (wy[j] == null || ry[i] == null || wy[j] > ry[i] + 2 || /^\s*\(/.test(w)) return;
+      if (!van && (PLAN_LOGISTICS_LINE.test(w) || !PLAN_TEAM_LINE.test(w))) return;
+      var pw = planWhen([w]);
+      if (pw.time) t = pw.prefix === 'bis' ? null : pw.time;
+    });
+    return t;
+  });
 }
 
 function planShiftKey(s) {
@@ -335,6 +358,7 @@ function planParse(pages) {
       ap: ap.join(' ') || null, color: b.color, page: b.page, wannY: wann.ys || [], werY: wer.ys || []
     });
   });
+  shifts.forEach(function(s) { s.werT = planWerTimes(s); });
   shifts = planSplitTeardown(shifts);
   var byDate = {}, seenKeys = {};
   shifts.forEach(function(s, i) {
@@ -344,8 +368,19 @@ function planParse(pages) {
     s.location = s.location.map(planStripPhones).filter(Boolean);
     s.details = s.details.map(planStripPhones).filter(Boolean);
     s.wann = s.wann.map(planStripPhones).filter(Boolean);
-    var w = planParseWer(s.werLines);
-    delete s.werLines; delete s.wannY; delete s.werY;
+    var w = planParseWer(s.werLines, s.werT);
+    delete s.werLines; delete s.wannY; delete s.werY; delete s.werT;
+    // Teams with different start times in one shift: whoever starts at another time than the shift shows (planWhen in
+    // the lists, planCrewWhen in the protocol) gets their own "ab … Uhr"; an own time in the note wins
+    var ats = w.people.map(function(p) { return p.at; }).filter(Boolean);
+    var shown = [planWhen(s.wann).time, planCrewWhen(s.wann).time];
+    w.people.forEach(function(p) {
+      if (p.at && ats.some(function(t) { return t !== ats[0]; }) && shown.some(function(t) { return t !== p.at; }) &&
+          !(p.note && planWhen([p.note]).time)) {
+        p.note = [p.note, 'ab ' + p.at.replace(/^0/, '').replace(/:00$/, '') + ' Uhr'].filter(Boolean).join(', ');
+      }
+      delete p.at;
+    });
     s.people = w.people; s.open = w.open; s.notes = w.notes;
     // "siehe oben" = same team as the shift above on that day
     if (w.sameAsAbove && byDate[s.date]) {
