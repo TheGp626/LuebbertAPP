@@ -425,7 +425,7 @@ test('planIcs: calendar with one event per shift, CRLF lines, stable UID from th
   assert.ok(!/[^\r]\n/.test(ics), 'every line ends with CRLF');
   const [ev] = icsEvents(ics);
   assert.match(ev, /\r\nSUMMARY:Aufbau – Zahnärztetag XY\r\n/);
-  assert.match(ev, /\r\nDTSTART:20261030T080000\r\n/);
+  assert.match(ev, /\r\nDTSTART;TZID=Europe\/Berlin:20261030T080000\r\n/);
   assert.ok(!/DTEND/.test(ev), 'no end time in the plan → no DTEND');
   assert.ok(ev.includes('\r\nLOCATION:Estrel\\, Musterallee 1\\, 12345 Berlin\r\n'));
   assert.ok(ev.includes('\r\nDESCRIPTION:Aufbau: 8 Uhr\\nRolle: AL\r\n'));
@@ -440,10 +440,10 @@ test('planIcs: calendar with one event per shift, CRLF lines, stable UID from th
 
 test('planIcs: end times, night shifts and shifts without a start time', () => {
   const ev = w => icsEvents(P.planIcs([icsShift({ wann: w })], 'me', '20261029T120000Z'))[0];
-  assert.match(ev('Aufbau: 9 - 14 Uhr'), /DTSTART:20261030T090000\r\nDTEND:20261030T140000\r\n/);
+  assert.match(ev('Aufbau: 9 - 14 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T090000\r\nDTEND;TZID=Europe\/Berlin:20261030T140000\r\n/);
   // Before 4:00 → the night after the listed day
-  assert.match(ev('Abbau: 0.30 Uhr'), /DTSTART:20261031T003000\r\n/);
-  assert.match(ev('Abbau: 22 - 2 Uhr'), /DTSTART:20261030T220000\r\nDTEND:20261031T020000\r\n/);
+  assert.match(ev('Abbau: 0.30 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261031T003000\r\n/);
+  assert.match(ev('Abbau: 22 - 2 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T220000\r\nDTEND;TZID=Europe\/Berlin:20261031T020000\r\n/);
   // No time, or only a deadline ("bis 16 Uhr") → all-day entry
   assert.match(ev(''), /DTSTART;VALUE=DATE:20261030\r\nDTEND;VALUE=DATE:20261031\r\n/);
   assert.match(ev('Aufbau: bis 16 Uhr'), /DTSTART;VALUE=DATE:20261030\r\n/);
@@ -581,8 +581,8 @@ test('planWhen: "24 Uhr" is midnight (00:00), no invalid ICS time', () => {
   assert.equal(P.planWhen(['Abbau: 24 Uhr']).time, '00:00');
   assert.equal(P.planWhen(['Abbau: 22 - 24 Uhr']).end, '00:00');
   const ev = w => icsEvents(P.planIcs([icsShift({ wann: w })], 'me', '20261029T120000Z'))[0];
-  assert.match(ev('Abbau: 24 Uhr'), /DTSTART:20261031T000000\r\n/);
-  assert.match(ev('Abbau: 22 - 24 Uhr'), /DTSTART:20261030T220000\r\nDTEND:20261031T000000\r\n/);
+  assert.match(ev('Abbau: 24 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261031T000000\r\n/);
+  assert.match(ev('Abbau: 22 - 24 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T220000\r\nDTEND;TZID=Europe\/Berlin:20261031T000000\r\n/);
   assert.doesNotMatch(ev('Abbau: 24 Uhr'), /T24/);
 });
 
@@ -956,4 +956,14 @@ test('planParse: Wer lines beside a later team line start at its time; a van lin
 test('planParse: one team time → no extra notes, even when the list runs past delivery and pick-up lines', () => {
   const r = P.planParse(synthShift(['Estrel'], ['Gala'], ['Aufbau: 9 Uhr', 'Anlieferung Bar: 10 Uhr', 'Abholung Leergut: 12 Uhr'], ['Anna (AL)', 'Bob', 'Cem'], []));
   assert.deepEqual(r.shifts[0].people.map(p => p.note || null), [null, null, null]);
+});
+
+test('planIcs: Berlin time zone, and my own plan time ("ab 17 Uhr") over the shift start', () => {
+  const s = { date: '2026-12-12', venue: 'Estrel', title: 'Saal Europa', wann: ['Vorbau: 14 Uhr', 'Schnellumbau Team: 17:00 Uhr'],
+    plan_assignments: [{ user_id: 'me', role: 'MA', note: 'ab 17 Uhr' }, { user_id: 'paul', role: 'MA', note: null }] };
+  const mine = P.planIcs([s], 'me', '20261205T000000Z'), paul = P.planIcs([s], 'paul', '20261205T000000Z');
+  assert.match(mine, /X-WR-TIMEZONE:Europe\/Berlin/);
+  assert.match(mine, /BEGIN:VTIMEZONE/);
+  assert.match(mine, /DTSTART;TZID=Europe\/Berlin:20261212T170000/);
+  assert.match(paul, /DTSTART;TZID=Europe\/Berlin:20261212T140000/);
 });

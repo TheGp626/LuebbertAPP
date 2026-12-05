@@ -984,23 +984,31 @@ function planIcsUid(key) {
   for (var i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0;
   return 'plan-' + h.toString(16) + '-' + key.length + '@luebbert-app';
 }
+// Times are Berlin time (TZID): calendar apps read times without a zone as UTC or as the phone's zone.
+var PLAN_ICS_TZ = ['BEGIN:VTIMEZONE', 'TZID:Europe/Berlin', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST',
+  'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
+// The start is the person's own time from their plan note ("ab 17 Uhr") when there is one, else the shift's.
 
 function planIcs(shifts, userId, stamp) {
   var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Luebbert//Stundenzettel//DE', 'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH', 'X-WR-CALNAME:Lübbert Schichten', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+    'METHOD:PUBLISH', 'X-WR-CALNAME:Lübbert Schichten', 'X-WR-TIMEZONE:Europe/Berlin', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'].concat(PLAN_ICS_TZ);
   (shifts || []).forEach(function(s) {
-    var wann = planLines(s.wann), when = planWhen(wann);
+    var wann = planLines(s.wann);
+    var when = planWhen(wann);
     var loc = planLines(s.location), plz = loc.findIndex(function(l) { return /^\d{5}\b/.test(l); });
     var place = [s.venue].concat(plz < 0 ? loc.slice(0, 1) : loc.slice(0, plz + 1)).filter(Boolean).join(', ');
     var mine = (s.plan_assignments || []).find(function(a) { return a.user_id === userId; });
+    var own = mine && mine.note ? planWhen([mine.note]) : null;
+    if (own && own.time) when = own.prefix === 'bis' ? Object.assign({}, when, { end: own.time }) : Object.assign({}, when, { time: own.time, end: own.end, prefix: own.prefix === 'ab' ? null : own.prefix });
     var desc = wann.concat(mine && mine.role ? ['Rolle: ' + mine.role] : []).join('\n');
     var key = s.key || [s.date, s.venue, s.title].join('|').toLowerCase();
     var ev = ['BEGIN:VEVENT', 'UID:' + planIcsUid(key), 'DTSTAMP:' + stamp];
     if (when.time && when.prefix !== 'bis') {
       var mins = function(t) { return parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3, 5), 10); };
       var startDay = mins(when.time) < 240 ? 1 : 0, hm = function(t) { return t.replace(':', '') + '00'; };
-      ev.push('DTSTART:' + planIcsDate(s.date, startDay) + 'T' + hm(when.time));
-      if (when.end) ev.push('DTEND:' + planIcsDate(s.date, startDay + (mins(when.end) < mins(when.time) ? 1 : 0)) + 'T' + hm(when.end));
+      ev.push('DTSTART;TZID=Europe/Berlin:' + planIcsDate(s.date, startDay) + 'T' + hm(when.time));
+      if (when.end) ev.push('DTEND;TZID=Europe/Berlin:' + planIcsDate(s.date, startDay + (mins(when.end) < mins(when.time) ? 1 : 0)) + 'T' + hm(when.end));
     } else {
       ev.push('DTSTART;VALUE=DATE:' + planIcsDate(s.date), 'DTEND;VALUE=DATE:' + planIcsDate(s.date, 1));
     }
