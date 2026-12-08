@@ -242,6 +242,9 @@ function planParseWer(lines, times) {
     // "Deko:" / "Stoffe & Deko:" alone on a line: a heading. A known role carries over to the names below it.
     var h = /^(.+?):$/.exec(line);
     if (h) { closeGroup(); headRole = planRoleFromTag(h[1]); if (!headRole) notes.push(line); return; }
+    // "Team Kacper": Kacper's crew, he leads it (same crew as his "Kacper (AL)" shift above)
+    var tm = /^[Tt]eam\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]*)$/.exec(line);
+    if (tm) { closeGroup(); addPerson({ name: tm[1], role: 'AL', note: null }); return; }
     if (PLAN_NOTE_ONLY.test(line)) { closeGroup(); notes.push(line); return; }
     // A remark never takes a slot of the agency group around it
     if (planIsSentence(line)) { notes.push(line); return; }
