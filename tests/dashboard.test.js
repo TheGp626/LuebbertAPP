@@ -815,6 +815,10 @@ test('dashBillingRange: the days a billing month covers, with and without a cuto
   assert.deepEqual(plainJ(run("dashBillingRange('2026-11', 20)")), { from: '2026-10-20', to: '2026-11-19' });
   assert.deepEqual(plainJ(run("dashBillingRange('2026-01', 20)")), { from: '2025-12-20', to: '2026-01-19' });
   assert.deepEqual(plainJ(run("dashBillingRange('2026-02', 0)")), { from: '2026-02-01', to: '2026-02-28' });
+  // cutoff 30: February has no 29th/30th, so 1 March belongs to March (getBillingKeyForDate), not to February
+  assert.deepEqual(plainJ(run("dashBillingRange('2027-02', 30)")), { from: '2027-01-30', to: '2027-02-28' });
+  assert.deepEqual(plainJ(run("dashBillingRange('2027-03', 30)")), { from: '2027-03-01', to: '2027-03-29' });
+  assert.deepEqual(plainJ(run("dashBillingRange('2028-03', 30)")), { from: '2028-03-01', to: '2028-03-29' });
 });
 
 test('dashMonthSummary: per person shifts, open ones, hours and pay of one billing month', () => {

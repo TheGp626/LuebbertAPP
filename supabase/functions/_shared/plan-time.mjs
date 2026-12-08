@@ -24,12 +24,16 @@ export function planWhen(wann) {
   return { time: null, end: null, prefix: null, label: firstLabel };
 }
 
-// "Abbau: 0.30 Uhr" → protocol action
+// "Abbau: 0.30 Uhr" → protocol action. The action named first counts ("Abbau 01.30 - 6 Uhr (Umbau auf Plenum)" is an
+// Abbau), also inside a word ("Schnellaufbau")
 export function planGuessAction(wann) {
-  const t = (wann || []).join(' ');
-  const has = (w) => new RegExp('\\b' + w, 'i').test(t);
-  if (has('Umbau') || has('Umstellen')) return 'Umbau';
-  if (has('Abbau') && !has('Aufbau')) return 'Abbau';
-  if (has('Teilaufbau')) return 'Teilaufbau';
-  return 'Aufbau';
+  const t = (wann || []).join(' ').toLowerCase();
+  let best = 'Aufbau', at = -1;
+  [['teilaufbau', 'Teilaufbau'], ['teilabbau', 'Teilabbau'], ['umbau', 'Umbau'], ['umstellen', 'Umbau'], ['abbau', 'Abbau'], ['aufbau', 'Aufbau']].forEach((k) => {
+    const i = t.indexOf(k[0]);
+    if (i === -1) return;
+    // "teilaufbau" also contains "aufbau": the longer word found at an earlier or equal place wins
+    if (at === -1 || i < at - (k[0].length > 6 ? 0 : 4)) { best = k[1]; at = i; }
+  });
+  return best;
 }
