@@ -110,11 +110,28 @@ function planBands(pages) {
     if (!cols) return;
     var left = cols.x[0], width = (cols.x[4] + 30) - left;
     // Row borders span (almost) the whole table; short lines are text underlines
-    var ys = page.hlines.filter(function(l) { return (l.x1 - l.x0) >= width * 0.5; })
-      .map(function(l) { return l.y; }).sort(function(a, b) { return a - b; });
-    var uniq = [];
-    ys.forEach(function(y) { if (!uniq.length || y - uniq[uniq.length - 1] > 1.5) uniq.push(y); });
+    function rowLines(pg) {
+      var ys = pg.hlines.filter(function(l) { return (l.x1 - l.x0) >= width * 0.5; })
+        .map(function(l) { return l.y; }).sort(function(a, b) { return a - b; });
+      var out = [];
+      ys.forEach(function(y) { if (!out.length || y - out[out.length - 1] > 1.5) out.push(y); });
+      return out;
+    }
+    function tableItems(pg) { return pg.items.filter(function(it) { return planColumnOf(cols, it.x) >= 0 && String(it.s).trim(); }); }
+    var uniq = rowLines(page);
     var minY = (pi === 0) ? cols.headerBottom : -Infinity;
+    // A row running over a page break has no border at the page bottom and none at the top of the next page:
+    // text above a page's first border is a row (or the rest of the one before), and so is text below the last
+    // border when the next page goes on above its own first border (the contact list after the table stays out)
+    if (uniq.length && pi > 0) {
+      var above = tableItems(page).filter(function(it) { return it.y + it.h * 0.6 < uniq[0]; });
+      if (above.length) uniq.unshift(Math.min.apply(null, above.map(function(it) { return it.y; })) - 1);
+    }
+    var next = pages[pi + 1], nextLines = next ? rowLines(next) : [];
+    if (uniq.length && nextLines.length && tableItems(next).some(function(it) { return it.y + it.h * 0.6 < nextLines[0]; })) {
+      var below = tableItems(page).filter(function(it) { return it.y + it.h * 0.6 >= uniq[uniq.length - 1]; });
+      if (below.length) uniq.push(Math.max.apply(null, below.map(function(it) { return it.y + it.h; })) + 1);
+    }
     for (var i = 0; i < uniq.length - 1; i++) {
       var y0 = uniq[i], y1 = uniq[i + 1];
       if (y1 <= minY) continue;
