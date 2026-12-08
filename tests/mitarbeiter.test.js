@@ -197,3 +197,11 @@ test('mitFunctionsForLevel: the level sets Hand / Senior Hand / AL, Fahrer and S
   assert.deepEqual(M.mitFunctionsForLevel([], 'Schüler'), ['Hand']);
   delete global.PERSON_FUNCTIONS;
 });
+
+test('mitLastActivity: a future plan day counts (planned next week = not idle), a future shift does not', () => {
+  const last = M.mitLastActivity([{ user_id: 'a', shift_date: '2026-12-20' }], [{ user_id: 'b', date: '2026-12-15' }], '2026-12-08');
+  assert.equal(last.a, undefined);
+  assert.equal(last.b, '2026-12-15');
+  const w = [{ id: 'b', full_name: 'B', role: 'MA', employment_type: 'Minijob', created_at: '2026-01-01' }];
+  assert.deepEqual(M.mitIdleWatch(w, last, '2026-12-08', 2), []);
+});

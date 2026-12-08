@@ -1089,3 +1089,16 @@ test('dashDrawMonth lists €/h and Verdienst on the summary page', () => {
   assert.ok(texts.includes('MA') && !texts.includes('MA Minijob'));
   assert.equal(ctx._pdfRateUser, null); // restored for the next export
 });
+
+test('dashNachkalk: two jobs of one person on one day are charged the 3 h minimum once, like payroll', () => {
+  ctx.__prots2 = [
+    { id: 'a1', job_no: '26-0500.01', date: '2026-11-20', action: 'Aufbau', total_cost: 3 * 17, shifts: [{ user_id: 'paul', position_role: 'MA frei', start_time: '08:00:00', end_time: '10:00:00', pause_mins: 0 }] },
+    { id: 'a2', job_no: '26-0500.01', date: '2026-11-20', action: 'Aufbau', total_cost: 3 * 17, shifts: [{ user_id: 'paul', position_role: 'MA frei', start_time: '11:00:00', end_time: '12:30:00', pause_mins: 0 }] },
+  ];
+  const rate = run("dashShiftCosts('2026-11-20', false, __prots2[0].shifts[0])[0].rate");
+  ctx.__prots2.forEach(p => { p.total_cost = 3 * rate; });
+  const t = JSON.parse(run('JSON.stringify(dashNachkalk(__prots2, {}, null))'))[0].total;
+  // one block (60 min break): 2 h + 1.5 h = 3.5 h, already above the minimum; not 3 h + 3 h
+  assert.equal(t.mins, 210);
+  assert.equal(Math.round(t.cost * 100), Math.round(3.5 * rate * 100));
+});

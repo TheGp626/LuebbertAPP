@@ -1,12 +1,9 @@
 // Pure mail building for send-protocol-mail (no Deno/Node APIs → testable with `node --test`)
+import { escapeHtml } from '../_shared/html.mjs';
+export { escapeHtml };
 
 const GEWERKE_LABELS = { mobiliar: 'Mobiliar', stoffe: 'Stoffe & Hussen', floristik: 'Floristik', tischlerei: 'Tischlerei', logistik: 'Logistik' };
 const FOOTER = 'Automatisch gesendet von der Lübbert App';
-
-export function escapeHtml(s) {
-  if (s === null || s === undefined) return '';
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 export function formatDateDE(isoDate) {
   if (!isoDate) return '—';

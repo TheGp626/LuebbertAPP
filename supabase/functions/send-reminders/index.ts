@@ -10,18 +10,10 @@ import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
 import { stripDebug, wantsDebug } from '../_shared/debug-input.mjs';
 import { pushTo, vapidReady, flushPushQueue } from '../_shared/push.ts';
+import { mapChunked } from '../_shared/chunked.mjs';
 import { chooseRecipient, emailOf } from '../_shared/recipient.mjs';
 import { planGuessAction } from '../_shared/plan-time.mjs';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
+import { CORS, json } from '../_shared/http.ts';
 
 function shiftDate(iso: string, days: number) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -33,11 +25,12 @@ type Input = { force?: boolean; only_user_id?: string; dry_run?: boolean; plan_o
 type Db = any;
 
 async function runDaily(db: Db, input: Input, settings: Record<string, unknown>, now: Date) {
-  if (!input.force && !isBerlinNineAm(now)) return json({ skipped: 'not_9am' });
-  // Pushes that waited over the Ruhezeit (20–8 Uhr) go out first, whatever the reminder switches say
+  // Pushes that waited over the Ruhezeit (20–8 Uhr) go out first, whatever the reminder switches say, in every run outside
+  // the Ruhezeit: the cron 'push-queue-flush' (migration 20270104) calls in at 8 Uhr, the reminders below wait for 9 Uhr
   if (!input.dry_run && vapidReady()) {
     try { await flushPushQueue(db); } catch (e) { console.error('send-reminders: push queue flush failed', e); }
   }
+  if (!input.force && !isBerlinNineAm(now)) return json({ skipped: 'not_9am' });
   if (!settings.reminders_enabled && !input.dry_run) return json({ skipped: 'disabled' });
   const today = berlinDate(now);
   const from = shiftDate(today, -LOOKBACK_DAYS), to = shiftDate(today, -1);
@@ -253,15 +246,15 @@ async function runHoursCheck(db: Db, input: Input, settings: Record<string, unkn
     if (!todo.length) return { pushed: 0 };
     if (!vapidReady()) return { pushed: 0, push_skipped: 'vapid_not_configured' };
     const p = hoursCheckPush(cutoff);
-    let pushed = 0;
-    for (const u of todo) {
+    const oks = await mapChunked(todo, 10, async (u: string) => {
       const r = await pushTo(db, u, p);
-      pushed += r.ok;
       if (r.ok > 0 || r.failed === 0) {
         const { error: wErr } = await db.from('plan_reminder_log').upsert({ al_id: u, date: today, day: today, kind: 'hours_check' }, { ignoreDuplicates: true });
         if (wErr) console.error('send-reminders: hours check log failed', wErr);
       }
-    }
+      return r.ok;
+    });
+    const pushed = oks.reduce((a: number, b: number) => a + b, 0);
     return { pushed, users: todo.length };
   } catch (e) {
     console.error('send-reminders: hours check failed', e);

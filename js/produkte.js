@@ -148,7 +148,7 @@ async function renderPdfThumbnails() {
     var url = canvas.dataset.url;
     if (!url) continue;
     try {
-      var loadingTask = pdfjsLib.getDocument({ url: url, cMapUrl: null, disableRange: false });
+      var loadingTask = pdfjsLib.getDocument({ url: url, cMapUrl: null, disableRange: false, isEvalSupported: false });
       var pdf = await loadingTask.promise;
       var page = await pdf.getPage(1);
       var viewport = page.getViewport({ scale: 1 });
@@ -570,7 +570,7 @@ async function renderAufbauPdfPages(box) {
   try { await loadLib('pdfjs'); } catch (e) { console.error('pdfjs', e); return; }
   var pdf = null;
   try {
-    pdf = await pdfjsLib.getDocument({ url: box.dataset.url }).promise;
+    pdf = await pdfjsLib.getDocument({ url: box.dataset.url, isEvalSupported: false }).promise;
     if (!box.isConnected) return;
     box.innerHTML = '';
     var pages = Math.min(pdf.numPages, AUFBAU_MAX_PAGES);

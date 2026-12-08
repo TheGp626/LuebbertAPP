@@ -1,19 +1,12 @@
 // pin-login: personal PIN login. Account id = app_users.id, password derived server-side from the PIN, login email random per account.
-// Gast has no PIN (password = GAST_LOGIN_SECRET, no lockout). Others: 5 wrong PINs lock the user for 15 min.
+// Gast has no PIN (password = GAST_LOGIN_SECRET, no lockout). Others: 5 tries, then a lock that doubles each time (_shared/pin-attempt.ts).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import {
-  PIN_LOCK_MIN, PIN_MAX_FAILS, firstPinNeedsAdminPin, isLegacyPinEmail, isValidPin, isUuid, isWrongCredentials, lockoutRemainingMin, newPinEmail, pinPassword,
+  firstPinNeedsAdminPin, isLegacyPinEmail, isValidPin, isUuid, isWrongCredentials, newPinEmail, pinPassword,
 } from '../_shared/pin.mjs';
+import { beginPinAttempt, clearPinAttempts, failPinAttempt } from '../_shared/pin-attempt.ts';
+import { CORS, json } from '../_shared/http.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
 const serverError = () => json({ error: 'server_error' }, 500);
 
 Deno.serve(async (req) => {
@@ -44,16 +37,6 @@ Deno.serve(async (req) => {
     password = pinPassword(input.pin as string);
   }
 
-  // Lock check comes before any sign-in attempt
-  let row: { failed_count: number; locked_until: string | null } | null = null;
-  if (!isGast) {
-    const { data, error } = await admin.from('pin_lockouts').select('failed_count, locked_until').eq('user_id', id).maybeSingle();
-    if (error) { console.error('pin-login: load lockout failed', error); return serverError(); }
-    row = data;
-    const mins = lockoutRemainingMin(row, new Date());
-    if (mins > 0) return json({ error: 'locked', minutes: mins });
-  }
-
   let created = false;
   const { data: existing } = await admin.auth.admin.getUserById(id);
   let email = existing?.user?.email || newPinEmail();
@@ -67,16 +50,20 @@ Deno.serve(async (req) => {
   // client view of has_pin may be stale: never create an account unless the client is explicitly setting a PIN
   if (!isGast && !existing?.user && input.set !== true) return json({ error: 'pin_not_set' });
   if (!isGast && existing?.user && input.set === true) return json({ error: 'pin_already_set' });
+  // The try is counted here, before the admin password or the PIN is checked
+  if (!isGast) {
+    const v = await beginPinAttempt(admin, id);
+    if (v === 'server') return serverError();
+    if (v) return json(v);
+  }
   if (!existing?.user && firstPinNeedsAdminPin(user.role)) {
     if (typeof input.admin_pin !== 'string' || !input.admin_pin) return json({ error: 'admin_pin_required' });
     const { data: ok, error: vErr } = await admin.rpc('verify_admin_pin', { input_pin: input.admin_pin });
     if (vErr) { console.error('pin-login: verify_admin_pin failed', vErr); return serverError(); }
     if (ok !== true) {
       // wrong admin password counts toward this account's lockout (no unlimited guessing of the shared password)
-      const { data: f, error: wErr } = await admin.rpc('pin_register_failure', { p_user_id: id, p_max: PIN_MAX_FAILS, p_lock_min: PIN_LOCK_MIN });
-      if (wErr || !f) { console.error('pin-login: register failure failed', wErr); return serverError(); }
-      const mins = lockoutRemainingMin(f, new Date());
-      return mins > 0 ? json({ error: 'locked', minutes: mins }) : json({ error: 'admin_pin_wrong', remaining: PIN_MAX_FAILS - f.failed_count });
+      const v = await failPinAttempt(admin, id, 'admin_pin_wrong');
+      return v === 'server' ? serverError() : json(v);
     }
   }
   if (!existing?.user) {
@@ -99,15 +86,10 @@ Deno.serve(async (req) => {
   if (sErr && !isGast && !isWrongCredentials(sErr)) { console.error('pin-login: sign-in failed', sErr); return serverError(); }
   if (sErr || !sign?.session) {
     if (isGast) { console.error('pin-login: Gast sign-in failed', sErr); return serverError(); }
-    const { data: f, error: wErr } = await admin.rpc('pin_register_failure', { p_user_id: id, p_max: PIN_MAX_FAILS, p_lock_min: PIN_LOCK_MIN });
-    if (wErr || !f) { console.error('pin-login: register failure failed', wErr); return serverError(); }
-    const mins = lockoutRemainingMin(f, new Date());
-    return mins > 0 ? json({ error: 'locked', minutes: mins }) : json({ error: 'wrong_pin', remaining: PIN_MAX_FAILS - f.failed_count });
+    const v = await failPinAttempt(admin, id, 'wrong_pin');
+    return v === 'server' ? serverError() : json(v);
   }
 
-  if (!isGast) {
-    const { error: dErr } = await admin.from('pin_lockouts').delete().eq('user_id', id);
-    if (dErr) console.error('pin-login: clear lockout failed', dErr);
-  }
+  if (!isGast) await clearPinAttempts(admin, id);
   return json({ session: { access_token: sign.session.access_token, refresh_token: sign.session.refresh_token }, created });
 });

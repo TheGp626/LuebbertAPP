@@ -7,12 +7,8 @@ import { loadSettings } from '../_shared/settings.ts';
 import { callerRole } from '../_shared/caller.ts';
 import { chooseRecipient, disabledReason, emailOf } from '../_shared/recipient.mjs';
 import { departmentFeedback, planDepartmentMails, buildDepartmentSubject, buildDepartmentBody, departmentRecipient } from './departments.mjs';
+import { CORS, json } from '../_shared/http.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
 const MAX_PDF_B64 = 5_000_000;
 const THROTTLE_MS = 60_000;
 const MAX_MAILS_PER_HOUR = 30;
@@ -63,10 +59,6 @@ async function sendDepartmentMails(db: any, p: any, settings: any, testRecipient
   return out;
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
-
 // Protocol photos (bucket protocol-photos) as JPEG attachments: at most 8, each at most 3 MB; one that fails is left out
 // deno-lint-ignore no-explicit-any
 async function photoAttachments(db: any, paths: unknown) {
@@ -99,13 +91,12 @@ Deno.serve(async (req) => {
   const testRecipient = Deno.env.get('TEST_RECIPIENT') || '';
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  // only logged-in staff (never the bare anon key, never Gast) may have the app mail a protocol with their PDF
-  const role = await callerRole(db, req);
-  if (!role || role === 'Gast') return json({ error: 'forbidden' }, 403);
-  // the photos column only exists after its migration: without it the protocol is loaded (and mailed) without photos
-  const load = (withPhotos: boolean) => db
+  // only the roles that write protocols (RLS rls_protocols_insert) may have the app mail one with their PDF: an MA could
+  // otherwise send a changed PDF of a protocol they are on as "Aktualisiert" from the app's address
+  if (!['AL', 'PL', 'Buchhaltung', 'Admin'].includes(String(await callerRole(db, req)))) return json({ error: 'forbidden' }, 403);
+  const { data: p, error } = await db
     .from('protocols')
-    .select(`id, date, action, job_no, shortages,${withPhotos ? ' photos,' : ''} notes_damages, notes_incidents, notes_feedback, al_name_fallback, pl_name_fallback, pl_id, mailed_at, side_of,
+    .select(`id, date, action, job_no, shortages, photos, notes_damages, notes_incidents, notes_feedback, al_name_fallback, pl_name_fallback, pl_id, mailed_at, side_of,
       main:side_of(projects(name)),
       projects(name, location),
       al:app_users!protocols_al_id_fkey(full_name),
@@ -115,8 +106,6 @@ Deno.serve(async (req) => {
       worker_ratings(temp_worker_name, rating, is_star)`)
     .eq('id', protocol_id)
     .maybeSingle();
-  let { data: p, error } = await load(true);
-  if (error && /photos/.test(error.message || '')) ({ data: p, error } = await load(false));
   if (error) {
     // Malformed UUID = the protocol can't exist; anything else is retryable
     if (error.code === '22P02') return json({ sent: false, reason: 'not_found' });

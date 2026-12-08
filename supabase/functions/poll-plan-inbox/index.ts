@@ -8,18 +8,10 @@ import { ImapFlow } from 'npm:imapflow@1.0.164';
 import { gmailConfigured } from '../_shared/gmail.ts';
 import { pushTo, vapidReady } from '../_shared/push.ts';
 import { authPassed, MAX_PDF_BYTES, parseAllowed, planParts, senderAllowed, storagePath } from './inbox.mjs';
+import { CORS, json } from '../_shared/http.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
 const LOOKBACK_DAYS = 14;
 const MAX_MAILS = 50;
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

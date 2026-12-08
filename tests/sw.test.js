@@ -51,3 +51,28 @@ test('every LAZY_ASSETS file exists in the repo (incl. the fonts)', () => {
   for (const f of [300, 400, 500, 600, 700].flatMap(w => ['poppins-latin-' + w + '-normal', 'poppins-latin-ext-' + w + '-normal'])) assert.ok(list.includes('fonts/' + f + '.woff2'), f);
   for (const f of list) assert.ok(fs.existsSync(path.join(root, f)), f);
 });
+
+test('sw: a page outside the app (e.g. /testing/) is served but never saved as the offline index.html', async () => {
+  const ctx = loadSw();
+  const puts = [];
+  ctx.caches = { open: async () => ({ put: (k) => puts.push(k), match: async () => undefined }), match: async () => undefined };
+  ctx.fetch = async () => ({ ok: true, redirected: false, clone() { return this; } });
+  ctx.Request = function(r) { return r; };
+  let answered;
+  ctx._listeners.fetch({ request: { mode: 'navigate', url: 'https://x.test/app/testing/' }, respondWith: p => { answered = p; } });
+  const res = await answered;
+  assert.ok(res.ok);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(puts, []);
+});
+
+test('every pdf.js getDocument call turns off eval (CVE-2024-4367: a crafted PDF font could run script)', () => {
+  for (const f of fs.readdirSync(path.join(root, 'js'))) {
+    const s = fs.readFileSync(path.join(root, 'js', f), 'utf8');
+    for (const m of s.matchAll(/getDocument\(([^;]*?)\)\.promise|getDocument\(\{[^}]*\}\)/g)) {
+      const objs = m[0].match(/\{[^}]*\}/g) || [];
+      assert.ok(objs.length > 0, f + ': ' + m[0]);
+      for (const o of objs) assert.ok(o.includes('isEvalSupported: false'), f + ': ' + o);
+    }
+  }
+});

@@ -1,7 +1,7 @@
 // ES module copy of planWhen/planGuessAction from js/plan-parser.js for the Edge Functions.
 // plan-time.test.mjs checks that both copies return the same results.
 
-const PLAN_WHEN_LABELS = ['Teilaufbau', 'Teilabbau', 'Aufbau', 'Abbau', 'Umbau', 'Umstellen', 'Anlieferung', 'Abholung', 'Lieferung'];
+export const PLAN_WHEN_LABELS = ['Teilaufbau', 'Teilabbau', 'Aufbau', 'Abbau', 'Umbau', 'Umstellen', 'Anlieferung', 'Abholung', 'Lieferung'];
 
 // "Aufbau: 8 - 9 Uhr" → { time: '08:00', end: '09:00', prefix: null, label: 'Aufbau' }
 export function planWhen(wann) {

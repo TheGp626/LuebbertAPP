@@ -1,4 +1,5 @@
 // Pure reminder logic for send-reminders (no Deno/Node APIs → testable with `node --test`)
+import { escapeHtml } from '../_shared/html.mjs';
 import { planGuessAction, planWhen } from '../_shared/plan-time.mjs';
 
 const FOOTER = 'Automatisch gesendet von der Lübbert App';
@@ -44,11 +45,6 @@ export function classify(einsatz, hasProtocol, todayBerlin, plMailed = false) {
 
 function shortDate(iso) { const [, m, d] = iso.split('-'); return `${d}.${m}.`; }
 function longDate(iso) { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; }
-
-export function escapeHtml(s) {
-  if (s === null || s === undefined) return '';
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 // One push per AL; the tap opens the oldest open job
 export function groupPushes(items) {

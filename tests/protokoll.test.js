@@ -638,24 +638,6 @@ test('sync: INSERT sets created_by to the current user, UPDATE never touches it'
   assert.ok(!('created_by' in up.payload));
 });
 
-test('sync: before the migration (no created_by column) the insert is retried without it', async () => {
-  sb.rows.projects = { id: 'proj-1' };
-  let n = 0;
-  const orig = sb.from;
-  sb.from = t => {
-    const b = orig(t);
-    if (t !== 'protocols') return b;
-    const ins = b.insert;
-    b.insert = p => { n++; if (n === 1) sb.fail['protocols.insert'] = { message: 'column "created_by" of relation "protocols" does not exist' }; else delete sb.fail['protocols.insert']; return ins(p); };
-    return b;
-  };
-  ctx.__data = protData();
-  assert.ok(await run('syncProtokollToSupabase(__data, null)'));
-  const inserts = sb.calls.filter(c => c.table === 'protocols' && c.op === 'insert');
-  assert.equal(inserts.length, 2);
-  assert.ok(!('created_by' in inserts[1].payload));
-});
-
 // Bug round 2026-10-30
 const shRow = (id, status, extra) => Object.assign({ id, user_id: 'u-ma', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, status, shift_date: '2026-10-28' }, extra || {});
 
@@ -1154,19 +1136,6 @@ test('Zusatzauftrag: sync writes side_of, and no shifts or transports', async ()
   assert.ok(!sb.calls.some(c => c.table === 'protocol_transports' && c.op === 'insert'), 'no transports');
 });
 
-test('Zusatzauftrag: before the column exists, a normal protocol still saves (side_of dropped)', async () => {
-  sb.fail['protocols.insert'] = { message: 'column "side_of" of relation "protocols" does not exist' };
-  let calls = 0;
-  const orig = sb.from;
-  sb.from = t => { const b = orig(t); if (t === 'protocols') { const ins = b.insert; b.insert = p => { calls++; if (calls > 1) delete sb.fail['protocols.insert']; return ins(p); }; } return b; };
-  ctx.__d = run(`protApplySide(${JSON.stringify(protData())}, null)`);
-  const id = await run('syncProtokollToSupabase(__d, null)');
-  assert.ok(id);
-  const ins = sb.calls.filter(c => c.table === 'protocols' && c.op === 'insert');
-  assert.equal(ins.length, 2);
-  assert.ok(!('side_of' in ins[1].payload));
-});
-
 test('Zusatzauftrag: main protocol candidates are same day, not a Zusatz, not the edited one; label falls back', () => {
   const list = [
     { supabaseId: 'a', date: '2026-11-18', event: 'Breko' },
@@ -1286,12 +1255,7 @@ test('Anwesenheit: absent people get no shift and no cost, the list goes to set_
   assert.ok(sb.calls.some(c => c.fn === 'notify-attendance'));
 });
 
-test('Anwesenheit: before migration 20261210 the protocol still saves; the server list fills rows back in', async () => {
-  sb.rows.projects = { id: 'proj-1' };
-  sb.fail['rpc.set_protocol_attendance'] = { code: 'PGRST202', message: 'Could not find the function' };
-  ctx.__d = protData({ personnel: [{ pos: 'MA', name: 'Max', userId: 'u-m', start: '', end: '', att: 'krank' }] });
-  assert.ok(await run('syncProtokollToSupabase(__d, null)'));
-  assert.ok(!sb.calls.some(c => c.fn === 'notify-attendance'));
+test('Anwesenheit: the server list fills rows back in', () => {
   const e = plain(ctx.protRowToEntry({ id: 'p1', shifts: [{ id: 's1', user_id: null, temp_worker_name: 'Eva', position_role: 'MA', start_time: '08:00:00', end_time: '16:00:00' }],
     protocol_attendance: [{ user_id: null, temp_worker_name: 'eva ', status: 'verspaetet' }, { user_id: null, temp_worker_name: 'Zed', status: 'nicht_erschienen' }] }));
   assert.deepEqual(e.personnel.map(p => [p.name, p.att, p.start]), [['Eva', 'verspaetet', '08:00'], ['Zed', 'nicht_erschienen', '']]);

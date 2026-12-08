@@ -1,6 +1,6 @@
 // calendar-feed: subscribable calendar (.ics) of a person's Wochenplan shifts.
 // GET ?t=<app_users.calendar_token>[.ics] → text/calendar. Subscribed by iOS (webcal://) and Google Calendar.
-// Deploy with verify_jwt = false (supabase functions deploy calendar-feed --no-verify-jwt): calendar apps send no
+// Deploy with verify_jwt = false (kept in supabase/config.toml; or --no-verify-jwt): calendar apps send no
 // auth header, the secret token is the only key. Unknown token / inactive user → 404, bad token → 400.
 // Window: shifts from 14 days ago onwards. Needs _shared/plan-ics.mjs and feed.mjs.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';

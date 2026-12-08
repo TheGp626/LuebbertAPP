@@ -6,15 +6,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { pushTo, vapidReady } from '../_shared/push.ts';
 import { loadSettings } from '../_shared/settings.ts';
 import { askRef, askLabel, askPush, mayAsk, mayBeAsked, MAX_ASKS_PER_HOUR } from './ask.mjs';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
+import { CORS, json } from '../_shared/http.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -45,10 +37,9 @@ Deno.serve(async (req) => {
   if ((count || 0) >= MAX_ASKS_PER_HOUR) return json({ error: 'rate_limited' }, 429);
 
   // Claim first (unique user + shift): a double tap or a second decider does not ask twice
-  // label: the shift as the popup shows it (column from migration ask_antwort; without it the ask is stored without)
+  // label: the shift as the popup shows it (column from migration ask_antwort)
   const label = askLabel(input.label);
-  let { data: claim, error: insErr } = await db.from('ask_log').insert({ asked_by: callerId, user_id: target.id, ref, label }).select('id').maybeSingle();
-  if (insErr && /label/.test(insErr.message || '')) ({ data: claim, error: insErr } = await db.from('ask_log').insert({ asked_by: callerId, user_id: target.id, ref }).select('id').maybeSingle());
+  const { data: claim, error: insErr } = await db.from('ask_log').insert({ asked_by: callerId, user_id: target.id, ref, label }).select('id').maybeSingle();
   if (insErr) {
     if (insErr.code === '23505') return json({ skipped: 'already_asked' });
     console.error('ask-shift: claim failed', insErr);

@@ -1,0 +1,8 @@
+# Edge Function settings the deploy must keep (supabase functions deploy reads this file).
+# project_id is only the local name the CLI wants; the real project is chosen with --project-ref.
+project_id = "luebbertapp"
+
+# calendar-feed is fetched by calendar apps (iPhone, Google) that send no Authorization header: with the default
+# verify_jwt = true every subscription would silently fail with 401. Its own token in the URL is the check.
+[functions.calendar-feed]
+verify_jwt = false

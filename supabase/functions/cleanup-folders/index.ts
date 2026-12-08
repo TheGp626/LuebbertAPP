@@ -6,18 +6,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { dueFolderTrees, storagePaths, chunk, hasUpcomingJob, pathsNotIn } from './cleanup.mjs';
 import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
+import { CORS, json } from '../_shared/http.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
 const MAX_PER_RUN = 20;
 const BUCKET = 'project-files';
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
 
 function berlinToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());

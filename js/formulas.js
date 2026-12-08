@@ -126,6 +126,8 @@ function personRoleRate(user, pos, field) {
 // a new Einsatz with its own minimum. Each Einsatz gets the minimum once; the filled-up time goes to its first shift
 // (Personalkosten je Auftrag). → { paid: [minutes per entry, input order], total }
 // Example: A 8–10, 30 min Fahrt, 30 min Pause, B 11–12:30 → 120 + 30 + 90 = 240.
+// shortcut: wall-clock minutes, so a night shift over the clock change (last Sunday of March/October) is paid 1 h too
+// much/little; same in calcSplitShiftCosts and income_shares_day. Upgrade: count from Europe/Berlin timestamps if night crews work those nights.
 function dayPaidMins(entries, opts) {
   var min = opts && opts.min != null ? opts.min : 180, maxGap = opts && opts.maxGap != null ? opts.maxGap : 60;
   var toM = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : parseInt(p[0], 10) * 60 + parseInt(p[1], 10); };
@@ -262,9 +264,7 @@ function loadPayLevels() {
     _payLevels = lv; _personFunctions = fn;
     return true;
   };
-  return supabaseClient.from('app_users').select('id, pay_levels, functions').then(function(r) {
-    if (!keep(r)) return supabaseClient.from('app_users').select('id, pay_levels').then(keep); // before migration funktionen
-  }).then(null, function() {});
+  return supabaseClient.from('app_users').select('id, pay_levels, functions').then(keep).then(null, function() {});
 }
 
 // Minijob/Midijob: Satz intern is always Lohn Conni + the employer charges Lübbert pays on top (Einstellungen,
