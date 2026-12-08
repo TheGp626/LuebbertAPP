@@ -186,7 +186,7 @@ function meineLinkRows(role, isAdmin) {
   rows.push({ label: 'PIN ändern', icon: 'shield', call: 'openPinChange()' });
   if (['Admin', 'PL', 'AL'].indexOf(role) !== -1) rows.push({ label: 'PIN von jemandem zurücksetzen', icon: 'user', call: 'openPinReset()' });
   if (isAdmin) rows.push({ label: 'Ansicht als Rolle …', sub: 'die App als MA, AL, PL … sehen', icon: 'user', call: 'openViewAsMenu()' });
-  rows.push({ label: 'Problem melden', icon: 'help', call: 'openProblemForm()' });
+  rows.push({ label: 'Fehler melden', icon: 'help', call: 'openProblemForm()' });
   return rows;
 }
 

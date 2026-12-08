@@ -19,11 +19,11 @@ test('uiMenuHtml: buttons call closeUiMenu then the action with args, danger cla
   assert.doesNotMatch(U.uiMenuHtml([{ label: 'x', action: 'f', args: ["a'\"b"] }]), /f\('a'"/);
 });
 
-test('topbarMenuItems: module items first, Optionen always last', () => {
+test('topbarMenuItems: module items first, Fehler melden and Optionen always last', () => {
   U.UI_TOPBAR_ITEMS.protokoll = () => [{ label: 'Formular leeren', action: 'clearProtForm' }];
-  assert.deepEqual(U.topbarMenuItems('protokoll').map(i => i.label), ['Formular leeren', 'Optionen']);
-  assert.deepEqual(U.topbarMenuItems('ordner').map(i => i.label), ['Optionen']);
-  assert.deepEqual(U.topbarMenuItems(null).map(i => i.action), ['openSettingsModal']);
+  assert.deepEqual(U.topbarMenuItems('protokoll').map(i => i.label), ['Formular leeren', 'Fehler melden', 'Optionen']);
+  assert.deepEqual(U.topbarMenuItems('ordner').map(i => i.label), ['Fehler melden', 'Optionen']);
+  assert.deepEqual(U.topbarMenuItems(null).map(i => i.action), ['openProblemForm', 'openSettingsModal']);
 });
 
 test('uiIcon returns an svg for known names and empty svg for unknown', () => {
@@ -79,10 +79,10 @@ test('uiComboNextIndex: arrows move and wrap, Enter picks, Escape closes', () =>
 
 test('topbarMenuItems: PIN entries by role', () => {
   const labels = role => { global.userRole = role; return U.topbarMenuItems(null).map(i => i.label); };
-  assert.deepEqual(labels('Gast'), ['Optionen']);
-  assert.deepEqual(labels('MA'), ['PIN ändern', 'Optionen']);
-  assert.deepEqual(labels('AL'), ['PIN ändern', 'PIN zurücksetzen', 'Optionen']);
-  assert.deepEqual(labels('Buchhaltung'), ['PIN ändern', 'Optionen']);
+  assert.deepEqual(labels('Gast'), ['Fehler melden', 'Optionen']);
+  assert.deepEqual(labels('MA'), ['PIN ändern', 'Fehler melden', 'Optionen']);
+  assert.deepEqual(labels('AL'), ['PIN ändern', 'PIN zurücksetzen', 'Fehler melden', 'Optionen']);
+  assert.deepEqual(labels('Buchhaltung'), ['PIN ändern', 'Fehler melden', 'Optionen']);
   delete global.userRole;
 });
 
