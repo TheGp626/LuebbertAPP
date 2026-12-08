@@ -703,8 +703,8 @@ async function refreshDashboardOnce() {
   try {
     await ensureRateUsers();
     // Explicit columns: '*' would also load every signature image (signature_text, ~11 KB each)
-    const protSelect = (withEdited, withChanged) => `
-        id, date, action, is_holiday, total_cost, al_id, pl_id, job_no, created_by,${withEdited ? ' edited_by, edited_at, photos, side_of,' : ''}${withChanged ? ' changed_after_mail_at,' : ''}
+    const protSelect = `
+        id, date, action, is_holiday, total_cost, al_id, pl_id, job_no, created_by, edited_by, edited_at, photos, side_of, changed_after_mail_at,
         notes_damages, notes_incidents, notes_feedback,
         al_name_fallback, pl_name_fallback, created_at, mailed_at,
         projects(name, location),
@@ -714,14 +714,9 @@ async function refreshDashboardOnce() {
                app_users(full_name)),
         protocol_transports(*),
         protocol_equipments(*),
-        worker_ratings(temp_worker_name, rating, is_star)${withChanged ? ', staff_ratings(user_id, rating, comment, rated_by), protocol_attendance(user_id, temp_worker_name, status)' : ''}
+        worker_ratings(temp_worker_name, rating, is_star), staff_ratings(user_id, rating, comment, rated_by), protocol_attendance(user_id, temp_worker_name, status)
       `;
-    const load = (withEdited, withChanged) => sbFetchAll(() => supabaseClient.from('protocols').select(protSelect(withEdited, withChanged)).order('date', { ascending: false }).order('id'));
-    let { data: protocols, error: protError } = await load(true, true);
-    // changed_after_mail_at not migrated yet (20261211): load without it
-    if (protError && /changed_after_mail_at|staff_ratings|protocol_attendance/.test(protError.message || '')) ({ data: protocols, error: protError } = await load(true, false));
-    // edited_by/edited_at/photos/side_of not migrated yet: load without them
-    if (protError && /edited_|photos|side_of/.test(protError.message || '')) ({ data: protocols, error: protError } = await load(false));
+    const { data: protocols, error: protError } = await sbFetchAll(() => supabaseClient.from('protocols').select(protSelect).order('date', { ascending: false }).order('id'));
     if (protError) throw protError;
 
     dashboardProtocols = protocols;
@@ -978,7 +973,8 @@ function dashNachkalk(protocols, staffing, transportCost) {
     if (p.date > j.to) j.to = p.date;
     j.protocols.push({ id: p.id, date: p.date, action: p.action || '' });
     var ph = j.phases[protPhaseOfAction(p.action) || 'other'];
-    var cost = Number(p.total_cost) || 0, tr = Math.min(cost, Math.max(0, Number(transportCost ? transportCost(p) : 0) || 0));
+    var cost = Math.max(0, (Number(p.total_cost) || 0) - dashNkDoubleMin(p, paid));
+    var tr = Math.min(cost, Math.max(0, Number(transportCost ? transportCost(p) : 0) || 0));
     [ph, j.total].forEach(function(a) {
       a.count++; a.cost += cost; a.transport += tr;
       (p.shifts || []).forEach(function(s) {
@@ -1003,6 +999,18 @@ function dashNachkalk(protocols, staffing, transportCost) {
     j.protocols.sort(function(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     return j;
   }).sort(function(a, b) { return a.to < b.to ? 1 : a.to > b.to ? -1 : a.jobNo.localeCompare(b.jobNo); });
+}
+
+// The stored protocol total charges the 3 h minimum per shift (calcSplitShiftCosts); payroll gives it once per working
+// block of a day (dayPaidMins). Two jobs of one person on one day (8–10 and 11–12:30) would cost 3 h + 3 h next to 4 h
+// worked: → € charged above the shift's paid share. Agency shifts (Zenjob/Rockit) keep their own billing rule.
+function dashNkDoubleMin(p, paid) {
+  if (!paid || typeof dashShiftCosts !== 'function') return 0;
+  return (p.shifts || []).reduce(function(sum, s) {
+    if (isAgencyShift(s) || !paid.has(s)) return sum;
+    var line = dashShiftCosts(p.date, !!p.is_holiday, s)[0];
+    return line ? sum + Math.max(0, line.hrs - paid.get(s) / 60) * line.rate : sum;
+  }, 0);
 }
 
 function dashNkTransportCost(p) {
@@ -1094,9 +1102,7 @@ async function loadDashboardWorkers() {
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
-    let { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels, functions, approves_drivers');
-    if (uErr && /personalteam|driving_licence|sprinter_experience|pay_levels|functions|approves_drivers/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until')); // before migrations personalteam / sprinter
-    if (uErr && /paused_until|fixed_term_until/.test(uErr.message || '')) ({ data: users, error: uErr } = await loadUsers(cols)); // before migration pausiert
+    const { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels, functions, approves_drivers');
     if (uErr) throw uErr;
     
     // Fetch all open shifts to highlight workers
@@ -1299,8 +1305,8 @@ async function dashLoadMonthSummary() {
   var f = from.toISOString().slice(0, 10), t = to.toISOString().slice(0, 10);
   // Everything the Stundenzettel pages need: times, place, AL and the signature of the protocol
   var prot = '(date, al_name_fallback, pl_name_fallback, signature_text, projects(name, location))';
-  var load = function(withApproval) {
-    var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, ' + (withApproval ? 'self_entered, approved_at, ' : '');
+  var load = function() {
+    var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, self_entered, approved_at, ';
     return Promise.all([
       supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).range(0, 4999),
       supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
@@ -1309,9 +1315,7 @@ async function dashLoadMonthSummary() {
       supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)')
     ]);
   };
-  var res = await load(true);
-  // self_entered/approved_at not migrated yet (20261209): load without them
-  if ([res[0], res[1]].some(function(x) { return x.error && /self_entered|approved_at/.test(x.error.message || ''); })) res = await load(false);
+  var res = await load();
   var err = res[0].error || res[1].error || res[2].error;
   if (err) throw err;
   var seen = {}, shifts = [], users = (res[2].data || []).map(flattenPrivate), userById = {};

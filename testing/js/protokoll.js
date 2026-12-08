@@ -2152,19 +2152,6 @@ async function syncProtokollToSupabase(data, targetId, out) {
     var protId = null;
     if (editId) {
       var { data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id');
-      if (upErr && /side_of/.test(upErr.message || '') && !protPayload.side_of) {
-        delete protPayload.side_of;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
-      // Column not migrated yet: save without the photos / shortages rather than lose the edit
-      if (upErr && /photos/.test(upErr.message || '')) {
-        delete protPayload.photos;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
-      if (upErr && /shortages/.test(upErr.message || '')) {
-        delete protPayload.shortages;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
       if (upErr) throw upErr;
       // RLS can silently match 0 rows instead of erroring — treat that as a failure
       if (!upData || upData.length === 0) throw new Error('Update abgelehnt – fehlende Berechtigung auf dem Server (protocols).');
@@ -2180,23 +2167,6 @@ async function syncProtokollToSupabase(data, targetId, out) {
       // created_by is set on INSERT only (never changed by later edits); a retry keeps the entry's author
       var insPayload = Object.assign({ created_by: data.createdBy || ((typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null) }, protPayload);
       var { data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single();
-      // Column not migrated yet: save without it rather than lose the protocol
-      if (protError && /side_of/.test(protError.message || '') && !insPayload.side_of) {
-        delete insPayload.side_of;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /photos/.test(protError.message || '')) {
-        delete insPayload.photos;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /shortages/.test(protError.message || '')) {
-        delete insPayload.shortages;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /created_by/.test(protError.message || '')) {
-        delete insPayload.created_by;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
       if (protError) throw protError;
       protId = protData.id;
     }
@@ -2273,18 +2243,17 @@ async function syncProtokollToSupabase(data, targetId, out) {
     if (ch.kept && ch.kept.length && typeof showToast === 'function')
       showToast(ch.kept.length + ' gebuchte Schicht(en) von entfernten oder abwesenden Personen bleiben stehen – bitte Buchhaltung Bescheid geben.', 'danger');
 
-    // 5b. Anwesenheit: the whole list in one call (keeps the alert state of unchanged rows); then the push for Ausfälle.
-    // Before migration 20261210 the function is missing: the protocol is saved without it
+    // 5b. Anwesenheit: the whole list in one call (keeps the alert state of unchanged rows); then the push for Ausfälle
     var attRows = protAttendanceRows(data.personnel);
     var attRes = await supabaseClient.rpc('set_protocol_attendance', { p_protocol: protId, rows: attRows });
-    if (attRes.error && !/PGRST202|42883|Could not find the function|does not exist/i.test((attRes.error.code || '') + ' ' + (attRes.error.message || ''))) throw attRes.error;
+    if (attRes.error) throw attRes.error;
     if (!attRes.error && attRows.some(function(r) { return PROT_ABSENT.indexOf(r.status) !== -1; })) {
       supabaseClient.functions.invoke('notify-attendance', { body: { protocol_id: protId } }).catch(function(e) { console.warn('notify-attendance:', e); });
     }
 
-    // 5c. Bewertungen eigener Leute (only the caller's own ratings are replaced); missing before migration 20261212
+    // 5c. Bewertungen eigener Leute (only the caller's own ratings are replaced)
     var srRes = await supabaseClient.rpc('set_staff_ratings', { p_protocol: protId, rows: protStaffRatingRows(data.personnel) });
-    if (srRes.error && !/PGRST202|42883|Could not find the function|does not exist/i.test((srRes.error.code || '') + ' ' + (srRes.error.message || ''))) throw srRes.error;
+    if (srRes.error) throw srRes.error;
 
     // 6. Save Ratings for Zenjob/Rockit workers
     var ratingInserts = [];
@@ -2544,16 +2513,10 @@ async function renderProtHistory() {
   // Fetch from Supabase and seed any missing entries into localStorage
   if (typeof supabaseClient !== 'undefined') {
     try {
-      var histSel = function(withAtt) {
-        return supabaseClient.from('protocols')
-          .select('*, projects(name,location), al:app_users!protocols_al_id_fkey(full_name), pl:app_users!protocols_pl_id_fkey(full_name), shifts(*,app_users(full_name)), protocol_transports(*), protocol_equipments(*), worker_ratings(temp_worker_name, rating, is_star)' +
-            (withAtt ? ', protocol_attendance(user_id, temp_worker_name, status), staff_ratings(user_id, rating, comment, rated_by)' : ''))
-          .order('date', { ascending: false })
-          .limit(PROT_HIST_FETCH_LIMIT);
-      };
-      var hist = await histSel(true);
-      // protocol_attendance not migrated yet (20261210): load without it
-      if (hist.error && /protocol_attendance|staff_ratings/.test(hist.error.message || '')) hist = await histSel(false);
+      var hist = await supabaseClient.from('protocols')
+        .select('*, projects(name,location), al:app_users!protocols_al_id_fkey(full_name), pl:app_users!protocols_pl_id_fkey(full_name), shifts(*,app_users(full_name)), protocol_transports(*), protocol_equipments(*), worker_ratings(temp_worker_name, rating, is_star), protocol_attendance(user_id, temp_worker_name, status), staff_ratings(user_id, rating, comment, rated_by)')
+        .order('date', { ascending: false })
+        .limit(PROT_HIST_FETCH_LIMIT);
       var rows = hist.data;
 
       if (rows && rows.length) {

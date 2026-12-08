@@ -375,11 +375,10 @@ async function fetchOrdnerFiles(folderId) {
   var container = document.getElementById('ordner-files-list');
   if (container && aktuellerOrdner && aktuellerOrdner.id === folderId) container.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Dateien werden geladen…</div>';
 
-  var { data, error } = await supabaseClient
-    .from('folder_files')
-    .select('id, name, file_url, file_type, file_size_bytes, created_at, note')
-    .eq('folder_id', folderId)
-    .order('name', { ascending: true });
+  // for_guests: tick „Für Gäste freigeben“ (migration gast_freigabe); without the column the list loads without it
+  var load = function(cols) { return supabaseClient.from('folder_files').select(cols).eq('folder_id', folderId).order('name', { ascending: true }); };
+  var { data, error } = await load('id, name, file_url, file_type, file_size_bytes, created_at, note, for_guests');
+  if (error && /for_guests/.test(error.message || '')) ({ data, error } = await load('id, name, file_url, file_type, file_size_bytes, created_at, note'));
 
   // Stale answer: the user navigated to another folder (or left) while this was loading
   if (!aktuellerOrdner || aktuellerOrdner.id !== folderId) return;
@@ -436,7 +435,7 @@ async function ordnerWarmOne(f, draw) {
     var buf = await res.arrayBuffer();
     if (!draw) return { url: url, buf: buf, preview: null };
     var pdfjs = await loadPdfJs();
-    var pdf = await pdfjs.getDocument({ data: buf.slice(0) }).promise; // the worker takes over the copy it gets
+    var pdf = await pdfjs.getDocument({ data: buf.slice(0), isEvalSupported: false }).promise; // the worker takes over the copy it gets
     var page = await pdf.getPage(1);
     var fitW = Math.max(200, Math.min(window.innerWidth || 390, 1000) - 16);
     var w = Math.min(ordnerPdfRenderWidth(fitW, 1, window.devicePixelRatio).draw, 2000); // up to 3 kept in memory: phone size is enough, a wide screen redraws once
@@ -464,7 +463,7 @@ function renderOrdnerFiles(list) {
     return '<div class="ui-row ordner-row" onclick="openOrdnerFileById(\'' + f.id + '\')">' +
       '<span class="ui-tile-ico ordner-ico">' + uiIcon(ordnerFileKind(f.file_type, f.name)) + '</span>' +
       '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(f.name) + '</div>' +
-        '<div class="ui-sub">' + [size, date].filter(Boolean).join(' · ') + '</div>' +
+        '<div class="ui-sub">' + [size, date, canManageOrdner && f.for_guests ? 'für Gäste sichtbar' : ''].filter(Boolean).join(' · ') + '</div>' +
         (f.note ? '<div class="ui-sub" style="color:var(--text);">' + escapeHtml(f.note) + '</div>' : '') + '</div>' +
       (canManageOrdner ? '<div class="ui-row-end"><button type="button" class="ui-icon-btn" aria-label="Datei-Aktionen" onclick="event.stopPropagation();ordnerFileMenu(\'' + f.id + '\')">' + uiIcon('dots') + '</button></div>' : '') +
     '</div>';
@@ -580,6 +579,16 @@ async function editOrdnerFileNote(id) {
   var { data, error } = await supabaseClient.from('folder_files').update({ note: text }).eq('id', id).select('id');
   if (error || !data || !data.length) { console.error('Anmerkung speichern:', error); showToast('Fehler beim Speichern.', 'danger'); return; }
   showToast(text ? 'Anmerkung gespeichert.' : 'Anmerkung entfernt.');
+  if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
+}
+
+// Gast (Login ohne PIN, öffentliche Adresse) sees only released files; new uploads start hidden (migration gast_freigabe)
+async function toggleOrdnerFileGuests(id) {
+  var f = (ordnerFiles || []).find(function(x) { return x.id === id; });
+  if (!f) return;
+  var { data, error } = await supabaseClient.from('folder_files').update({ for_guests: !f.for_guests }).eq('id', id).select('id');
+  if (error || !data || !data.length) { console.error('Gast-Freigabe speichern:', error); showToast('Fehler beim Speichern.', 'danger'); return; }
+  showToast(!f.for_guests ? 'Für Gäste freigegeben.' : 'Vor Gästen verborgen.');
   if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
 }
 
@@ -1288,7 +1297,7 @@ function mountZoomViewer(body, opts) {
     status.style.display = 'none';
   }
   loadPdfJs().then(function(pdfjs) {
-    return pdfjs.getDocument(opts.data ? { data: opts.data } : { url: opts.url }).promise;
+    return pdfjs.getDocument(opts.data ? { data: opts.data, isEvalSupported: false } : { url: opts.url, isEvalSupported: false }).promise;
   }).then(function(pdf) {
     if (!alive()) return;
     status.style.display = 'none';
@@ -1399,6 +1408,7 @@ function ordnerFileMenu(id) {
   openUiMenu([
     { label: 'Öffnen', action: 'openOrdnerFileById', args: [id] },
     { label: f.note ? 'Anmerkung bearbeiten' : 'Anmerkung hinzufügen', action: 'editOrdnerFileNote', args: [id] },
+    ...(f.for_guests === undefined ? [] : [{ label: f.for_guests ? 'Vor Gästen verbergen' : 'Für Gäste freigeben', action: 'toggleOrdnerFileGuests', args: [id] }]),
     { label: 'Datei löschen', action: 'deleteOrdnerFile', args: [id, f.file_url], danger: true }
   ]);
 }

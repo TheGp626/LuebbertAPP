@@ -37,11 +37,12 @@ function mitAddMonths(iso, months) {
 
 function mitShiftDate(s) { return s.shift_date || (s.protocols && s.protocols.date) || (s.created_at || '').slice(0, 10); }
 
-// Newest day each person worked or was planned (shifts and Wochenplan rows {user_id, date}), up to today
+// Newest day each person worked (up to today) or is planned (Wochenplan rows {user_id, date}, future days too: someone on
+// next week's plan is not idle). Same rule as inactivity_watch (migration 20270102_abmeldung_plan_zukunft)
 function mitLastActivity(shifts, planRows, today) {
   var last = {};
-  var see = function(uid, d) { if (uid && d && d <= today && (!last[uid] || d > last[uid])) last[uid] = d; };
-  (shifts || []).forEach(function(s) { see(s.user_id, mitShiftDate(s)); });
+  var see = function(uid, d) { if (uid && d && (!last[uid] || d > last[uid])) last[uid] = d; };
+  (shifts || []).forEach(function(s) { var d = mitShiftDate(s); if (d && d <= today) see(s.user_id, d); });
   (planRows || []).forEach(function(r) { see(r.user_id, r.date); });
   return last;
 }

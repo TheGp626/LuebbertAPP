@@ -75,7 +75,7 @@ async function _planShapes(page, viewport) {
 // otherwise pdf.js keeps every loaded PDF in memory.
 async function readPlanPdf(arrayBuffer, opts) {
   await loadLib('pdfjs');
-  var pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  var pdf = await pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
   try { return await _planReadPages(pdf, opts || {}); }
   finally { try { await pdf.destroy(); } catch (e) { /* already gone */ } }
 }

@@ -1,4 +1,4 @@
-const CACHE = 'stundenzettel-exp-tst-749f753';
+const CACHE = 'stundenzettel-exp-tst-e3346e1';
 // Product media, shared by the live app and /experimental/ (same origin, same files)
 const MEDIA_CACHE = 'luebbert-media-v1';
 // Loaded by the app only when needed (utils.js loadLib), so index.html doesn't name them: precached here for offline use
@@ -91,18 +91,9 @@ self.addEventListener('fetch', e => {
         })));
       return;
     }
-    e.respondWith(
-      fetch(new Request(e.request, { cache: 'no-cache' }))
-        .then(res => {
-          // Only a real page replaces the offline copy (not a 404 / captive-portal redirect)
-          if (res.ok && !res.redirected) {
-            const clone = res.clone();
-            caches.open(CACHE).then(c => c.put('./index.html', clone));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    // Any other page in scope (/testing/, /testinglive/, /experimental/ on their first visit) is never stored as
+    // this app's offline copy: that once made the live app start with the testing HTML
+    e.respondWith(fetch(new Request(e.request, { cache: 'no-cache' })).catch(() => caches.match('./index.html')));
     return;
   }
 
