@@ -1024,7 +1024,7 @@ function weekBillingSplit(w) {
     shifts.forEach(function (sh, k) {
       var h = paid[k] / 60;
       hrs += h;
-      eur += h * (getDeptWage(editorDept(sh.dept || w.abt)) || 0); // pay at the device's wage per department
+      eur += h * (getDeptWage(editorDept(sh.dept || w.abt), localDateStr(d)) || 0); // pay per department, at that day's Stufe
     });
     if (hrs <= 0) return;
     var p = getBillingKeyForDate(d, billingCutoff);

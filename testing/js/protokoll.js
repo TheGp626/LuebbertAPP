@@ -1431,14 +1431,15 @@ function calcProtCosts() {
 
   protLastCost = protCostLines(protCostState(protState, protCurrentAction()), currentDate, currentHoliday);
   var el = document.getElementById('prot-total-cost');
-  if (el) el.textContent = protLastCost.total.toFixed(2).replace('.', ',');
+  // Math.round like calcDashProtTotal: toFixed rounds 135.225 (binary 135.2249…) down, and a recalc then moved it a cent
+  if (el) el.textContent = (Math.round(protLastCost.total * 100) / 100).toFixed(2).replace('.', ',');
 }
 
 // Tapping the cost in the action bar: the breakdown of the current calculation
 function openProtCostSheet() {
   if (!canSeeCosts(currentUser)) return; // AL/MA: no rates (bar is hidden too)
   calcProtCosts();
-  var fmt = function(n) { return n.toFixed(2).replace('.', ',') + ' €'; };
+  var fmt = function(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; };
   var m = document.getElementById('prot-cost-modal');
   if (!m) {
     m = document.createElement('div');

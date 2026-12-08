@@ -314,18 +314,19 @@ function titleTap() {
   }
 }
 
-// The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none
-function ownPayRate(dept) {
+// The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none.
+// date: the work day 'YYYY-MM-DD' (the Stufe counts from 2027), default today
+function ownPayRate(dept, date) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
-  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', typeof localDateStr === 'function' ? localDateStr() : null) : null;
+  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', date || (typeof localDateStr === 'function' ? localDateStr() : null)) : null;
   return r > 0 ? r : null;
 }
 
 // Stammdaten first; the wage typed in on this device only when the office has none on file
-function getDeptWage(dept) {
+function getDeptWage(dept, date) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
   if (u && typeof isUnpaid === 'function' && isUnpaid(u, dept || '')) return 0; // Fest / Praktikum: hours only
-  var own = ownPayRate(dept);
+  var own = ownPayRate(dept, date);
   if (own) return own;
   if (dept && deptWages[dept] > 0) return deptWages[dept];
   // "MA Minijob" / "MA": wages saved under the old names ("MA frei") still count
