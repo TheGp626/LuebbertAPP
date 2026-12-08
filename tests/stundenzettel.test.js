@@ -377,8 +377,9 @@ test('weekBillingSplit: pay per billing month, split day by day at the cutoff li
   global.MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   global.pad = n => String(n).padStart(2, '0');
   global.billingCutoff = 20;
-  global.getDeptWage = d => ({ MA: 15, AL: 20 })[d] || 0;
-  const { weekBillingSplit } = load(['weekBillingSplit', 'editorDept'], ['getBillingKeyForDate', 'parseDayDate', 'shiftNetHours', 'timeToMins', 'getMonthKeyFromWeek']);
+  const days = [];
+  global.getDeptWage = (d, day) => { days.push(day); return ({ MA: 15, AL: 20 })[d] || 0; };
+  const { weekBillingSplit } = load(['weekBillingSplit', 'editorDept'], ['getBillingKeyForDate', 'parseDayDate', 'shiftNetHours', 'timeToMins', 'getMonthKeyFromWeek', 'localDateStr']);
   // Mon 19.10. (October period) + Tue 20.10. (November period, cutoff 20)
   const w = { weekStart: '2026-W43', abt: 'MA', days: [
     { day: 'Montag', date: '19.10.2026', shifts: [sh('08:00', '12:00', 'MA')] },
@@ -388,6 +389,7 @@ test('weekBillingSplit: pay per billing month, split day by day at the cutoff li
   assert.equal(p['2026-10'].eur, 60);
   assert.equal(p['2026-11'].hours, 7, 'AL 2 h counts as the 3 h minimum');
   assert.equal(p['2026-11'].eur, 3 * 20 + 4 * 15);
+  assert.deepEqual(days, ['2026-10-19', '2026-10-20', '2026-10-20'], 'the wage of each work day (Stufe from 2027)');
   ['MONTHS_DE', 'pad', 'billingCutoff', 'getDeptWage'].forEach(k => delete global[k]);
 });
 

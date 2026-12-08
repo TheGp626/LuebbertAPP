@@ -337,6 +337,15 @@ test('calcProtCosts total is pinned (characterization before extracting protCost
   assert.equal(dom['prot-total-cost'].textContent, '532,20');
 });
 
+// 4,5 h Zenjob Nacht × 30,05 = 135,225 €: the form rounds to cents like the dashboard (calcDashProtTotal), not toFixed (135,22)
+test('calcProtCosts rounds the total to cents like the dashboard', () => {
+  dom['prot-date'] = { value: '2026-10-28' };
+  dom['prot-isholiday'] = { checked: false };
+  dom['prot-total-cost'] = { textContent: '' };
+  run('protState = ' + JSON.stringify({ transports: [], personnel: [{ pos: 'Zenjob', isTemp: true, tempName: 'Z', name: 'Z', start: '00:00', end: '04:30', pause: '0' }], categories: {}, signature: null }) + '; calcProtCosts();');
+  assert.equal(dom['prot-total-cost'].textContent, '135,23');
+});
+
 test('protCostLines: same total as calcProtCosts, one line per transport and person', () => {
   const r = plain(ctx.protCostLines(JSON.parse(JSON.stringify(COST_FIXTURE)), '2026-10-28', false));
   assert.equal(r.total.toFixed(2), '532.20');
