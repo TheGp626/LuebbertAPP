@@ -1001,3 +1001,10 @@ test('planDate and planWhen reject impossible dates and minutes', () => {
   assert.equal(P.planWhen(['Aufbau: 9:60 Uhr']).time, null);
   assert.equal(P.planWhen(['Aufbau: 9:30 Uhr']).time, '09:30');
 });
+
+test('planParseWer: "Team Kacper" makes Kacper the AL of the crew; "Team vor Ort" stays a note (KW 50 Showtheater)', () => {
+  const w = P.planParseWer(['BAR PL 600 + 300 | Pepe', '', 'Marcin', 'Daniel (Stapler)', '', 'Team Kacper']);
+  assert.deepEqual(w.people.map(p => [p.name, p.role]).filter(x => x[0] === 'Kacper'), [['Kacper', 'AL']]);
+  assert.ok(!w.notes.some(n => /team kacper/i.test(n)));
+  assert.equal(P.planParseWer(['Team vor Ort']).people.length, 0);
+});
