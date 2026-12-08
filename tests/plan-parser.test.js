@@ -757,6 +757,30 @@ test('planChecks: too little rest after a night Abbau (11 hours)', () => {
   assert.match(out[0].text, /18\.11\. um 8:00/);
 });
 
+test('planChecks: rest counts from the longest shift of the day, not the last one to start', () => {
+  const out = chk([
+    { date: '2026-11-16', venue: 'Estrel', title: 'A', location: ['Saal A'], wann: ['Aufbau: 6 - 23 Uhr'], people: [per('Ida', 'MA', { userId: 'i' })] },
+    { date: '2026-11-16', venue: 'Estrel', title: 'B', location: ['Saal B'], wann: ['Aufbau: 10 - 12 Uhr'], people: [per('Ida', 'MA', { userId: 'i' })] },
+    { date: '2026-11-17', venue: 'Messe', title: 'C', wann: ['Aufbau: 7 Uhr'], people: [per('Ida', 'MA', { userId: 'i' })] },
+    { date: '2026-11-17', venue: 'Tempodrom', title: 'D', wann: ['Aufbau: 9 Uhr'], people: [per('Ida', 'MA', { userId: 'i' })] },
+  ]);
+  assert.deepEqual(out.map(w => w.kind), ['ruhe']);
+  assert.match(out[0].text, /bis 23:00 nur 8 Std\./);
+});
+
+test('planChecks: rest over a DST night counts real hours', () => {
+  const shifts = (d1, d2) => [
+    { date: d1, venue: 'Estrel', title: 'A', wann: ['Aufbau: 12 - 23 Uhr'], people: [per('Jan')] },
+    { date: d2, venue: 'Messe', title: 'B', wann: ['Aufbau: 10 Uhr'], people: [per('Jan')] },
+  ];
+  // spring: 23:00 to 10:00 is 11 hours on the clock but 10 real hours
+  assert.match(chk(shifts('2026-03-28', '2026-03-29'))[0].text, /nur 10 Std\./);
+  assert.deepEqual(chk(shifts('2026-11-07', '2026-11-08')), []);
+  // autumn: 23:00 to 9:00 is 10 on the clock, 11 real hours
+  const autumn = shifts('2026-10-24', '2026-10-25'); autumn[1].wann = ['Aufbau: 9 Uhr'];
+  assert.deepEqual(chk(autumn), []);
+});
+
 test('planChecks: overlapping shifts at two places are a double booking; rows of one event are not', () => {
   const out = chk([
     { date: '2026-11-17', venue: 'Estrel', title: 'Business of Apps', location: ['Saal A'], wann: ['Aufbau: 8 - 16 Uhr'], people: [per('Anna', 'AL', { userId: 'a' }), per('Bert', 'MA', { userId: 'b' })] },

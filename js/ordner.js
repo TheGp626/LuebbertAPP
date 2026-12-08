@@ -560,10 +560,8 @@ async function deleteOrdnerFile(id, url) {
     var { data: delRows, error } = await supabaseClient.from('folder_files').delete().eq('id', id).select('id');
     if (error || !delRows || !delRows.length) throw error || new Error('Löschen abgelehnt');
     var storageOk = true;
-    if (url) {
-      var parts = url.split('/project-files/');
-      if (parts.length > 1) storageOk = await ordnerRemoveFiles([parts[1]]);
-    }
+    var path = projectFilePath(url); // decoded, same as viewing and cleanup-folders
+    if (path) storageOk = await ordnerRemoveFiles([path]);
     showToast(storageOk ? 'Datei gelöscht.' : 'Datei gelöscht, aber der Speicher konnte nicht bereinigt werden.', storageOk ? undefined : 'danger');
     if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
   } catch(e) { showToast('Fehler beim Löschen.', 'danger'); }
@@ -1058,10 +1056,7 @@ async function deleteOrdner(folder) {
   });
   // Without the file list the storage objects could not be removed after the cascade: stop instead
   if (filesErr) { showToast('Fehler: ' + filesErr.message, 'danger'); return; }
-  var paths = (allFiles || []).map(function(f) {
-    var parts = (f.file_url || '').split('/project-files/');
-    return parts.length > 1 ? parts[1] : null;
-  }).filter(Boolean);
+  var paths = (allFiles || []).map(function(f) { return projectFilePath(f.file_url); }).filter(Boolean);
 
   // DB first (row-checked: RLS answers with 0 rows); storage is only cleaned up after the folder is really gone
   var { data: delRows, error } = await supabaseClient.from('project_folders').delete().eq('id', folder.id).select('id');

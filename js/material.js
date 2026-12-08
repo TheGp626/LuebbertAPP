@@ -637,7 +637,7 @@ async function _mcFlush() {
           if (permanent(e2)) { drop([queue[qi]]); refused++; } else break; // network trouble: the rest waits
         }
       }
-      if (refused && typeof showToast === 'function') showToast('Änderung abgelehnt: keine Berechtigung für diese Liste.', 'error');
+      if (refused && typeof showToast === 'function') showToast('Änderung abgelehnt: keine Berechtigung für diese Liste.', 'danger');
     }
   } finally {
     _mcFlushing = false;

@@ -23,7 +23,7 @@ function ordVenueLabel(title) { return (String(title || '').split('_')[1] || '')
 function ordPhaseFits(phase, wann) {
   var first = String(wann || '').trim().split('\n')[0];
   if (!first) return true;
-  return phase === 'setup' ? /^(aufbau|vorbau|anlieferung|umbau|schnellumbau)/i.test(first) : /^(abbau|abholung)/i.test(first);
+  return phase === 'setup' ? /^(aufbau|teilaufbau|vorbau|anlieferung|umbau|schnellumbau|umstellen)/i.test(first) : /^(abbau|teilabbau|abholung)/i.test(first);
 }
 
 function ordSlotDate(slot) { return String(slot.start_at || '').slice(0, 10); }

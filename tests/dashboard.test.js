@@ -850,6 +850,12 @@ test('dashMonthSummary: a protocol shift replaces the overlapping self-entered o
   assert.equal(run('dashDropOverridden(__sh).length'), 3);
   const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
   assert.deepEqual(out.rows.map(r => [r.name, r.shifts, r.mins]), [['A', 2, 720], ['B', 1, 450]]);
+  // the person's month in the Buchhaltung view lists all 3 rows but counts the same 12 h as the Monatsabschluss
+  const cont = { innerHTML: '', querySelectorAll: () => [] };
+  ctx.document.getElementById = id => (id === 'worker-shifts-container' ? cont : id === 'dash-month-filter' ? { value: '2026-11', selectedIndex: -1 } : null);
+  run("dashboardCurrentWorker = { id: 'a', full_name: 'A' }; dashboardCurrentShifts = __sh.filter(s => s.user_id === 'a'); userRole = 'Buchhaltung'");
+  run("dashRenderWorkerMonth()");
+  assert.match(cont.innerHTML, /Netto-Stunden<\/span><b>12,00 h/);
 });
 
 test('dashMonthSummary: Fest and Praktikum show hours, never an amount; older Minijob shifts keep their pay', () => {

@@ -238,3 +238,8 @@ test('min_hours_max_gap: whole minutes 0–600', () => {
   assert.equal(S.validateSettings({ min_hours_max_gap: 601 }), 'min_hours_max_gap');
   assert.equal(S.validateSettings({ min_hours_max_gap: 2.5 }), 'min_hours_max_gap');
 });
+
+test('app defaults equal the Edge Function defaults for every shared key', async () => {
+  const { SETTINGS_DEFAULTS } = await import('../supabase/functions/_shared/settings-defaults.mjs');
+  Object.keys(SETTINGS_DEFAULTS).forEach(k => assert.deepEqual(S.APP_SETTINGS_DEFAULTS[k], SETTINGS_DEFAULTS[k], k));
+});
