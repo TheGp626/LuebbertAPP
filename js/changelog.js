@@ -1,6 +1,21 @@
 // "Was ist neu" popup. Newest entry first. lastIsHint: render the last item as a highlighted line instead of a list step.
 // bullets: a list of news instead of numbered steps.
 const CHANGELOG = [{
+  version: '2026-12-neue-app',
+  title: 'Die App hat ein neues Gesicht',
+  bullets: true,
+  lastIsHint: true,
+  items: [
+    'Unten findest du jetzt Heute, Plan, Unterlagen und Ich. PL, Admin und Buchhaltung haben dazu den Tab Büro.',
+    'Heute: dein nächster Einsatz mit Adresse, Team, Aufbauplan und Material auf einen Blick.',
+    'Am Einsatz: tippe „Ich bin da“, wenn du ankommst, und „Ich gehe“, wenn du fertig bist. Dein AL übernimmt die Zeiten ins Protokoll.',
+    'Ich: deine Stunden und dein Verdienst im Abrechnungszeitraum, auch als PDF.',
+    'Unterlagen: Pläne, Ordner und Produkte an einem Ort.',
+    'Fahrer: im neuen Tab „Fahrten“ trägst du Beginn, Stopps und Feierabend selbst ein.',
+    'Zwischen 20 und 8 Uhr kommen keine Benachrichtigungen mehr, sie kommen morgens um 8. Nur Änderungen für heute oder morgen kommen sofort.',
+    'Etwas sieht komisch aus oder klappt nicht? Sag deinem AL oder PL Bescheid.'
+  ]
+}, {
   version: '2026-11-release',
   title: 'Neu in der App',
   bullets: true,
