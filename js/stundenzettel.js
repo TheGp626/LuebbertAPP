@@ -1696,7 +1696,8 @@ async function exportMonthlyPDF(mKey) {
 function pdfPageRate(data) {
   var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
   var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
-  var rDay = ((data.days || []).filter(function(dd) { return dd.isoDate; }).pop() || {}).isoDate || null; // the week's level (from 2027)
+  // the week's level (from 2027); weeks saved from the editor carry only "dd.mm.yyyy", no isoDate
+  var rDay = (data.days || []).map(function(dd) { var d = dd.isoDate ? null : parseDayDate(dd); return dd.isoDate || (d ? localDateStr(d) : null); }).filter(Boolean).pop() || null;
   return rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos, rDay)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
 }
 

@@ -45,6 +45,8 @@ function setViewAs(role) {
   // Start fresh on the role's first screen: cached Heute data and the open module belong to the old view
   if (typeof _homeFetchedAt !== 'undefined') _homeFetchedAt = 0;
   if (typeof plState !== 'undefined') plState = null;
+  // A login that started as MA/Gast view never loaded the employee list (fetchAppUsers skips those roles): pickers stay empty otherwise
+  if (typeof fetchAppUsers === 'function') fetchAppUsers();
   if (typeof exitToMenu === 'function') exitToMenu();
   if (typeof enforceUI === 'function') enforceUI();
   viewAsChip();

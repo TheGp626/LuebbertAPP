@@ -432,3 +432,13 @@ test('3 h day logic in the Stundenzettel: badges and week total share one minimu
   const parts = splitWeekByDepts(week('MA', [[sh('08:00', '09:00', 'MA'), sh('09:30', '10:30', 'MA'), sh('14:00', '20:00', 'AL')]]));
   assert.deepEqual(parts.map(p => [p.abt, p.total]), [['MA', '3'], ['AL', '6']]);
 });
+
+test('pdfPageRate: from 2027 the level rate also applies to weeks saved from the editor (dates only as dd.mm.yyyy)', () => {
+  const f = new Function('window', read('formulas.js') + ['pad', 'localDateStr', 'parseDayDate'].map(gu).join('\n') +
+    ['editorDept', 'shiftSyncRole', 'pdfPageRate'].map(gs).join('\n') + '; return pdfPageRate;');
+  const pdfPageRate = f({ _pdfRateUser: { id: 'u1', employment_type: 'Minijob', hourly_rate_conni: 13, pay_levels: [{ from: '2027-01-01', level: 'Hand' }] } });
+  const days = [{ day: 'Montag', date: '04.01.2027', shifts: [] }, { day: 'Dienstag', date: '05.01.2027', shifts: [] }];
+  assert.equal(pdfPageRate({ abt: 'MA', days }), 17); // level Hand, not the old general Lohn 13
+  assert.equal(pdfPageRate({ abt: 'MA', days: [{ isoDate: '2027-01-05' }] }), 17);
+  assert.equal(pdfPageRate({ abt: 'MA', days: [{ day: 'Montag', date: '28.12.2026' }] }), 13); // before 2027: general Lohn
+});

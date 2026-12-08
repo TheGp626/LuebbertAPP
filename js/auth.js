@@ -352,6 +352,13 @@ function handleSession(user) {
   lastSessionUserId = user ? user.id : null;
   if (userChanged) closePinSheet(); // no open PIN sheet or typed PINs across logout/user switch
   if (userChanged && typeof _ordnerUsers !== 'undefined') _ordnerUsers = null; // people list of the project folders is loaded per login
+  // Office lists (everyone's rates, who is under 18, the planning draft) must not stay in memory for an MA on a shared phone:
+  // fetchAppUsers skips MA/Gast, so nothing would replace them
+  if (userChanged) {
+    if (typeof appUsers !== 'undefined') appUsers = [];
+    if (typeof minorUserIds !== 'undefined') minorUserIds = {};
+    if (typeof plState !== 'undefined') plState = null;
+  }
 
   if (user) {
     currentUser = { id: user.id, email: '', full_name: user.full_name || '', role: user.role,
@@ -405,6 +412,10 @@ function handleSession(user) {
     // Wochenplan restored from before the login needs the user to load "Meine Schichten"
     if (!wpDeepLink && typeof activeModule !== 'undefined' && activeModule === 'wochenplan' && typeof initWochenplan === 'function') initWochenplan();
     if (typeof activeModule !== 'undefined' && activeModule === 'auftraege' && typeof initAuftraege === 'function') initAuftraege();
+    // Dashboard restored before the login loaded without a session (empty lists): load it again now
+    var dashPage = document.getElementById('page-dashboard');
+    if (userChanged && typeof activeModule !== 'undefined' && activeModule === 'dashboard' && dashPage && dashPage.classList.contains('active') &&
+        typeof refreshDashboard === 'function') refreshDashboard();
     // /admin or #admin link → open the admin page; a restored admin page needs the role to load its numbers
     const adminDeepLink = typeof adminTabFromHash === 'function' && adminTabFromHash(location.hash);
     if (adminDeepLink && typeof handleAdminDeepLink === 'function') handleAdminDeepLink();

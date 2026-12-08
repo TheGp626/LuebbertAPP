@@ -305,3 +305,17 @@ test('e2e: a hung rpc times out, so later flushes still send', async () => {
   await c.flushErrorQueue();
   assert.equal(queueOf(c).length, 0);
 });
+
+test('e2e: repeated failed flushes keep one retry timer, not one loop per trigger', async () => {
+  const timers = [];
+  const c = browserCtx({ setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; },
+    supabaseClient: { rpc: () => Promise.resolve({ error: { message: 'down' } }) } });
+  c.reportError(new Error('a'));
+  await c.flushErrorQueue();
+  await c.flushErrorQueue();
+  await c.flushErrorQueue();
+  assert.equal(timers.filter(t => t[1] === 30000).length, 1);
+  timers.find(t => t[1] === 30000)[0](); // the retry fires (and fails again): a new single timer
+  await new Promise(r => setImmediate(r));
+  assert.equal(timers.filter(t => t[1] === 30000).length, 2);
+});
