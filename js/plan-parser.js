@@ -277,14 +277,27 @@ function planSplitTeardown(shifts) {
     if (at === -1) return;
     // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
     var y = (s.wannY || [])[at], werY = s.werY || [], ext = Infinity;
-    // The Abbau team's van line ("BAR PL … | Marcin", then "Edib (AL)") often starts a few lines above the Abbau line:
-    // a block of Wer lines without a gap that starts with a van and runs into the lines below belongs to the Abbau
+    // The Abbau team's van line ("BAR PL … | Marcin", blank line, "Edib (AL)") often starts above the Abbau line: Wer lines come
+    // in blocks (a blank line splits them); the block holding the first line below the Abbau line belongs to the Abbau whole,
+    // with a van-only block right before it, when it starts with a van or is preceded by one (never the first block)
     var firstLow = werY.findIndex(function(v) { return y != null && v != null && v >= y - 2; });
     if (firstLow > 0) {
-      var pitch = Math.min.apply(null, werY.slice(1).map(function(v, k) { return v - werY[k]; }).filter(function(d) { return d > 0; }));
-      var j = firstLow;
-      while (j > 0 && werY[j] - werY[j - 1] <= pitch * 1.6) j--;
-      if (j < firstLow && s.werLines[j].indexOf('|') !== -1) ext = j;
+      var diffs = werY.slice(1).map(function(v, k) { return v - werY[k]; }).filter(function(d) { return d > 0; });
+      var pitch = diffs.length ? Math.min.apply(null, diffs) : 12, bs = [0], van = function(l) { return l.indexOf('|') !== -1; };
+      for (var k = 1; k < werY.length; k++) bs[k] = (werY[k] == null || werY[k - 1] == null || werY[k] - werY[k - 1] > pitch * 1.6) ? k : bs[k - 1];
+      var b0 = bs[firstLow], e = -1, wl = s.werLines, wy = s.wannY || [];
+      // a van beside a delivery/pick-up line above the Abbau line is that delivery's van ("Anlieferung Bar & Deko: 10 Uhr")
+      var up = function(i) { return wy.some(function(yy, m) { return m < at && yy != null && Math.abs(yy - werY[i]) <= pitch * 1.5 && PLAN_LOGISTICS_LINE.test(s.wann[m]); }); };
+      if (b0 > 0) {
+        e = b0;
+        if (van(wl[b0])) { while (e < wl.length && van(wl[e]) && up(e)) e++; }
+        else {
+          var pb = bs[b0 - 1];
+          if (!wl.slice(pb, b0).every(van)) e = -1;
+          else if (!wl.slice(pb, b0).some(function(l, m) { return up(pb + m); })) e = pb;
+        }
+      }
+      if (e > 0 && e < firstLow) ext = e;
     }
     var low = function(i) { return i >= ext || (y != null && werY[i] != null && werY[i] >= y - 2); };
     var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
