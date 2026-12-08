@@ -176,3 +176,28 @@ test('pnBadgeOf: „Neu“ only for accounts younger than 60 days with fewer tha
   assert.equal(neu(3, '2026-11-20T10:00:00+00:00'), false);
   assert.equal(neu(0, undefined), false); // before the migration: never marked new
 });
+
+test('pnNeed: a second tap while the first is saving is ignored (no stale +1 and no updated_at conflict)', async () => {
+  let saves = 0, release;
+  ctx.plRowById = () => row({ need: 2 });
+  ctx.plSave = () => { saves++; return new Promise(r => { release = r; }); };
+  const first = ctx.pnNeed('r', 1);
+  await ctx.pnNeed('r', 1);
+  assert.equal(saves, 1);
+  release(true); await first;
+  ctx.plSave = () => { saves++; return Promise.resolve(true); };
+  await ctx.pnNeed('r', 1); // free again once the first one is done
+  assert.equal(saves, 2);
+});
+
+test('pnPrepareSave: a double tap copies once', async () => {
+  const btn = { disabled: false };
+  let inserts = 0;
+  vm.runInContext("plState = { week: { year: 2026, kw: 49, weekStart: '2026-11-30', weekEnd: '2026-12-06' }, rows: [] };" +
+    "_pnPrepare = { prev: { year: 2026, kw: 48, weekStart: '2026-11-23', weekEnd: '2026-11-29' }, rows: [{ date: '2026-11-24', venue: 'Lager' }] };", ctx);
+  ctx.document = { getElementById: id => id === 'pnp-save' ? btn : null, querySelectorAll: () => [{ dataset: { i: '0' } }] };
+  ctx.pnInsertRows = () => { inserts++; return new Promise(r => setTimeout(() => r(true), 5)); };
+  ctx.showToast = () => {};
+  await Promise.all([ctx.pnPrepareSave(), ctx.pnPrepareSave()]);
+  assert.equal(inserts, 1);
+});

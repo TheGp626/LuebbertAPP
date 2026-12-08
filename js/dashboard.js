@@ -722,7 +722,7 @@ async function refreshDashboardOnce() {
     dashboardProtocols = protocols;
     // MA geplant per Auftrag for the Nachkalkulation; only Admin/PL may read it, for everyone else it just stays empty
     try {
-      const st = await supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown');
+      const st = await sbFetchAll(() => supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown').order('job_no'));
       _dashStaffing = {};
       (st.data || []).forEach(function(r) { _dashStaffing[r.job_no] = r; });
     } catch (stErr) { _dashStaffing = {}; }
@@ -1211,6 +1211,25 @@ function dashShiftsInMonth(shifts, key, cutoff) {
   });
 }
 
+// A protocol shift replaces the person's own self-entered shift of that day that overlaps it (dropOverriddenShifts in
+// stundenzettel.js, as on the Stundenzettel pages): otherwise "Dein Monat" and "Meine Stunden" count those hours twice
+function dashDropOverridden(shifts) {
+  var span = function(s) {
+    var v = timeToMins((s.start_time || '').slice(0, 5)), b = timeToMins((s.end_time || '').slice(0, 5));
+    return v === null || b === null || isNaN(v) || isNaN(b) ? null : [v, b < v ? b + 1440 : b];
+  };
+  var prot = {};
+  (shifts || []).forEach(function(s) {
+    var m = s.protocols && span(s), k = s.user_id + '|' + dashShiftDate(s);
+    if (m) (prot[k] = prot[k] || []).push(m);
+  });
+  return (shifts || []).filter(function(s) {
+    if (s.protocols) return true;
+    var m = span(s), p = prot[s.user_id + '|' + dashShiftDate(s)];
+    return !m || !p || !p.some(function(x) { return m[0] < x[1] && x[0] < m[1]; });
+  });
+}
+
 // Monatsabschluss: hours and pay of everyone with an account for one billing month, as PDF and CSV (Buchhaltung)
 // The days a billing month covers: cutoff C → from day C of the month before to the day before C (getBillingKeyForDate)
 function dashBillingRange(key, cutoff) {
@@ -1226,7 +1245,7 @@ function dashBillingRange(key, cutoff) {
 function dashMonthSummary(shifts, users, key, cutoff) {
   var byId = {}, rows = {};
   (users || []).forEach(function(u) { byId[u.id] = u; });
-  var month = dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff), paid = dashDayPaid(month);
+  var month = dashDropOverridden(dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff)), paid = dashDayPaid(month);
   month.forEach(function(s) {
     var u = byId[s.user_id];
     var r = rows[s.user_id] = rows[s.user_id] || { id: s.user_id, name: u ? u.full_name : 'Unbekannt (' + s.user_id + ')', role: u ? u.role || '' : '',
@@ -2016,8 +2035,7 @@ async function recalcAllProtocolCostsRun() {
   if (btn) { btn.disabled = false; btn.textContent = '↻ Kosten neu berechnen'; }
   const msg = `${updated} Protokoll${updated !== 1 ? 'e' : ''} aktualisiert` + (errors ? `, ${errors} Fehler` : '');
   if (typeof showToast === 'function') showToast(msg, errors ? 'danger' : 'success');
-  _dashboardRefreshing = false;
-  await refreshDashboard();
+  await refreshDashboard(); // a refresh still running (realtime) is queued to load once more, never run twice at once
 }
 
 // Protocol details & export
@@ -2161,7 +2179,7 @@ function openDashDetail(id) {
           if (endMins < startMins) endMins += 1440;
           const netMins = endMins - startMins - (s.pause_mins || 0);
           if (netMins > 0) {
-            const effectiveMins = Math.max(180, netMins);
+            const effectiveMins = BUCHHALTUNG_MIN_HOURS_ENABLED ? Math.max(BUCHHALTUNG_MIN_HOURS * 60, netMins) : netMins;
             const h = Math.floor(effectiveMins / 60);
             const m = effectiveMins % 60;
             netStr = m > 0 ? `${h}h ${m}m` : `${h}h`;

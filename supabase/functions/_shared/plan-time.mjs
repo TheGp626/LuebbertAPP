@@ -16,7 +16,7 @@ export function planWhen(wann) {
     const label = labelOf(line);
     if (!firstLabel) firstLabel = label;
     const m = re.exec(line);
-    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24)) {
+    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24) && +(m[3] || 0) < 60 && +(m[5] || 0) < 60) {
       // "24 Uhr" is midnight: 00:00
       return { time: hm(+m[2] === 24 ? 0 : m[2], m[3]), end: m[4] ? hm(+m[4] === 24 ? 0 : m[4], m[5]) : null, prefix: m[1] ? m[1].toLowerCase() : null, label };
     }

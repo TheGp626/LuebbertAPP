@@ -551,6 +551,17 @@ test('ordAcceptAvailable: inserts an accepted Meldung for the person; error keep
   assert.equal(toast, 'danger');
 });
 
+test('ordAcceptAvailable: a double tap sends one insert', async () => {
+  availCtx();
+  ctx.ordRenderList = () => {}; ctx.showToast = () => {};
+  let n = 0;
+  ctx.supabaseClient = { from: () => { const b = { insert() { return b; }, select() { n++; return Promise.resolve({ data: [{ user_id: 'a1' }], error: null }); } }; return b; } };
+  await Promise.all([ctx.ordAcceptAvailable('shift', 'w', 'k1', 'a1'), ctx.ordAcceptAvailable('shift', 'w', 'k1', 'a1')]);
+  assert.equal(n, 1);
+  await ctx.ordAcceptAvailable('shift', 'w', 'k1', 'a1'); // free again once the first one is done
+  assert.equal(n, 2);
+});
+
 test('ordInboxHtml: „Hätten laut Verfügbarkeit Zeit“ with „Annehmen“, the rest behind „+N weitere“', () => {
   availCtx({ users: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'].map(id => U(id)).concat([U('x<y', { full_name: 'X <b>' })]), names: { 'x<y': 'X <b>' } });
   const html = ctx.ordInboxHtml({ open: [], accepted: [] }, ctx.ordAvailable([], '2026-11-06'));

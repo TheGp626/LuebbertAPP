@@ -971,6 +971,9 @@ test('planIcs: Berlin time zone, and my own plan time ("ab 17 Uhr") over the shi
 test('planDate and planWhen reject impossible dates and minutes', () => {
   assert.equal(P.planDate('32.13.26'), null);
   assert.equal(P.planDate('31.12.26'), '2026-12-31');
+  assert.equal(P.planDate('31.11.26'), null);
+  assert.equal(P.planDate('29.02.28'), '2028-02-29');
+  assert.equal(P.planDate('29.02.27'), null);
   assert.equal(P.planWhen(['Aufbau: 9:60 Uhr']).time, null);
   assert.equal(P.planWhen(['Aufbau: 9:30 Uhr']).time, '09:30');
 });

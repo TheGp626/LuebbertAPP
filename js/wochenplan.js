@@ -343,8 +343,11 @@ async function wpToggleInterest(btn, shiftId, vorbehalt) {
   if (!on && vorbehalt === undefined) { wpAskVorbehalt(function(v) { wpToggleInterest(btn, shiftId, v); }); return; }
   btn.disabled = true;
   // .select(): RLS answers a blocked write with 0 rows and no error; only an undecided Meldung can be withdrawn
-  var r = on ? await q.delete().eq('week_id', s.week_id).eq('shift_key', s.key).eq('user_id', me).eq('status', 'offen').select('user_id')
-             : await q.insert(Object.assign({ week_id: s.week_id, shift_key: s.key, user_id: me }, vorbehalt ? { vorbehalt: vorbehalt } : {})).select('user_id');
+  var r;
+  try { // offline can throw instead of answering with an error: the button must not stay locked
+    r = on ? await q.delete().eq('week_id', s.week_id).eq('shift_key', s.key).eq('user_id', me).eq('status', 'offen').select('user_id')
+           : await q.insert(Object.assign({ week_id: s.week_id, shift_key: s.key, user_id: me }, vorbehalt ? { vorbehalt: vorbehalt } : {})).select('user_id');
+  } catch (e) { r = { error: e }; }
   if (r.error || !r.data || !r.data.length) {
     console.error('Ich kann (Schicht):', r.error);
     showToast(on ? 'Nicht zurückgezogen – vielleicht wurde schon entschieden.' : 'Nicht gespeichert. Prüf deine Verbindung.', 'danger');

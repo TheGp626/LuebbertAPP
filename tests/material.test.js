@@ -179,3 +179,25 @@ test('mcDeferRender: a late picture load must not rebuild the list while a quant
   assert.equal(M.mcDeferRender(''), false);
   assert.equal(M.mcDeferRender(undefined), false);
 });
+
+test('openMaterialCheck: a second open while the first still loads leaves one live channel', async () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  let made = 0, removed = 0;
+  const ok = (data) => Promise.resolve({ data, error: null });
+  const chain = { select: () => chain, in: () => ok([]), order: () => ok([]), then: (f) => ok([]).then(f) };
+  const modal = { classList: { add() {}, remove() {} }, style: { setProperty() {} }, firstChild: { innerHTML: '' }, addEventListener() {} };
+  const ctx = vm.createContext({
+    console, escapeHtml: (s) => String(s), localStorage: { getItem: () => null, setItem() {} },
+    document: { getElementById: (id) => (id === 'mc-modal' ? modal : null), activeElement: null },
+    supabaseClient: {
+      rpc: () => ok(job), from: () => chain, removeChannel: () => { removed++; },
+      channel: () => { made++; const ch = { on: () => ch, subscribe: () => ch }; return ch; }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/material.js'), 'utf8'), ctx);
+  const opts = { jobNos: ['26-1234.01'], date: '2026-12-08', phase: 'aufbau' };
+  await Promise.all([ctx.openMaterialCheck(opts), ctx.openMaterialCheck(opts)]);
+  assert.equal(made - removed, 1);
+  ctx.closeMaterialCheck();
+  assert.equal(made - removed, 0);
+});
