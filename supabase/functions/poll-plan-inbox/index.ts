@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
         for await (const m of client.fetch(uids.slice(-MAX_MAILS), { envelope: true, uid: true, bodyStructure: true, headers: ['authentication-results'] }, { uid: true })) {
           const from = String(m.envelope?.from?.[0]?.address || '').toLowerCase();
           if (!senderAllowed(from, allowed) || !m.envelope?.messageId) continue;
-          if (!authPassed(m.headers ? m.headers.toString() : '')) continue; // a forged From without DKIM/DMARC pass
+          if (!authPassed(m.headers ? m.headers.toString() : '', from)) continue; // a forged From without DKIM/DMARC pass
           const parts = planParts(m.bodyStructure);
           if (parts.length) envs.push({ uid: m.uid, id: m.envelope.messageId, from, subject: m.envelope.subject || '', date: m.envelope.date || new Date(), parts });
         }
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
 
   let pushed = 0;
   if (stored && vapidReady()) {
-    const { data: admins } = await db.from('app_users').select('id').eq('role', 'Admin').neq('is_active', false);
+    const { data: admins } = await db.from('app_users').select('id').eq('role', 'Admin').not('is_active', 'is', false);
     for (const a of admins || []) {
       const r = await pushTo(db, a.id, { title: 'Neuer Wochenplan per Mail',
         body: stored === 1 ? fresh[0].file : `${stored} neue Pläne warten auf dich`, url: './index.html?open=wochenplan' });

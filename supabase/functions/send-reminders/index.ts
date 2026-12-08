@@ -233,7 +233,7 @@ async function runHoursCheck(db: Db, input: Input, settings: Record<string, unkn
   // force (an Admin re-running the daily reminders) must not push this to everyone; a dry run only counts
   if (!input.dry_run && !isHoursCheckDay(today, cutoff)) return { skipped: 'not_today' };
   try {
-    let q = db.from('push_subscriptions').select('user_id, app_users!inner(role, is_active)').eq('app_users.is_active', true).neq('app_users.role', 'Gast');
+    let q = db.from('push_subscriptions').select('user_id, app_users!inner(role, is_active)').not('app_users.is_active', 'is', false).neq('app_users.role', 'Gast');
     if (input.only_user_id) q = q.eq('user_id', input.only_user_id);
     const { data: subs, error } = await q;
     if (error) throw error;

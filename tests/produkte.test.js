@@ -144,6 +144,8 @@ test('produktPayload: created_by only on insert, never on update', () => {
   assert.equal('created_by' in upd, false);
   assert.equal(upd.name, 'Tisch');
   assert.equal(P.produktPayload(f, undefined, true).created_by, null);
+  // edit without a new file: the stored link (maybe an old http one the app hides) is not overwritten with null
+  assert.equal('pdf_url' in P.produktPayload(Object.assign({}, f, { pdfUrl: undefined }), 'user1', false), false);
 });
 
 test('produktSafeUrl: only plain https links survive', () => {

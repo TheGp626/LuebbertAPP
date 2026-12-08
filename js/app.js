@@ -314,18 +314,19 @@ function titleTap() {
   }
 }
 
-// The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none
-function ownPayRate(dept) {
+// The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none.
+// date: the work day 'YYYY-MM-DD' (the Stufe counts from 2027), default today
+function ownPayRate(dept, date) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
-  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', typeof localDateStr === 'function' ? localDateStr() : null) : null;
+  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', date || (typeof localDateStr === 'function' ? localDateStr() : null)) : null;
   return r > 0 ? r : null;
 }
 
 // Stammdaten first; the wage typed in on this device only when the office has none on file
-function getDeptWage(dept) {
+function getDeptWage(dept, date) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
   if (u && typeof isUnpaid === 'function' && isUnpaid(u, dept || '')) return 0; // Fest / Praktikum: hours only
-  var own = ownPayRate(dept);
+  var own = ownPayRate(dept, date);
   if (own) return own;
   if (dept && deptWages[dept] > 0) return deptWages[dept];
   // "MA Minijob" / "MA": wages saved under the old names ("MA frei") still count
@@ -428,6 +429,8 @@ function initSigModalCanvas() {
   var ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.scale(dpr, dpr);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#1a1a18'; ctx.lineWidth = 2.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // The pad is blank now: ink left over from the last opening must not let "Fertig" save an empty signature
+  sigModalState.hasInk = false; sigModalState.drawing = false;
   return { canvas: c, ctx: ctx, w: w, h: h };
 }
 
@@ -680,8 +683,11 @@ function deleteDepartment(i) {
       ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
       sigModalState.last = p; sigModalState.hasInk = true; e.preventDefault();
     });
-    c.addEventListener('pointerup', function (e) {
+    var stopDraw = function (e) {
       sigModalState.drawing = false; if (c.releasePointerCapture) { try { c.releasePointerCapture(e.pointerId); } catch (_) { } }
-    });
+    };
+    c.addEventListener('pointerup', stopDraw);
+    c.addEventListener('pointercancel', stopDraw); // a call or system gesture would otherwise leave the pen "down"
+
   });
 })();

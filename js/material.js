@@ -266,7 +266,9 @@ function _mcSheet() {
   return m.firstChild;
 }
 
+var _mcOpenSeq = 0; // a newer open or a close makes a still loading open stop (no second channel, no sheet reopening)
 function closeMaterialCheck() {
+  _mcOpenSeq++;
   var m = document.getElementById('mc-modal');
   if (m) m.classList.remove('open');
   if (_mc && _mc.channel && typeof supabaseClient !== 'undefined') { try { supabaseClient.removeChannel(_mc.channel); } catch (e) { /* already gone */ } }
@@ -284,6 +286,7 @@ function _mcHead(title) {
 // opts: { shift?, jobNos?, date, eventName?, phase, fromProtocol?, onClose? }
 async function openMaterialCheck(opts) {
   if (_mc) closeMaterialCheck();
+  var seq = ++_mcOpenSeq;
   var box = _mcSheet();
   box.innerHTML = _mcHead('Material abhaken') + '<div class="wp-empty">Lädt…</div>';
   var shift = opts.shift || (opts.eventName ? await _mcPlanShiftFor(opts.date, opts.eventName) : null);
@@ -333,6 +336,7 @@ async function openMaterialCheck(opts) {
       rows = rr.data || [];
     } catch (e) { console.error('Material: Haken laden', e); offline = true; }
   }
+  if (seq !== _mcOpenSeq) return;
   var pick = mcPickSource(jobItems, planItems, rows.filter(function(r) { return jobKeys.indexOf(r.list_key) !== -1; }), rows.filter(function(r) { return r.list_key === planKey; }));
   if (!pick.use) {
     box.innerHTML = _mcHead('Material abhaken') + '<div class="wp-empty">' + (offline
@@ -633,7 +637,7 @@ async function _mcFlush() {
           if (permanent(e2)) { drop([queue[qi]]); refused++; } else break; // network trouble: the rest waits
         }
       }
-      if (refused && typeof showToast === 'function') showToast('Änderung abgelehnt: keine Berechtigung für diese Liste.', 'error');
+      if (refused && typeof showToast === 'function') showToast('Änderung abgelehnt: keine Berechtigung für diese Liste.', 'danger');
     }
   } finally {
     _mcFlushing = false;

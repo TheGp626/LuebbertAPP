@@ -58,10 +58,15 @@ async function loadErinnerungen() {
   if (!box) return;
   box.style.display = 'none';
   box.innerHTML = '';
-  if (typeof currentUser === 'undefined' || !currentUser || ['MA', 'Gast'].indexOf(userRole) !== -1) return;
-  if (typeof supabaseClient === 'undefined') return;
+  if (typeof currentUser === 'undefined' || !currentUser || typeof supabaseClient === 'undefined') return;
+  // Every login, MA and Gast too: on a shared phone the previous AL's pushes must stop landing here, and an MA's own
+  // pushes (Planänderung, „Hast du Zeit?“) must reach this device without opening the Wochenplan first
+  syncPushSubscription();
+  if (['MA', 'Gast'].indexOf(userRole) !== -1) return;
 
-  _erinnerungOpen = await fetchOpenEinsaetze(currentUser.id);
+  var me = currentUser.id;
+  try { _erinnerungOpen = await fetchOpenEinsaetze(me); } catch (e) { console.error('Erinnerungen laden:', e); _erinnerungOpen = []; }
+  if (!currentUser || currentUser.id !== me) return; // logged out or another login meanwhile (shared phone): not their banner
   var html = '';
   if (_erinnerungOpen.length) {
     html += '<div class="w-banner"><span><b>' + _erinnerungOpen.length + ' offene' + (_erinnerungOpen.length === 1 ? 's Protokoll' : ' Protokolle') +
@@ -73,8 +78,6 @@ async function loadErinnerungen() {
       }).join('') +
       '</div>';
   }
-
-  await syncPushSubscription();
 
   // Push opt-in (only for users who can get reminders, i.e. not MA/Gast)
   if (isIosWithoutHomescreen()) {

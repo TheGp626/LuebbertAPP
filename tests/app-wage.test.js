@@ -22,3 +22,20 @@ test('getDeptWage: Stammdaten first (rate per function, then general Lohn), devi
   vm.runInContext('currentUser = { hourly_rate_conni: null, role_rates: [] }', ctx);
   assert.equal(ctx.getDeptWage('MA Minijob'), 15);
 });
+
+test('getDeptWage: the Stufe counts by the work day, not by today (2026 hours keep the old Lohn)', () => {
+  vm.runInContext("currentUser = { hourly_rate_conni: 14, role_rates: [], employment_type: 'Minijob', pay_levels: [{ from: '2027-01-01', level: 'Senior Hand' }] }", ctx);
+  assert.equal(ctx.getDeptWage('MA', '2026-12-31'), 14);
+  assert.equal(ctx.getDeptWage('MA', '2027-01-01'), 20);
+  vm.runInContext('currentUser = null', ctx);
+});
+
+test('signature pad: opening it again forgets the ink of the last opening (no empty signature saved)', () => {
+  const ctx2d = { setTransform() {}, scale() {}, fillRect() {} };
+  const canvas = { parentElement: { getBoundingClientRect: () => ({ width: 300, height: 150 }) }, style: {}, getContext: () => ctx2d };
+  const c = vm.createContext({ window: {}, document: { getElementById: () => canvas } });
+  vm.runInContext('var sigModalState = { key: "prot", drawing: true, last: null, hasInk: true };\n' + pick('initSigModalCanvas'), c);
+  vm.runInContext('initSigModalCanvas()', c);
+  assert.equal(vm.runInContext('sigModalState.hasInk', c), false);
+  assert.equal(vm.runInContext('sigModalState.drawing', c), false);
+});

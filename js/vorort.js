@@ -70,7 +70,8 @@ async function voFind(s) {
     var res = await Promise.all([
       supabaseClient.from('einsaetze').select('folder_id, job_no, date, cancelled, folder:project_folders(name)')
         .gte('date', wpAddDays(s.date, -1)).lte('date', s.date),
-      supabaseClient.from('project_folders').select('id, parent_id, name')
+      // paged: past 1000 folders the subfolders and the word counts of voPickFolder would silently miss some
+      sbFetchAll(function() { return supabaseClient.from('project_folders').select('id, parent_id, name').order('id'); })
     ]);
     if (res[0].error) throw res[0].error;
     var rows = (res[0].data || []).filter(function(x) { return !x.cancelled; }), all = res[1].error ? [] : (res[1].data || []);

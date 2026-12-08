@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const { data: rows, error } = await db.from('protocol_attendance')
     .update({ alerted_at: new Date().toISOString() })
     .eq('protocol_id', input.protocol_id).is('alerted_at', null).in('status', ALERT_STATUSES as unknown as string[])
-    .select('status, user_id, temp_worker_name, app_users(full_name)');
+    .select('id, status, user_id, temp_worker_name, app_users(full_name)');
   if (error) {
     if (error.code === '22P02') return json({ skipped: 'not_found' });
     console.error('notify-attendance: claim failed', error);
@@ -37,7 +37,13 @@ Deno.serve(async (req) => {
   if (tErr || !team || !team.length) // before migration personalteam, or nobody marked yet: Admins and „Personaler“ as before
     ({ data: team, error: tErr } = await db.from('app_users').select('id')
       .or('role.eq.Admin,plan_interest_viewer.eq.true').not('is_active', 'is', false));
-  if (tErr) { console.error('notify-attendance: recipients failed', tErr); return json({ error: 'db_error' }, 500); }
+  if (tErr) {
+    console.error('notify-attendance: recipients failed', tErr);
+    // release the claim, or these rows would never be alerted on a retry
+    const { error: rErr } = await db.from('protocol_attendance').update({ alerted_at: null }).in('id', rows.map((r: any) => r.id));
+    if (rErr) console.error('notify-attendance: claim release failed', rErr);
+    return json({ error: 'db_error' }, 500);
+  }
 
   const pushes = buildAttendancePushes(
     rows.map((r: any) => ({ status: r.status, name: (r.app_users && r.app_users.full_name) || r.temp_worker_name })),

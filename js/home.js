@@ -124,7 +124,7 @@ async function homeCheckinLoad(day) {
   } catch (e) { return; }
   var box = document.getElementById('home-checkin');
   // before the migration, offline, or the protocol is out: no buttons
-  if (!box || box.dataset.day !== day || r[0].error || r[1].error || r[1].data !== true) return;
+  if (!box || box.dataset.day !== day || wpMe() !== me || r[0].error || r[1].error || r[1].data !== true) return;
   box.innerHTML = homeCheckinHtml(day, r[0].data, box.dataset.start);
   box.hidden = false;
 }
@@ -174,9 +174,12 @@ async function refreshHomeNextShift(force) {
   var seq = ++_homeSeq;
   // From yesterday: a shift "Abbau: 0.30 Uhr" belongs to the night after its listed day
   var yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
-  var res = await supabaseClient.from('plan_assignments')
-    .select('shift:plan_shifts!inner(*, plan_assignments(*))')
-    .eq('user_id', me).gte('shift.date', localDateStr(yesterday));
+  var res;
+  try {
+    res = await supabaseClient.from('plan_assignments')
+      .select('shift:plan_shifts!inner(*, plan_assignments(*))')
+      .eq('user_id', me).gte('shift.date', localDateStr(yesterday));
+  } catch (e) { res = { error: e }; } // offline can throw instead of answering with an error
   // Offline or failed: keep whatever the cache already showed, no error message
   if (res.error || seq !== _homeSeq || !currentUser || currentUser.id !== me) { if (res.error) _homeFetchedAt = 0; return; }
   var seen = {};
@@ -186,7 +189,7 @@ async function refreshHomeNextShift(force) {
     if (next) localStorage.setItem(NEXT_SHIFT_KEY, nextShiftCacheValue(me, next));
     else localStorage.removeItem(NEXT_SHIFT_KEY);
   } catch (e) { /* storage blocked: the card just won't survive offline */ }
-  if (next) await wpLoadBadges((next.plan_assignments || []).map(function(a) { return a.user_id; }));
+  if (next) { try { await wpLoadBadges((next.plan_assignments || []).map(function(a) { return a.user_id; })); } catch (e) { /* badges are decoration */ } }
   if (seq !== _homeSeq) return;
   homeShowNext(next);
 }

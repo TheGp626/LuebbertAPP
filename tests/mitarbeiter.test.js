@@ -205,3 +205,8 @@ test('mitLastActivity: a future plan day counts (planned next week = not idle), 
   const w = [{ id: 'b', full_name: 'B', role: 'MA', employment_type: 'Minijob', created_at: '2026-01-01' }];
   assert.deepEqual(M.mitIdleWatch(w, last, '2026-12-08', 2), []);
 });
+
+test('mitUnknownNames: Von = Bis counts as no time, not 24 h', () => {
+  const g = M.mitUnknownNames([{ temp_worker_name: 'Zoe', start_time: '08:00', end_time: '08:00', pause_mins: 0 }], [])[0];
+  assert.equal(g.mins, 0);
+});

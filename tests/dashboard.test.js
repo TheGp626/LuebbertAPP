@@ -313,7 +313,7 @@ const baseProt = (over) => Object.assign({ id: 'p1', date: '2026-10-28', is_holi
 test('refreshDashboard: a refresh requested while one runs is rerun afterwards (no stale snapshot)', async () => {
   let loads = 0, release;
   const gate = new Promise(r => { release = r; });
-  ctx.supabaseClient = { from: () => ({ select() { return this; }, order() { return this; }, range() { loads++; const n = loads; return n === 1 ? gate.then(() => ({ data: [{ id: 'old' }], error: null })) : Promise.resolve({ data: [{ id: 'new' }], error: null }); } }) };
+  ctx.supabaseClient = { from: t => ({ select() { return this; }, order() { return this; }, range() { if (t !== 'protocols') return Promise.resolve({ data: [], error: null }); loads++; const n = loads; return n === 1 ? gate.then(() => ({ data: [{ id: 'old' }], error: null })) : Promise.resolve({ data: [{ id: 'new' }], error: null }); } }) };
   ctx.showToast = () => {};
   run('ensureRateUsers = async function() {}');
   const first = run('refreshDashboard()');
@@ -815,6 +815,10 @@ test('dashBillingRange: the days a billing month covers, with and without a cuto
   assert.deepEqual(plainJ(run("dashBillingRange('2026-11', 20)")), { from: '2026-10-20', to: '2026-11-19' });
   assert.deepEqual(plainJ(run("dashBillingRange('2026-01', 20)")), { from: '2025-12-20', to: '2026-01-19' });
   assert.deepEqual(plainJ(run("dashBillingRange('2026-02', 0)")), { from: '2026-02-01', to: '2026-02-28' });
+  // cutoff 30: February has no 29th/30th, so 1 March belongs to March (getBillingKeyForDate), not to February
+  assert.deepEqual(plainJ(run("dashBillingRange('2027-02', 30)")), { from: '2027-01-30', to: '2027-02-28' });
+  assert.deepEqual(plainJ(run("dashBillingRange('2027-03', 30)")), { from: '2027-03-01', to: '2027-03-29' });
+  assert.deepEqual(plainJ(run("dashBillingRange('2028-03', 30)")), { from: '2028-03-01', to: '2028-03-29' });
 });
 
 test('dashMonthSummary: per person shifts, open ones, hours and pay of one billing month', () => {
@@ -837,6 +841,25 @@ test('dashMonthSummary: per person shifts, open ones, hours and pay of one billi
     ['Zora Alt', 'MA', 2, 1, 840, 14.5, 203, 37],
   ]);
   assert.deepEqual([out.total.shifts, out.total.open, out.total.mins, out.total.pay], [4, 2, 1320, 203]);
+});
+
+test('dashMonthSummary: a protocol shift replaces the overlapping self-entered one of that day (no double hours)', () => {
+  ctx.__sh = [
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, protocols: null }, // typed in, then the protocol came
+    { user_id: 'a', shift_date: '2026-11-03', protocols: { date: '2026-11-03' }, start_time: '08:00:00', end_time: '16:30:00', pause_mins: 30 },
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '18:00:00', end_time: '22:00:00', pause_mins: 0 }, // no overlap: stays
+    { user_id: 'b', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30 }, // someone else: stays
+  ];
+  ctx.__users = [{ id: 'a', full_name: 'A' }, { id: 'b', full_name: 'B' }];
+  assert.equal(run('dashDropOverridden(__sh).length'), 3);
+  const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
+  assert.deepEqual(out.rows.map(r => [r.name, r.shifts, r.mins]), [['A', 2, 720], ['B', 1, 450]]);
+  // the person's month in the Buchhaltung view lists all 3 rows but counts the same 12 h as the Monatsabschluss
+  const cont = { innerHTML: '', querySelectorAll: () => [] };
+  ctx.document.getElementById = id => (id === 'worker-shifts-container' ? cont : id === 'dash-month-filter' ? { value: '2026-11', selectedIndex: -1 } : null);
+  run("dashboardCurrentWorker = { id: 'a', full_name: 'A' }; dashboardCurrentShifts = __sh.filter(s => s.user_id === 'a'); userRole = 'Buchhaltung'");
+  run("dashRenderWorkerMonth()");
+  assert.match(cont.innerHTML, /Netto-Stunden<\/span><b>12,00 h/);
 });
 
 test('dashMonthSummary: Fest and Praktikum show hours, never an amount; older Minijob shifts keep their pay', () => {

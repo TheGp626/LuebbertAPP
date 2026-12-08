@@ -337,6 +337,15 @@ test('calcProtCosts total is pinned (characterization before extracting protCost
   assert.equal(dom['prot-total-cost'].textContent, '532,20');
 });
 
+// 4,5 h Zenjob Nacht × 30,05 = 135,225 €: the form rounds to cents like the dashboard (calcDashProtTotal), not toFixed (135,22)
+test('calcProtCosts rounds the total to cents like the dashboard', () => {
+  dom['prot-date'] = { value: '2026-10-28' };
+  dom['prot-isholiday'] = { checked: false };
+  dom['prot-total-cost'] = { textContent: '' };
+  run('protState = ' + JSON.stringify({ transports: [], personnel: [{ pos: 'Zenjob', isTemp: true, tempName: 'Z', name: 'Z', start: '00:00', end: '04:30', pause: '0' }], categories: {}, signature: null }) + '; calcProtCosts();');
+  assert.equal(dom['prot-total-cost'].textContent, '135,23');
+});
+
 test('protCostLines: same total as calcProtCosts, one line per transport and person', () => {
   const r = plain(ctx.protCostLines(JSON.parse(JSON.stringify(COST_FIXTURE)), '2026-10-28', false));
   assert.equal(r.total.toFixed(2), '532.20');
@@ -1433,4 +1442,17 @@ test('protCheckinPlan: only „Ich gehe“ (left early) fills the end, the start
   ctx.__p = [{ userId: 'al', start: '07:00', end: '', planStart: '07:00' }, { userId: 'a', start: '07:00', end: '', planStart: '07:00' }];
   ctx.__r = [{ user_id: 'a', came_at: null, left_at: '2026-12-03T13:20:00' }];
   assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'end', '13:15']]);
+});
+
+test('saveProtokoll: a second tap while a send is running does nothing', async () => {
+  let asked = 0;
+  ctx.confirm = () => { asked++; return false; };
+  run('protState.personnel = [{ pos: "MA", name: "Bert", start: "08:00", end: "", pause: "0" }]');
+  run('_protSaving = true');
+  await run('saveProtokoll()');
+  assert.equal(asked, 0);
+  run('_protSaving = false');
+  await run('saveProtokoll()');
+  assert.equal(asked, 1);
+  assert.equal(run('_protSaving'), false); // released again, also after an early return
 });

@@ -17,3 +17,15 @@ test('frageMeldung: Ja writes the same Meldung as „Ich kann“ for a plan shif
   assert.equal(ctx.frageMeldung('order:25-1234.01|lunch', 'u1'), null);
   assert.equal(ctx.frageMeldung('', 'u1'), null);
 });
+
+test('frageCheck: answer arriving after a user switch is not shown to the next person', async () => {
+  const c = vm.createContext({ console, Date });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/frage.js'), 'utf8'), c, { filename: 'frage.js' });
+  let shown = 0;
+  c.userRole = 'MA';
+  c.currentUser = { id: 'a' };
+  c.supabaseClient = { rpc: async () => { c.currentUser = { id: 'b' }; return { data: [{ id: 1, label: 'X' }], error: null }; } };
+  c.frageShow = () => { shown++; };
+  await c.frageCheck(true);
+  assert.equal(shown, 0);
+});

@@ -722,12 +722,12 @@ async function refreshDashboardOnce() {
     dashboardProtocols = protocols;
     // MA geplant per Auftrag for the Nachkalkulation; only Admin/PL may read it, for everyone else it just stays empty
     try {
-      const st = await supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown');
+      const st = await sbFetchAll(() => supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown').order('job_no'));
       _dashStaffing = {};
       (st.data || []).forEach(function(r) { _dashStaffing[r.job_no] = r; });
     } catch (stErr) { _dashStaffing = {}; }
     renderDashboardTable();
-    loadDashMissing();
+    loadDashMissing().catch(function(e) { console.error('Einsätze ohne Protokoll:', e); });
   } catch (err) {
     console.error('Dash Load Error:', err);
     if (typeof showToast === 'function') showToast('Fehler beim Laden der Dashboard-Daten', 'danger');
@@ -1211,12 +1211,33 @@ function dashShiftsInMonth(shifts, key, cutoff) {
   });
 }
 
+// A protocol shift replaces the person's own self-entered shift of that day that overlaps it (dropOverriddenShifts in
+// stundenzettel.js, as on the Stundenzettel pages): otherwise "Dein Monat" and "Meine Stunden" count those hours twice
+function dashDropOverridden(shifts) {
+  var span = function(s) {
+    var v = timeToMins((s.start_time || '').slice(0, 5)), b = timeToMins((s.end_time || '').slice(0, 5));
+    return v === null || b === null || isNaN(v) || isNaN(b) ? null : [v, b < v ? b + 1440 : b];
+  };
+  var prot = {};
+  (shifts || []).forEach(function(s) {
+    var m = s.protocols && span(s), k = s.user_id + '|' + dashShiftDate(s);
+    if (m) (prot[k] = prot[k] || []).push(m);
+  });
+  return (shifts || []).filter(function(s) {
+    if (s.protocols) return true;
+    var m = span(s), p = prot[s.user_id + '|' + dashShiftDate(s)];
+    return !m || !p || !p.some(function(x) { return m[0] < x[1] && x[0] < m[1]; });
+  });
+}
+
 // Monatsabschluss: hours and pay of everyone with an account for one billing month, as PDF and CSV (Buchhaltung)
 // The days a billing month covers: cutoff C → from day C of the month before to the day before C (getBillingKeyForDate)
 function dashBillingRange(key, cutoff) {
   var p = String(key).split('-').map(Number), iso = function(d) { return d.toISOString().slice(0, 10); };
+  // a period ends on day C-1, or on the month's last day when it is shorter (cutoff 30: February ends on the 28th)
+  var end = function(m) { return Math.min(cutoff - 1, new Date(Date.UTC(p[0], m, 0)).getUTCDate()); };
   if (cutoff > 1 && cutoff < 31)
-    return { from: iso(new Date(Date.UTC(p[0], p[1] - 2, cutoff))), to: iso(new Date(Date.UTC(p[0], p[1] - 1, cutoff - 1))) };
+    return { from: iso(new Date(Date.UTC(p[0], p[1] - 2, end(p[1] - 1) + 1))), to: iso(new Date(Date.UTC(p[0], p[1] - 1, end(p[1])))) };
   return { from: iso(new Date(Date.UTC(p[0], p[1] - 1, 1))), to: iso(new Date(Date.UTC(p[0], p[1], 0))) };
 }
 
@@ -1226,7 +1247,7 @@ function dashBillingRange(key, cutoff) {
 function dashMonthSummary(shifts, users, key, cutoff) {
   var byId = {}, rows = {};
   (users || []).forEach(function(u) { byId[u.id] = u; });
-  var month = dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff), paid = dashDayPaid(month);
+  var month = dashDropOverridden(dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff)), paid = dashDayPaid(month);
   month.forEach(function(s) {
     var u = byId[s.user_id];
     var r = rows[s.user_id] = rows[s.user_id] || { id: s.user_id, name: u ? u.full_name : 'Unbekannt (' + s.user_id + ')', role: u ? u.role || '' : '',
@@ -1308,9 +1329,10 @@ async function dashLoadMonthSummary() {
   var load = function() {
     var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, self_entered, approved_at, ';
     return Promise.all([
-      supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).range(0, 4999),
-      supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
-        .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).range(0, 4999),
+      // PostgREST cuts at 1000 rows without an error: page through, or hours and pay of a busy month come out too low
+      sbFetchAll(function() { return supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).order('id'); }),
+      sbFetchAll(function() { return supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
+        .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).order('id'); }),
       // Pay rate and earnings limit live in app_user_private; the old columns in app_users are empty
       supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)')
     ]);
@@ -1500,12 +1522,14 @@ function dashRenderWorkerMonth() {
   const open = list.filter(s => s.status !== 'eingetragen' && !dashNeedsApproval(s)).length;
   const pending = list.filter(dashNeedsApproval);
 
-  const paid = dashDayPaid(list);
-  const mins = list.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
+  // Totals like the Monatsabschluss: self-entered hours a protocol replaced are listed but not counted
+  const counted = dashDropOverridden(list);
+  const paid = dashDayPaid(counted);
+  const mins = counted.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
   const hrs = mins / 60;
   const eur = n => n.toFixed(2).replace('.', ',') + ' €';
   // Pay and cost per shift with the rate for its function (MA / AL / Fahrer can differ)
-  const money = dashWorkerMoney(list, worker);
+  const money = dashWorkerMoney(counted, worker);
   const rateLabel = r => !r.length ? '' : ' (' + (r.length === 1 ? r[0].toFixed(2).replace('.', ',') : r.map(x => String(x).replace('.', ',')).join(' / ')) + ' €/h)';
   const share = incomeLimitShare(money.pay, worker.income_limit ? parseFloat(worker.income_limit) : null);
   let html = '<div class="ui-stats">' +
@@ -2015,8 +2039,7 @@ async function recalcAllProtocolCostsRun() {
   if (btn) { btn.disabled = false; btn.textContent = '↻ Kosten neu berechnen'; }
   const msg = `${updated} Protokoll${updated !== 1 ? 'e' : ''} aktualisiert` + (errors ? `, ${errors} Fehler` : '');
   if (typeof showToast === 'function') showToast(msg, errors ? 'danger' : 'success');
-  _dashboardRefreshing = false;
-  await refreshDashboard();
+  await refreshDashboard(); // a refresh still running (realtime) is queued to load once more, never run twice at once
 }
 
 // Protocol details & export
@@ -2160,7 +2183,7 @@ function openDashDetail(id) {
           if (endMins < startMins) endMins += 1440;
           const netMins = endMins - startMins - (s.pause_mins || 0);
           if (netMins > 0) {
-            const effectiveMins = Math.max(180, netMins);
+            const effectiveMins = BUCHHALTUNG_MIN_HOURS_ENABLED ? Math.max(BUCHHALTUNG_MIN_HOURS * 60, netMins) : netMins;
             const h = Math.floor(effectiveMins / 60);
             const m = effectiveMins % 60;
             netStr = m > 0 ? `${h}h ${m}m` : `${h}h`;

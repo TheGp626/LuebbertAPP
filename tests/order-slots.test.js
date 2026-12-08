@@ -147,3 +147,9 @@ test('ordWithEinsaetze: earliest active tagged Einsatz sets the phase day, its A
   assert.equal(parsed.f1.jobs[0].setup.start, '2026-11-11T09:00');
   assert.equal(ctx.ordWithEinsaetze(parsed, [], {}), parsed);
 });
+
+test('ordPhaseFits: Teilaufbau is a setup, Teilabbau a teardown', () => {
+  assert.equal(ctx.ordPhaseFits('setup', 'Teilaufbau: 8 Uhr'), true);
+  assert.equal(ctx.ordPhaseFits('teardown', 'Teilabbau 22 Uhr'), true);
+  assert.equal(ctx.ordPhaseFits('setup', 'Teilabbau 22 Uhr'), false);
+});

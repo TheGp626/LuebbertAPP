@@ -352,11 +352,25 @@ function handleSession(user) {
   lastSessionUserId = user ? user.id : null;
   if (userChanged) closePinSheet(); // no open PIN sheet or typed PINs across logout/user switch
   if (userChanged && typeof _ordnerUsers !== 'undefined') _ordnerUsers = null; // people list of the project folders is loaded per login
+  // Office lists (everyone's rates, who is under 18, the planning draft) must not stay in memory for an MA on a shared phone:
+  // fetchAppUsers skips MA/Gast, so nothing would replace them
+  if (userChanged) {
+    if (typeof appUsers !== 'undefined') appUsers = [];
+    if (typeof minorUserIds !== 'undefined') minorUserIds = {};
+    if (typeof plState !== 'undefined') plState = null;
+    // Dashboard caches loaded once per page (internal ratings/attendance, internal rates, deactivated people): the next
+    // login may be a role the server would not show them to
+    if (typeof _dashTrack !== 'undefined') _dashTrack = {};
+    if (typeof _dashRateUsersLoaded !== 'undefined') { _dashRateUsers = {}; _dashRateUsersLoaded = false; }
+    if (typeof dashInactiveWorkers !== 'undefined') dashInactiveWorkers = null;
+    if (typeof _fahrApprover !== 'undefined') _fahrApprover = undefined; // Fahrten tab: asked again for this login (fahrInitAccess)
+  }
 
   if (user) {
     currentUser = { id: user.id, email: '', full_name: user.full_name || '', role: user.role,
       role_rates: Array.isArray(user.role_rates) ? user.role_rates : [], employment_type: user.employment_type || 'Minijob',
-      photo_path: user.photo_path || null, photo_consent_at: user.photo_consent_at || null }; // Mock basic GoTrue object for backwards compatibility (+ name for the start page greeting)
+      photo_path: user.photo_path || null, photo_consent_at: user.photo_consent_at || null,
+      default_dept: user.default_dept || '', hourly_rate_conni: user.hourly_rate_conni, hourly_rate_internal: user.hourly_rate_internal }; // own rates: personPayRate/ownPayRate (app.js) read them here // Mock basic GoTrue object for backwards compatibility (+ name for the start page greeting)
     userRole = user.role;
     if (typeof viewAsApply === 'function') viewAsApply(); // Admin testing as another role (js/viewas.js)
     // Costs and rates only for PL/Buchhaltung/Admin: every '.cost-only' element is hidden otherwise (css/ui.css)
@@ -404,6 +418,10 @@ function handleSession(user) {
     // Wochenplan restored from before the login needs the user to load "Meine Schichten"
     if (!wpDeepLink && typeof activeModule !== 'undefined' && activeModule === 'wochenplan' && typeof initWochenplan === 'function') initWochenplan();
     if (typeof activeModule !== 'undefined' && activeModule === 'auftraege' && typeof initAuftraege === 'function') initAuftraege();
+    // Dashboard restored before the login loaded without a session (empty lists): load it again now
+    var dashPage = document.getElementById('page-dashboard');
+    if (userChanged && typeof activeModule !== 'undefined' && activeModule === 'dashboard' && dashPage && dashPage.classList.contains('active') &&
+        typeof refreshDashboard === 'function') refreshDashboard();
     // /admin or #admin link → open the admin page; a restored admin page needs the role to load its numbers
     const adminDeepLink = typeof adminTabFromHash === 'function' && adminTabFromHash(location.hash);
     if (adminDeepLink && typeof handleAdminDeepLink === 'function') handleAdminDeepLink();
@@ -555,9 +573,9 @@ async function handleAuthSubmit() {
   btn.disabled = false;
 }
 
-async function handleLogout() {
+async function handleLogout(expired) {
   if (typeof breadcrumb === 'function') breadcrumb('logout');
-  if (!confirm('Möchtest du dich wirklich abmelden?')) return;
+  if (expired !== true && !confirm('Möchtest du dich wirklich abmelden?')) return;
   
   await signOutLocal();
   localStorage.removeItem(LOGIN_TS_KEY);
@@ -578,4 +596,14 @@ async function handleLogout() {
   }
 }
 
+// The 30 days also end in an app that is only resumed, never restarted (office tab left open, phone app in the background):
+// supabase refreshes the token by itself, so without this the PIN would never be asked again
+function authSessionExpired(loginTs, now) { return !!loginTs && now - loginTs >= PIN_SESSION_MS; }
+function checkPinSessionAge() {
+  if (!currentUser || !authSessionExpired(+localStorage.getItem(LOGIN_TS_KEY) || 0, Date.now())) return;
+  handleLogout(true);
+  if (typeof showToast === 'function') showToast('Bitte melde dich wieder mit deiner PIN an (nach 30 Tagen).');
+}
+
 document.addEventListener('DOMContentLoaded', initAuth);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkPinSessionAge(); });

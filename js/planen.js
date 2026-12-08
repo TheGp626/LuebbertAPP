@@ -557,7 +557,13 @@ function pnSearchEnter() {
 
 // MA needed: an Auftrag's number is order_staffing (Admin/PL, also read by the Wochenplan „Ich kann“); the draft row follows.
 // A free entry's number is only the draft's.
+var _pnNeedBusy = {}; // a second tap while the first is saving would start from the same number and trip the row's updated_at check
 async function pnNeed(id, delta) {
+  if (_pnNeedBusy[id]) return;
+  _pnNeedBusy[id] = true;
+  try { await pnNeedNow(id, delta); } finally { delete _pnNeedBusy[id]; }
+}
+async function pnNeedNow(id, delta) {
   var row = plRowById(id);
   if (!row) return;
   var v = Math.max(0, Math.min(99, (row.need || 0) + delta));
@@ -695,7 +701,7 @@ async function pnPrepareOpen() {
         return '<li class="pn-person"><label class="pn-check"><input type="checkbox" data-i="' + i + '" checked> <span><b>' + escapeHtml(PL_DAYS_SHORT[dt.getUTCDay()] + ' ' + (x.venue || '')) + '</b> ' +
           escapeHtml([x.title, planWhen(plLines(x.wann)).time].filter(Boolean).join(', ')) + '</span></label></li>';
       }).join('') + '</ul>' +
-      '<div class="ui-sheet-actions"><button type="button" class="ui-btn ui-btn-primary" onclick="pnPrepareSave()">Übernehmen</button></div>'
+      '<div class="ui-sheet-actions"><button type="button" class="ui-btn ui-btn-primary" id="pnp-save" onclick="pnPrepareSave()">Übernehmen</button></div>'
     : '<p class="pn-none">KW ' + prev.kw + ' hat keine Einträge ohne Auftrag zum Übernehmen.</p>');
 }
 
@@ -704,13 +710,15 @@ async function pnPrepareSave() {
   if (!st || !p) return;
   var pick = [].map.call(document.querySelectorAll('#pn-prepare input[data-i]:checked'), function(c) { return p.rows[+c.dataset.i]; });
   if (!pick.length) { showToast('Nichts angehakt.', 'danger'); return; }
+  var btn = document.getElementById('pnp-save');
+  if (btn) { if (btn.disabled) return; btn.disabled = true; } // a double tap would copy every entry twice
   var copies = pnCopyRows(pick, p.prev, st.week, pnNewId);
   copies.forEach(function(c, i) { c.sort = st.rows.length + i; });
   if (await pnInsertRows(copies)) {
     var m = document.getElementById('pn-prepare');
     if (m) m.remove();
     showToast(copies.length === 1 ? '1 Eintrag übernommen' : copies.length + ' Einträge übernommen', 'success');
-  }
+  } else if (btn) btn.disabled = false;
 }
 
 /* Publish inside PLANEN */
@@ -762,7 +770,7 @@ function pnPublishSheet(imp, week) {
       return '<label class="ui-field"><span>„' + escapeHtml(r.name) + '“ ' + r.count + '×</span><select data-alias="' + escapeHtml(r.key) + '"><option value="">Kein App-Konto (nur Name)</option>' +
         users.map(function(u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.full_name) + '</option>'; }).join('') + '</select></label>';
     }).join('') + '</div>' : '';
-  try { checks = planChecks(p.shifts, null); } catch (e) { console.error('Prüfung:', e); }
+  try { checks = wpImportChecks(p, imp.near, null); } catch (e) { console.error('Prüfung:', e); }
   var nothing = diff && !sum.neu && !sum.geaendert && !sum.entfernt;
   var stat = function(n, label) { return '<div><b>' + n + '</b><span>' + label + '</span></div>'; };
   pnSheetOpen('pn-publish', 'KW ' + p.kw + ' veröffentlichen',

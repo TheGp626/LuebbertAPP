@@ -13,7 +13,9 @@ var PLAN_PLAIN_COLORS = ['#ffffff', '#c0c0c0', '#bfbfbf'];
 function planDate(s) {
   var m = /(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(s || '');
   if (!m) return null;
+  if (+m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return null; // "32.13.26" is no date (→ warning, not a NaN week)
   var y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+  if (new Date(Date.UTC(y, m[2] - 1, m[1])).getUTCDate() !== +m[1]) return null; // "31.11.26" would fail the whole save as a date
   return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
 }
 
@@ -596,7 +598,7 @@ function planWhen(wann) {
     var label = labelOf(lines[i]);
     if (!firstLabel) firstLabel = label;
     var m = re.exec(lines[i]);
-    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24)) {
+    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24) && +(m[3] || 0) < 60 && +(m[5] || 0) < 60) {
       // "24 Uhr" is midnight: 00:00 (planIcs / planShiftOrder move times before 4:00 to the night after the day)
       return { time: hm(+m[2] === 24 ? 0 : m[2], m[3]), end: m[4] ? hm(+m[4] === 24 ? 0 : m[4], m[5]) : null, prefix: m[1] ? m[1].toLowerCase() : null, label: label };
     }
@@ -645,6 +647,13 @@ function planSpanOf(date, time, end) {
   var start = base + s + (s < 240 ? 1440 : 0), e = hm(end), stop = null;
   if (e !== null) { stop = start - s + e; if (stop <= start) stop += 1440; }
   return { start: start, end: stop };
+}
+// Berlin's UTC offset in minutes at a wall-clock time from planSpanOf: CEST (120) from the last Sunday of March
+// 2:00 to the last Sunday of October 3:00, else CET (60)
+function planBerlinOffset(mins) {
+  var y = new Date(mins * 60000).getUTCFullYear(), utc = (mins - 60) * 60000;
+  var lastSun = function(m) { var t = Date.UTC(y, m + 1, 0); return t - new Date(t).getUTCDay() * 864e5 + 36e5; };
+  return utc >= lastSun(2) && utc < lastSun(9) ? 120 : 60;
 }
 // One person's time on a shift: their own note ("ab 14 Uhr", "9 - 15 Uhr", "bis 12 Uhr") over the shift's Wann
 function planPersonTime(shift, person) {
@@ -699,15 +708,22 @@ function planChecks(shifts, avail) {
       for (var b = a + 1; b < timed.length; b++) {
         var x = timed[a], y = timed[b];
         if (siteKey(x.shift) === siteKey(y.shift)) continue;
-        if (overlap(x.span, y.span)) {
+        if (overlap(x.span, y.span))
           out.push({ kind: 'doppelt', date: x.shift.date, text: e.name + ' steht am ' + day(x.shift.date) + ' gleichzeitig bei ' + place(x.shift) + ' (' + clock(x.span.start) + ') und ' + place(y.shift) + ' (' + clock(y.span.start) + ').' });
-        } else if (b === a + 1 && x.span.end !== null && x.shift.date !== y.shift.date) {
-          var gap = y.span.start - x.span.end;
-          if (gap >= 0 && gap < 660)
-            out.push({ kind: 'ruhe', date: y.shift.date, text: e.name + ': nach dem Einsatz am ' + day(x.shift.date) + ' (' + place(x.shift) + ') bis ' + clock(x.span.end) + ' nur ' + hours(gap) + ' Std. Ruhe bis zum ' + day(y.shift.date) + ' um ' + clock(y.span.start) + ' (' + place(y.shift) + '). Vorgeschrieben sind 11 Stunden.' });
-        }
       }
     }
+    // Rest counts from the latest end so far (a long shift can hold a shorter one of the same venue), once per end,
+    // in real hours: a DST night is one hour shorter or longer than the clock says
+    var last = null, checked = null;
+    timed.forEach(function(y) {
+      if (last && last !== checked && last.shift.date !== y.shift.date) {
+        checked = last;
+        var gap = y.span.start - last.span.end - (planBerlinOffset(y.span.start) - planBerlinOffset(last.span.end));
+        if (gap >= 0 && gap < 660)
+          out.push({ kind: 'ruhe', date: y.shift.date, text: e.name + ': nach dem Einsatz am ' + day(last.shift.date) + ' (' + place(last.shift) + ') bis ' + clock(last.span.end) + ' nur ' + hours(gap) + ' Std. Ruhe bis zum ' + day(y.shift.date) + ' um ' + clock(y.span.start) + ' (' + place(y.shift) + '). Vorgeschrieben sind 11 Stunden.' });
+      }
+      if (y.span.end !== null && (!last || y.span.end > last.span.end)) last = y;
+    });
   });
 
   // Vehicles with a plate: the same one at two places at once

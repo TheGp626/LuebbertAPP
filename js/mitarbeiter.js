@@ -256,7 +256,8 @@ function mitTimeMins(t) {
 function mitNetMins(s) {
   var a = mitTimeMins(s.start_time), b = mitTimeMins(s.end_time);
   if (a === null || b === null) return 0;
-  if (b <= a) b += 1440;
+  if (b === a) return 0; // 08:00–08:00 is a typo, not 24 h (same as dayPaidMins)
+  if (b < a) b += 1440;
   return Math.max(0, b - a - (s.pause_mins || 0));
 }
 

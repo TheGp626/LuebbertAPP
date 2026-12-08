@@ -343,8 +343,11 @@ async function wpToggleInterest(btn, shiftId, vorbehalt) {
   if (!on && vorbehalt === undefined) { wpAskVorbehalt(function(v) { wpToggleInterest(btn, shiftId, v); }); return; }
   btn.disabled = true;
   // .select(): RLS answers a blocked write with 0 rows and no error; only an undecided Meldung can be withdrawn
-  var r = on ? await q.delete().eq('week_id', s.week_id).eq('shift_key', s.key).eq('user_id', me).eq('status', 'offen').select('user_id')
-             : await q.insert(Object.assign({ week_id: s.week_id, shift_key: s.key, user_id: me }, vorbehalt ? { vorbehalt: vorbehalt } : {})).select('user_id');
+  var r;
+  try { // offline can throw instead of answering with an error: the button must not stay locked
+    r = on ? await q.delete().eq('week_id', s.week_id).eq('shift_key', s.key).eq('user_id', me).eq('status', 'offen').select('user_id')
+           : await q.insert(Object.assign({ week_id: s.week_id, shift_key: s.key, user_id: me }, vorbehalt ? { vorbehalt: vorbehalt } : {})).select('user_id');
+  } catch (e) { r = { error: e }; }
   if (r.error || !r.data || !r.data.length) {
     console.error('Ich kann (Schicht):', r.error);
     showToast(on ? 'Nicht zurückgezogen – vielleicht wurde schon entschieden.' : 'Nicht gespeichert. Prüf deine Verbindung.', 'danger');
@@ -1189,15 +1192,31 @@ function wpPreviewShift(s, i, status) {
     plan_assignments: s.people.map(function(p) { return { name: p.name, role: p.role, note: p.note, user_id: p.userId || null }; }) });
 }
 
-// Availability of the week for the check in the preview ('userId|day' → level); loaded once per import, then the preview redraws
+// Availability of the week for the check in the preview ('userId|day' → level), and the saved shifts of the day before and
+// after the week (Sunday night Abbau → Monday morning is a Ruhezeit across weeks); loaded once per import, then the preview redraws
 async function wpLoadImportAvail(imp) {
-  var avail = {};
+  var avail = {}, near = [];
   try {
-    var r = await supabaseClient.from('availability').select('user_id, day, level').gte('day', imp.parsed.weekStart).lte('day', imp.parsed.weekEnd);
-    if (!r.error) (r.data || []).forEach(function(a) { avail[a.user_id + '|' + a.day] = a.level; });
+    var res = await Promise.all([
+      supabaseClient.from('availability').select('user_id, day, level').gte('day', imp.parsed.weekStart).lte('day', imp.parsed.weekEnd),
+      supabaseClient.from('plan_shifts').select('id, week_id, key, date, venue, title, location, details, wann, notes, color, open_slots, plan_assignments(name, role, note, user_id)')
+        .in('date', [wpAddDays(imp.parsed.weekStart, -1), wpAddDays(imp.parsed.weekEnd, 1)])
+    ]);
+    if (!res[0].error) (res[0].data || []).forEach(function(a) { avail[a.user_id + '|' + a.day] = a.level; });
+    // rows of the week being replaced (a day the new PDF no longer has) go on save: not a neighbour
+    var exId = imp.existing && imp.existing.id;
+    if (!res[1].error) near = (res[1].data || []).filter(function(r) { return !exId || r.week_id !== exId; }).map(planShiftFromDb);
   } catch (err) { /* the check runs without it */ }
   imp.avail = avail;
+  imp.near = near;
   if (wpImport === imp) wpRenderImport();
+}
+
+// The week's checks with the neighbour days' shifts: a Ruhezeit across the week border counts, anything else only inside the week
+function wpImportChecks(parsed, near, avail) {
+  return planChecks(parsed.shifts.concat(near || []), avail).filter(function(c) {
+    return c.kind === 'ruhe' || (c.date >= parsed.weekStart && c.date <= parsed.weekEnd);
+  });
 }
 
 var WP_CHECK_LABEL = { ruhe: 'Ruhezeit', doppelt: 'Doppelt eingeplant', fahrzeug: 'Fahrzeug doppelt', al: 'Keine AL', nein: 'Geht nicht', notfall: 'Nur im Notfall' };
@@ -1214,7 +1233,7 @@ function wpRenderImport() {
   var p = wpImport.parsed, ex = wpImport.existing;
   if (wpImport.avail === undefined) { wpImport.avail = null; wpLoadImportAvail(wpImport); }
   var checks = [];
-  try { checks = planChecks(p.shifts, wpImport.avail); } catch (chkErr) { console.error('Prüfung:', chkErr); }
+  try { checks = wpImportChecks(p, wpImport.near, wpImport.avail); } catch (chkErr) { console.error('Prüfung:', chkErr); }
   var active = wpUsers.filter(function(u) { return u.is_active !== false && u.role !== 'Gast'; });
   var status = p.shifts.map(function() { return null; }), fields = [], diffInfo = '';
   if (ex) {

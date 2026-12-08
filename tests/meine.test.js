@@ -16,7 +16,7 @@ test('meineAddMonths', () => {
 test('meineRows: protocol and own shifts, newest first, pending planned days', () => {
   const shifts = [
     prot(1, '2026-11-10', '07:00:00', '15:30:00', 30),
-    prot(2, '2026-11-10', '07:00:00', '15:30:00', 30, { id: 9 }), // same protocol/time/date → once
+    prot(2, '2026-11-10', '07:00:00', '15:30:00', 30, { id: 1 }), // same row id (both queries) → once
     { id: 3, start_time: '18:00:00', end_time: '23:00:00', pause_mins: 0, status: 'eingetragen', shift_date: '2026-11-12', protocol_id: null, ort: 'Adlon' },
     prot(4, '2026-11-25', '08:00:00', '12:00:00', 0), // other period
   ];
@@ -50,4 +50,10 @@ test('meineLinkRows: per role', () => {
   assert.ok(L('Admin', true).includes('Ansicht als Rolle …'));
   assert.ok(!L('PL', false).includes('Ansicht als Rolle …'));
   assert.ok(L('MA').includes('Optionen') && L('MA').includes('Fehler melden'));
+});
+
+test('meineRows: a duplicate row (other id, same times) counts like in the Monatsabschluss', () => {
+  const a = prot(1, '2026-11-10', '07:00:00', '15:30:00', 30), b = prot(2, '2026-11-10', '07:00:00', '15:30:00', 30);
+  b.protocol_id = 'p1';
+  assert.equal(M.meineRows([a, b], [], range, '2026-11-15').length, 2);
 });

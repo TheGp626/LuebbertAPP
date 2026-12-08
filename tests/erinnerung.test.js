@@ -101,3 +101,11 @@ test('erPickFolder: the folder Einsatz that belongs to a plan shift, by shared w
   assert.equal(ctx.erPickFolder([{ folder_id: 'f1', folder: { name: 'Estrel A' } }, { folder_id: 'f2', folder: { name: 'Estrel B' } }], shift), '');
   assert.equal(ctx.erPickFolder([{ folder_id: 'f2', folder: { name: 'Messe Gala' } }], shift), '');
 });
+
+test('loadErinnerungen: an MA login takes over this device\'s push subscription too (shared phone)', async () => {
+  ctx.userRole = 'MA';
+  ctx.document = { getElementById: () => ({ style: {}, innerHTML: '' }) };
+  await ctx.loadErinnerungen();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(plain(calls), [RPC]);
+});

@@ -8,10 +8,12 @@ test('parseAllowed', () => {
   assert.deepEqual(parseAllowed(undefined), []);
 });
 test('authPassed', () => {
-  assert.equal(authPassed('mx.google.com; dkim=pass header.i=@x.de; spf=fail'), true);
-  assert.equal(authPassed('mx.google.com; dkim=fail; dmarc=pass'), true);
-  assert.equal(authPassed('mx.google.com; dkim=fail; spf=pass'), false);
-  assert.equal(authPassed(undefined), false);
+  assert.equal(authPassed('mx.google.com; dkim=pass header.i=@x.de; spf=fail', 'a@x.de'), true);
+  assert.equal(authPassed('mx.google.com; dkim=pass header.d=mail.x.de header.i=@mail.x.de', 'a@x.de'), true);
+  assert.equal(authPassed('mx.google.com; dkim=pass header.i=@evil.com; spf=fail', 'a@x.de'), false); // forged From, own DKIM
+  assert.equal(authPassed('mx.google.com; dkim=fail; dmarc=pass', 'a@x.de'), true);
+  assert.equal(authPassed('mx.google.com; dkim=fail; spf=pass', 'a@x.de'), false);
+  assert.equal(authPassed(undefined, 'a@x.de'), false);
 });
 test('PLAN_FILE_RE: KW + number, with or without a space, PDF only', () => {
   for (const ok of ['KW49.pdf', 'KW 49.pdf', 'kw7.PDF', 'KW 7 Abbau.pdf', 'KW49_v2.pdf']) assert.equal(PLAN_FILE_RE.test(ok), true, ok);
