@@ -1,4 +1,4 @@
-// "Problem melden": a short form anyone can send (also logged out, from the PIN screen).
+// "Fehler melden": a short form anyone can send (also logged out, from the PIN screen).
 // Technical info (version, device, screen, last actions) goes along unless the tick is removed.
 // Queued and sent like errors (js/errors.js queueReport → RPC report_problem).
 
@@ -25,7 +25,7 @@ function openProblemForm() {
     document.body.appendChild(m);
   }
   m.innerHTML = '<div class="sig-modal-inner">' +
-    '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">Problem melden</h3></div>' +
+    '<div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">Fehler melden</h3></div>' +
     '<label class="ui-label" for="problem-wanted">Was wolltest du machen?</label>' +
     '<textarea id="problem-wanted" maxlength="2000"></textarea>' +
     '<label class="ui-label" for="problem-happened">Was ist passiert?</label>' +

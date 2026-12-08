@@ -200,7 +200,8 @@ function topbarMenuItems(mode) {
   if (role && role !== 'Gast') own = own.concat([{ label: 'PIN ändern', action: 'openPinChange' }]);
   if (['Admin', 'PL', 'AL'].includes(role)) own = own.concat([{ label: 'PIN zurücksetzen', action: 'openPinReset' }]);
   if (typeof viewAsIsAdmin === 'function' && viewAsIsAdmin()) own = own.concat([{ label: 'Ansicht als Rolle …', action: 'openViewAsMenu' }]);
-  return own.concat([{ label: 'Optionen', action: 'openSettingsModal' }]);
+  // everyone, Gast included (Gast has no Ich tab and no Heute)
+  return own.concat([{ label: 'Fehler melden', action: 'openProblemForm' }, { label: 'Optionen', action: 'openSettingsModal' }]);
 }
 
 function openTopbarMenu() {

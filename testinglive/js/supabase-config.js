@@ -1,5 +1,5 @@
 // Supabase Client Initialization
-// Replace these with your actual supabase URL and anon key
+// REPLACE THESE WITH YOUR ACTUAL SUPABASE URL AND ANON KEY
 const SUPABASE_URL = 'https://jbrvghmkftvnkjmyoigv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpicnZnaG1rZnR2bmtqbXlvaWd2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM5MTgwMTUsImV4cCI6MjA4OTQ5NDAxNX0.1yTF4Nm8MdwbDU1itJRmFNAMB3d0nElRd9hHrGzTIG4';
 

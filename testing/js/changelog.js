@@ -13,7 +13,7 @@ const CHANGELOG = [{
     'Unterlagen: Pläne, Ordner und Produkte an einem Ort.',
     'Fahrer: im neuen Tab „Fahrten“ trägst du Beginn, Stopps und Feierabend selbst ein.',
     'Zwischen 20 und 8 Uhr kommen keine Benachrichtigungen mehr, sie kommen morgens um 8. Nur Änderungen für heute oder morgen kommen sofort.',
-    'Etwas sieht komisch aus oder klappt nicht? Sag deinem AL oder PL Bescheid.'
+    'Etwas sieht komisch aus oder klappt nicht? Tippe auf „Fehler melden“ (unten auf Heute oder oben rechts im Menü „…“) oder sag Patryk Bescheid.'
   ]
 }, {
   version: '2026-11-release',
@@ -65,11 +65,15 @@ function showChangelogIfNew() {
   m.style.zIndex = '10001'; // above #auth-overlay (10000)
   m.style.setProperty('--sheet-w', '520px');
   m.innerHTML = '<div class="sig-modal-inner"><div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">Was ist neu</h3></div>' + body +
-    '<div class="ui-sheet-actions"><button type="button" class="ui-btn ui-btn-primary">Verstanden</button></div></div>';
-  m.querySelector('button').onclick = () => {
+    '<div class="ui-sheet-actions">' + (typeof openProblemForm === 'function' ? '<button type="button" class="ui-btn" data-report>Fehler melden</button>' : '') +
+    '<button type="button" class="ui-btn ui-btn-primary" data-ok>Verstanden</button></div></div>';
+  const close = () => {
     try { localStorage.setItem('luebbert_changelog_seen', CHANGELOG[0].version); } catch (e) {}
     m.remove();
   };
+  m.querySelector('[data-ok]').onclick = close;
+  const rep = m.querySelector('[data-report]');
+  if (rep) rep.onclick = () => { close(); openProblemForm(); };
   document.body.appendChild(m);
 }
 
