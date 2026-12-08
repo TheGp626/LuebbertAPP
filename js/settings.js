@@ -1,7 +1,8 @@
 /**
  * Admin settings (table app_settings): switches for reminders, push, protocol mails and the billing cut-off.
  * Everyone reads them (cached for offline use); only the Admin page (/admin → Einstellungen, js/admin.js) writes them,
- * through the RPC set_app_settings, which checks the admin password on the server.
+ * through the RPC save_app_settings, which checks the Admin role on the server.
+ * Until that migration is applied the old RPC set_app_settings with the admin password is used as a fallback.
  * Defaults mirror supabase/functions/_shared/settings-defaults.mjs.
  */
 
@@ -19,18 +20,22 @@ var APP_SETTINGS_DEFAULTS = {
   income_limit_minijob: 603,   // default Verdienstgrenze per month by Art der Anstellung (own limit on the person wins)
   income_limit_midijob: 2000,
   inactive_months: 2,          // „Lange kein Einsatz“: everyone but Fest without a shift for this many months
+  min_hours_max_gap: 60,       // 3 h day logic: a break between two Einsätze up to this many minutes keeps them one Einsatz
   availability_for_all: false,
+  auto_deregister_enabled: false, // auto-deregister (daily 9 Uhr): Abmeldung nach inactive_months ohne Einsatz, mit Meldungen (migration 20261224)
   department_mail_enabled: true,
   department_mail_test_mode: true,
   department_routes: { logistik: 'lager', mobiliar: 'lager', tischlerei: '', stoffe: 'stoffe', floristik: 'floristik' },
   department_emails: { lager: 'lager@peterluebbert.de', logistik: '', tischlerei: '', stoffe: 'Stoffe@peterluebbert.de', floristik: 'Florist@peterluebbert.de' },
   vehicle_rates: (typeof PROT_VEHICLE_RATES !== 'undefined') ? PROT_VEHICLE_RATES : {}, // js/formulas.js
-  personnel_rates: (typeof PERSONNEL_RATE_DEFAULTS !== 'undefined') ? PERSONNEL_RATE_DEFAULTS : {} // js/formulas.js
+  personnel_rates: (typeof PERSONNEL_RATE_DEFAULTS !== 'undefined') ? PERSONNEL_RATE_DEFAULTS : {}, // js/formulas.js
+  agency_rates: (typeof AGENCY_RATE_DEFAULTS !== 'undefined') ? AGENCY_RATE_DEFAULTS : {},           // js/formulas.js
+  employer_charges: (typeof EMPLOYER_CHARGE_DEFAULTS !== 'undefined') ? EMPLOYER_CHARGE_DEFAULTS : {} // js/formulas.js
 };
 var APP_SETTINGS_CACHE_KEY = 'luebbert_app_settings';
 var _appSettings = Object.assign({}, APP_SETTINGS_DEFAULTS);
 var _appSettingsMeta = null;   // { updated_at, updated_by } of the newest change
-var _settingsPin = null;       // admin password, memory only, for this session
+var _settingsPin = null;       // admin password, memory only; only for the fallback before the migration
 var _appSettingsFresh = false; // last load came from the server (not cache/defaults)
 var _settingsRendered = null;  // values the settings form was rendered with
 
@@ -40,6 +45,8 @@ function _settingsMerge(obj) {
     if (k in APP_SETTINGS_DEFAULTS && typeof obj[k] === typeof APP_SETTINGS_DEFAULTS[k]
         && (k !== 'vehicle_rates' || validVehicleRates(obj[k]))
         && (k !== 'personnel_rates' || validPersonnelRates(obj[k]))
+        && (k !== 'agency_rates' || validAgencyRates(obj[k]))
+        && (k !== 'employer_charges' || validEmployerCharges(obj[k]))
         && (k !== 'department_routes' || validDepartmentRoutes(obj[k]))
         && (k !== 'department_emails' || validDepartmentEmails(obj[k]))) out[k] = (k === 'department_routes' || k === 'department_emails') ? Object.assign({}, APP_SETTINGS_DEFAULTS[k], obj[k]) : obj[k];
   });
@@ -90,6 +97,23 @@ function validPersonnelRates(v) {
   });
 }
 
+// { Zenjob|Rockit: { Tag, Nacht, Sonntag, Feiertag } }, all numbers 0–1000 (mirrors the RPC)
+var AGENCY_NAMES = ['Zenjob', 'Rockit'], AGENCY_KINDS = ['Tag', 'Nacht', 'Sonntag', 'Feiertag'];
+function validAgencyRates(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length !== 2) return false;
+  return AGENCY_NAMES.every(function(a) {
+    var r = v[a];
+    return !!r && typeof r === 'object' && Object.keys(r).length === 4 &&
+      AGENCY_KINDS.every(function(k) { return typeof r[k] === 'number' && r[k] >= 0 && r[k] <= 1000; });
+  });
+}
+
+// { Minijob, Midijob } in %, 0–100 (mirrors the RPC)
+function validEmployerCharges(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length !== 2) return false;
+  return ['Minijob', 'Midijob'].every(function(t) { return typeof v[t] === 'number' && v[t] >= 0 && v[t] <= 100; });
+}
+
 // Abteilungs-Mails: protocol area → department → address (Admin setting; mirrors the RPC and send-protocol-mail)
 var DEPARTMENT_AREAS = [['logistik', 'Lager / Logistik'], ['mobiliar', 'Mobiliar'], ['tischlerei', 'Tischlerei'], ['stoffe', 'Stoffe und Hussen'], ['floristik', 'Floristik']];
 var DEPARTMENT_OPTIONS = [['', 'keine Mail'], ['lager', 'Lager'], ['logistik', 'Logistik'], ['tischlerei', 'Tischlerei'], ['stoffe', 'Stoffe'], ['floristik', 'Floristik']];
@@ -121,9 +145,12 @@ function validateSettings(changes) {
     if (k === 'evening_push_hour' && (v !== Math.floor(v) || v < 15 || v > 22)) return k;
     if (k === 'billing_cutoff' && (v !== Math.floor(v) || v < 1 || v > 31)) return k;
     if (k === 'inactive_months' && (v !== Math.floor(v) || v < 1 || v > 24)) return k;
+    if (k === 'min_hours_max_gap' && (v !== Math.floor(v) || v < 0 || v > 600)) return k;
     if ((k === 'income_limit_minijob' || k === 'income_limit_midijob') && !(v >= 0 && v <= 100000)) return k;
     if (k === 'vehicle_rates' && !validVehicleRates(v)) return k;
     if (k === 'personnel_rates' && !validPersonnelRates(v)) return k;
+    if (k === 'agency_rates' && !validAgencyRates(v)) return k;
+    if (k === 'employer_charges' && !validEmployerCharges(v)) return k;
     if (k === 'department_routes' && !validDepartmentRoutes(v)) return k;
     if (k === 'department_emails' && !validDepartmentEmails(v)) return k;
   }
@@ -169,6 +196,9 @@ var SETTINGS_SWITCHES = [
   { group: 'Wochenplan', items: [
     { key: 'availability_for_all', label: 'Verfügbarkeit für alle', hint: 'Alle Mitarbeiter können Tage blocken, nicht nur freigeschaltete' }
   ] },
+  { group: 'Personal', items: [
+    { key: 'auto_deregister_enabled', label: 'Automatisch abmelden', hint: 'Ab 4 Wochen ohne Einsatz eine Nachricht an die Person und das Personalteam, eine Woche vor der Abmeldung eine Vorwarnung, nach „Lange kein Einsatz (Monate)“ inaktiv. Läuft jeden Morgen um 9 Uhr; ausgeschaltet passiert nichts.' }
+  ] },
   { group: 'Protokoll-Mails', items: [
     { key: 'protocol_mail_enabled', label: 'Mails an die PL', hint: 'Fertige und geänderte Protokolle gehen als PDF an die PL' },
     { key: 'mail_test_mode', label: 'Testmodus', hint: 'Alle Mails gehen an die Testadresse (Supabase-Secret TEST_RECIPIENT) statt an die PL' },
@@ -210,6 +240,8 @@ async function renderSettingsTab() {
   html += '<div class="set-group"><div class="set-group-title">Abrechnung</div>' +
     '<label class="set-row"><span class="set-text"><b>Abrechnungsstichtag</b><small>Tag im Monat, ab dem Stunden zum nächsten Abrechnungsmonat zählen (gilt auf allen Geräten)</small></span>' +
     '<input type="number" min="1" max="31" step="1" id="set-billing_cutoff" class="meta-input set-num" value="' + appSetting('billing_cutoff') + '"></label>' +
+    '<label class="set-row"><span class="set-text"><b>Max. Pause zwischen Einsätzen (Min.)</b><small>3 Stunden gibt es einmal pro Arbeitstag. Bis zu dieser Pause zählen zwei Einsätze als einer, bei längerer Pause hat der nächste Einsatz sein eigenes Minimum.</small></span>' +
+    '<input type="number" min="0" max="600" step="5" id="set-min_hours_max_gap" class="meta-input set-num" value="' + appSetting('min_hours_max_gap') + '"></label>' +
     '<label class="set-row"><span class="set-text"><b>Verdienstgrenze Minijob (€/Monat)</b><small>Gilt für alle Minijobber ohne eigene Grenze</small></span>' +
     '<input type="number" min="0" max="100000" step="1" id="set-income_limit_minijob" class="meta-input set-num" value="' + appSetting('income_limit_minijob') + '"></label>' +
     '<label class="set-row"><span class="set-text"><b>Verdienstgrenze Midijob (€/Monat)</b><small>Gilt für alle Midijobber ohne eigene Grenze</small></span>' +
@@ -232,6 +264,23 @@ async function renderSettingsTab() {
         }).join('') + '<span></span></div>';
     }).join('') + '</div>' +
     '<div class="set-row" style="cursor:default;"><span class="set-text"><small>Gilt, wenn bei der Person kein eigener Stundensatz hinterlegt ist. Zenjob/Rockit haben eigene Sätze.</small></span></div></div>';
+  var ar = appSetting('agency_rates');
+  html += '<div class="set-group"><div class="set-group-title">Agentursätze (€/h, für die Nachkalkulation)</div>' +
+    '<div class="set-veh-row set-veh-head set-veh-n"><span>Agentur</span><span>Tag</span><span>Nacht</span><span>Sonntag</span><span>Feiertag</span><span></span></div>' +
+    '<div id="set-agency">' + AGENCY_NAMES.map(function(a) {
+      return '<div class="set-veh-row set-veh-n"><span class="set-text"><b>' + a + '</b></span>' +
+        AGENCY_KINDS.map(function(k) {
+          return '<input type="number" min="0" max="1000" step="0.01" inputmode="decimal" class="meta-input" data-agency="' + a + '" data-kind="' + k + '" aria-label="' + a + ' ' + k + '" value="' + escapeHtml(ar && ar[a] ? ar[a][k] : '') + '">';
+        }).join('') + '<span></span></div>';
+    }).join('') + '</div>' +
+    '<div class="set-row" style="cursor:default;"><span class="set-text"><small>Nacht = 22–6 Uhr. Mindestens 4 Stunden pro Einsatz. Neue Sätze gelten für neue Berechnungen.</small></span></div></div>';
+  var ch = appSetting('employer_charges');
+  html += '<div class="set-group"><div class="set-group-title">Abgaben Arbeitgeber (%)</div>' +
+    ['Minijob', 'Midijob'].map(function(t) {
+      return '<label class="set-row"><span class="set-text"><b>' + t + '</b><small>Kommt auf den Lohn Conni drauf und ergibt den Satz intern (reale Kosten)</small></span>' +
+        '<input type="number" min="0" max="100" step="0.1" inputmode="decimal" id="set-charge-' + t + '" class="meta-input set-num" value="' + escapeHtml(ch ? ch[t] : '') + '"></label>';
+    }).join('') +
+    '<div class="set-row" style="cursor:default;"><span class="set-text"><small>Beim Speichern wird der Satz intern aller Minijobber und Midijobber neu berechnet.</small></span></div></div>';
   html += '<div class="set-group"><div class="set-group-title">Push testen</div>' +
     '<div class="set-row"><span class="set-text"><b>Test-Push an mich</b><small>Schickt eine Testnachricht an alle Geräte, auf denen du Benachrichtigungen erlaubt hast</small></span>' +
     '<button type="button" class="btn" id="set-testpush-btn" style="flex:none; width:auto; padding:8px 18px;" onclick="sendTestPush()">Senden</button></div></div>';
@@ -257,7 +306,7 @@ function _readSettingsForm() {
   changes.evening_push_hour = parseInt(document.getElementById('set-evening_push_hour').value, 10);
   var cut = document.getElementById('set-billing_cutoff').value;
   changes.billing_cutoff = cut === '' ? NaN : Number(cut);
-  ['income_limit_minijob', 'income_limit_midijob', 'inactive_months'].forEach(function(k) {
+  ['income_limit_minijob', 'income_limit_midijob', 'inactive_months', 'min_hours_max_gap'].forEach(function(k) {
     var el = document.getElementById('set-' + k);
     if (el && typeof el.value === 'string') changes[k] = el.value === '' ? NaN : Number(el.value); // not rendered → left out
   });
@@ -277,6 +326,16 @@ function _readSettingsForm() {
     var t = inp.dataset.type;
     (changes.personnel_rates[t] = changes.personnel_rates[t] || {})[inp.dataset.func] = inp.value === '' ? NaN : Number(inp.value);
   });
+  var aInputs = Array.from(document.querySelectorAll('#set-agency input[data-agency]'));
+  if (aInputs.length) changes.agency_rates = {}; // not rendered → leave the setting out
+  aInputs.forEach(function(inp) {
+    var a = inp.dataset.agency;
+    (changes.agency_rates[a] = changes.agency_rates[a] || {})[inp.dataset.kind] = inp.value === '' ? NaN : Number(inp.value);
+  });
+  var mini = document.getElementById('set-charge-Minijob'), midi = document.getElementById('set-charge-Midijob');
+  if (mini && midi && typeof mini.value === 'string') {
+    changes.employer_charges = { Minijob: mini.value === '' ? NaN : Number(mini.value), Midijob: midi.value === '' ? NaN : Number(midi.value) };
+  }
   return changes;
 }
 
@@ -314,8 +373,28 @@ function addVehicleRateRow() {
 var SETTINGS_LABELS = { evening_push_hour: 'Uhrzeit Abend-Push', billing_cutoff: 'Abrechnungsstichtag (1–31)',
   vehicle_rates: 'Fahrzeugsätze (jeder Name einmal, alle Beträge 0–100000 €)',
   personnel_rates: 'Stundensätze nach Beschäftigungsart (alle Felder 0–1000 €)',
-  department_routes: 'Abteilungs-Mails (Bereich → Abteilung)', department_emails: 'Abteilungs-Adressen (nur @peterluebbert.de)', inactive_months: 'Lange kein Einsatz (1–24 Monate)',
+  agency_rates: 'Agentursätze (alle Felder 0–1000 €)', employer_charges: 'Abgaben Arbeitgeber (0–100 %)',
+  department_routes: 'Abteilungs-Mails (Bereich → Abteilung)', department_emails: 'Abteilungs-Adressen (nur @peterluebbert.de)', inactive_months: 'Lange kein Einsatz (1–24 Monate)', min_hours_max_gap: 'Max. Pause zwischen Einsätzen (0–600 Min.)',
   income_limit_minijob: 'Verdienstgrenze Minijob (0–100000 €)', income_limit_midijob: 'Verdienstgrenze Midijob (0–100000 €)' };
+
+// The new RPC is missing (migration 20261127 not applied yet): PostgREST answers PGRST202 / 404
+function settingsRpcMissing(error) {
+  var m = String((error && (error.code || '')) + ' ' + (error && error.message || ''));
+  return /PGRST202|42883|Could not find the function|does not exist/i.test(m);
+}
+
+// Save as Admin: the role is the check. Returns { error } like supabase.rpc; falls back to the password RPC on old databases.
+async function _settingsSaveRpc(changes) {
+  var res = await supabaseClient.rpc('save_app_settings', { changes: changes });
+  if (!res.error || !settingsRpcMissing(res.error)) return res;
+  if (!_settingsPin) {
+    var pin = prompt('Admin-Passwort zum Speichern der Einstellungen:');
+    if (!pin) return { error: { message: 'cancelled' } };
+    _settingsPin = pin;
+  }
+  var actor = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+  return supabaseClient.rpc('set_app_settings', { input_pin: _settingsPin, changes: changes, actor: actor });
+}
 
 async function saveSettingsTab() {
   var err = document.getElementById('set-error'), btn = document.getElementById('set-save-btn');
@@ -328,24 +407,20 @@ async function saveSettingsTab() {
   if (noAddr.length) { err.textContent = noAddr.join(', ') + ' geht an eine Abteilung ohne Adresse. Adresse eintragen oder „keine Mail“ wählen.'; return; }
   var changes = changedSettings(_settingsRendered, form);
   if (!Object.keys(changes).length) { showToast('Keine Änderungen'); return; }
-  if (!_settingsPin) {
-    var pin = prompt('Admin-Passwort zum Speichern der Einstellungen:');
-    if (!pin) return;
-    _settingsPin = pin;
-  }
   btn.disabled = true; btn.textContent = 'Speichert…';
   try {
-    var actor = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
     var error = null;
     try {
-      error = (await supabaseClient.rpc('set_app_settings', { input_pin: _settingsPin, changes: changes, actor: actor })).error;
+      error = (await _settingsSaveRpc(changes)).error;
     } catch (e) { // network failure throws instead of answering with an error
-      console.error('Einstellungen speichern:', e);
+      console.warn('Einstellungen speichern:', e);
       error = { message: 'network' };
     }
     if (error) {
       var msg = String(error.message || '');
+      if (msg === 'cancelled') return;
       if (/invalid_pin/.test(msg)) { _settingsPin = null; err.textContent = 'Passwort falsch.'; return; }
+      if (/forbidden/.test(msg)) { err.textContent = 'Nur Admins dürfen die Einstellungen ändern.'; return; }
       var m = /invalid_setting: (\w+)/.exec(msg);
       err.textContent = m ? 'Ungültiger Wert für ' + (SETTINGS_LABELS[m[1]] || m[1]) + '.' : 'Speichern fehlgeschlagen. Prüf die Verbindung und versuch es erneut.';
       return;
@@ -366,29 +441,37 @@ function testPushMessage(data) {
   return 'Test-Push fehlgeschlagen. Versuch es später erneut.';
 }
 
+async function _testPushInvoke(me, pin) {
+  var body = { mode: 'test', user_id: me };
+  if (pin) body.pin = pin;
+  var r = await supabaseClient.functions.invoke('send-reminders', { body: body });
+  var resBody = null;
+  if (r.error) { try { resBody = r.error.context && await r.error.context.json(); } catch (e) { /* no JSON body */ } }
+  return { r: r, body: resBody };
+}
+
 async function sendTestPush() {
   var err = document.getElementById('set-error'), btn = document.getElementById('set-testpush-btn');
   var me = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
   if (!me || !btn) return;
   err.textContent = '';
-  if (!_settingsPin) {
-    var pin = prompt('Admin-Passwort für den Test-Push:');
-    if (!pin) return;
-    _settingsPin = pin;
-  }
   btn.disabled = true; btn.textContent = 'Sendet…';
   try {
-    var r = await supabaseClient.functions.invoke('send-reminders', { body: { mode: 'test', user_id: me, pin: _settingsPin } });
-    if (r.error) {
-      // non-2xx: the body holds the reason
-      var body = null;
-      try { body = r.error.context && await r.error.context.json(); } catch (e) { /* no JSON body */ }
-      if (body && body.error === 'invalid_pin') { _settingsPin = null; err.textContent = 'Passwort falsch.'; return; }
-      console.error('Test-Push:', r.error, body);
+    // A logged-in Admin is enough; an older server still wants the password (missing_input / invalid_pin) → ask once
+    var a = await _testPushInvoke(me, _settingsPin);
+    if (a.r.error && a.body && (a.body.error === 'missing_input' || a.body.error === 'invalid_pin')) {
+      var pin = prompt('Admin-Passwort für den Test-Push:');
+      if (!pin) return;
+      _settingsPin = pin;
+      a = await _testPushInvoke(me, pin);
+      if (a.r.error && a.body && a.body.error === 'invalid_pin') { _settingsPin = null; err.textContent = 'Passwort falsch.'; return; }
+    }
+    if (a.r.error) {
+      console.warn('Test-Push:', a.r.error, a.body);
       err.textContent = testPushMessage(null);
       return;
     }
-    showToast(testPushMessage(r.data));
+    showToast(testPushMessage(a.r.data));
   } finally {
     btn.disabled = false; btn.textContent = 'Senden';
   }
@@ -397,6 +480,6 @@ async function sendTestPush() {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { APP_SETTINGS_DEFAULTS: APP_SETTINGS_DEFAULTS, appSetting: appSetting, appSettingsFromCache: appSettingsFromCache,
     validateSettings: validateSettings, changedSettings: changedSettings, testPushMessage: testPushMessage,
-    validVehicleRates: validVehicleRates, validDepartmentRoutes: validDepartmentRoutes, validDepartmentEmails: validDepartmentEmails, routesWithoutAddress: routesWithoutAddress, readVehicleRates: readVehicleRates, validPersonnelRates: validPersonnelRates,
+    settingsRpcMissing: settingsRpcMissing, validVehicleRates: validVehicleRates, validDepartmentRoutes: validDepartmentRoutes, validDepartmentEmails: validDepartmentEmails, routesWithoutAddress: routesWithoutAddress, readVehicleRates: readVehicleRates, validPersonnelRates: validPersonnelRates,
     SETTINGS_SWITCHES: SETTINGS_SWITCHES };
 }

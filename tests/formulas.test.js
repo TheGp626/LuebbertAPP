@@ -27,7 +27,7 @@ test('Zenjob on a holiday is billed with the Zenjob Feiertag rate', () => {
   const r = calc('Zenjob', '2026-10-28', true, 8 * 60, 16 * 60, 0);
   assert.equal(r.length, 1);
   assert.equal(r[0].desc, 'Zenjob Feiertag');
-  assert.equal(r[0].rate, ctx.PROT_PERSONNEL_RATES['Zenjob Feiertag']);
+  assert.equal(r[0].rate, 35.92);
   assert.equal(r[0].hrs, 8);
 });
 
@@ -49,7 +49,7 @@ test('Zenjob without holiday: day/night split, Sunday bucket', () => {
 test('customRate overrides template rates for internal positions only', () => {
   assert.equal(calc('MA frei', '2026-10-28', false, 480, 960, 0, 18)[0].rate, 18);
   assert.equal(calc('MA frei', '2026-10-28', false, 480, 960, 0)[0].rate, 21.5);
-  assert.equal(calc('Zenjob', '2026-10-28', false, 480, 960, 0, 99)[0].rate, 23.5);
+  assert.equal(calc('Zenjob', '2026-10-28', false, 480, 960, 0, 99)[0].rate, 24.17);
 });
 
 test('calcTransportCost: default rates by weekday (Mo–Fr / Sa / So), admin rates from app settings win', () => {
@@ -120,4 +120,73 @@ test('roleRateMatches: exact key, or legacy "frei" for paid types and "fest" for
   assert.equal(ctx.roleRateMatches('AL frei', 'MA Minijob'), false);
   assert.equal(ctx.roleRateMatches('Lager', 'Lager'), true);
   assert.equal(ctx.roleRateMatches('MA Minijob', 'MA frei'), false);
+});
+
+test('agency rates and employer charges come from app settings, defaults otherwise', () => {
+  assert.equal(ctx.agencyRate('Rockit Sonntag'), 45);
+  assert.equal(ctx.agencyRate('Zenjob Nacht'), 30.05);
+  assert.equal(ctx.agencyRate('Zenjob Quatsch'), 24.17);
+  assert.equal(ctx.agencyRate('MA frei'), null);
+  vm.runInContext("appSetting = function(k) { return k === 'agency_rates' ? { Zenjob: { Tag: 25, Nacht: 31, Sonntag: 36, Feiertag: 37 }, Rockit: { Tag: 30, Nacht: 45, Sonntag: 45, Feiertag: 60 } } : k === 'employer_charges' ? { Minijob: 30, Midijob: 20 } : undefined; }", ctx);
+  try {
+    assert.equal(calc('Zenjob', '2026-10-28', true, 480, 960, 0)[0].rate, 37);
+    assert.equal(ctx.personnelRate('Zenjob Tag'), 25);
+    assert.equal(ctx.autoInternalRate(17, 'Minijob'), 22.1);
+    assert.equal(ctx.autoInternalRate(20, 'Midijob'), 24);
+  } finally { vm.runInContext('delete appSetting', ctx); }
+});
+
+test('Praktikum: a typed position without rate', () => {
+  assert.equal(vm.runInContext("positionKey('MA', 'Praktikum')", ctx), 'MA Praktikum');
+  assert.equal(vm.runInContext("personnelRate('MA Praktikum')", ctx), 0);
+  assert.equal(vm.runInContext("personnelRate('AL Praktikum')", ctx), 0);
+});
+
+test('dayPaidMins: 3-Stunden-Tageslogik', () => {
+  const d = (e, o) => JSON.parse(vm.runInContext('JSON.stringify(dayPaidMins(' + JSON.stringify(e) + ', ' + JSON.stringify(o || null) + '))', ctx));
+  // one short Einsatz: filled up to 3 h
+  assert.deepEqual(d([{ start: '08:00', end: '10:00' }]), { paid: [180], total: 180 });
+  // Briefing example: 2 h + 30 min Fahrt + 1,5 h = 4 h, the 30 min break is unpaid, no second minimum
+  assert.deepEqual(d([{ start: '11:00', end: '12:30', travel: 30 }, { start: '08:00', end: '10:00' }]), { paid: [120, 120], total: 240 });
+  // two short ones with a short break: one Einsatz, the fill-up goes to the first of the day
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '09:30', end: '10:30' }]), { paid: [120, 60], total: 180 });
+  // break longer than 60 min: two Einsätze, each with its minimum
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '12:00', end: '13:00' }]), { paid: [180, 180], total: 360 });
+  // longer max break as a setting keeps them together
+  assert.deepEqual(d([{ start: '08:00', end: '09:00' }, { start: '12:00', end: '13:00' }], { maxGap: 240 }), { paid: [120, 60], total: 180 });
+  // over midnight, with pause; long shifts are never cut
+  assert.deepEqual(d([{ start: '22:00', end: '06:00', pause: 30 }]), { paid: [450], total: 450 });
+  // travel longer than the gap counts only as far as the gap goes; empty/invalid rows are 0
+  assert.deepEqual(d([{ start: '08:00', end: '10:00' }, { start: '10:15', end: '11:00', travel: 60 }, { start: '', end: '' }]), { paid: [120, 60, 0], total: 180 });
+  assert.deepEqual(d([]), { paid: [], total: 0 });
+});
+
+test('Stufen ab 01.01.2027: level replaces the general Lohn, own function rate wins, AL rate only as AL', () => {
+  const r = (u, pos, d) => vm.runInContext('personPayRate(' + JSON.stringify(u) + ', ' + JSON.stringify(pos) + ', ' + JSON.stringify(d) + ')', ctx);
+  const c = (u, pos, d) => vm.runInContext('personCostRate(' + JSON.stringify(u) + ', ' + JSON.stringify(pos) + ', ' + JSON.stringify(d) + ')', ctx);
+  const hand = { employment_type: 'Minijob', hourly_rate_conni: '21', pay_levels: [{ from: '2027-01-01', level: 'Hand' }] };
+  assert.equal(r(hand, 'MA Minijob', '2026-12-31'), 21);  // before 2027: as today
+  assert.equal(r(hand, 'MA Minijob', '2027-01-05'), 17);  // level replaces the general Lohn
+  assert.equal(r(hand, 'MA Minijob'), 21);                // no date → as today
+  assert.equal(r(hand, 'AL Minijob', '2027-01-05'), 25);  // as AL in this shift → AL rate
+  const al = { employment_type: 'Midijob', pay_levels: [{ from: '2027-01-01', level: 'AL' }] };
+  assert.equal(r(al, 'AL Midijob', '2027-02-01'), 25);
+  assert.equal(r(al, 'MA Midijob', '2027-02-01'), 20);    // AL working without lead → Senior rate
+  const free = { employment_type: 'Rechnung', pay_levels: [{ from: '2027-01-01', level: 'AL' }] };
+  assert.equal(r(free, 'AL Rechnung', '2027-02-01'), 35);
+  assert.equal(r(free, 'MA Rechnung', '2027-02-01'), 25);
+  // own rate for the function wins (e.g. a Schüler keeps 17 €), other functions follow the level
+  const kid = { employment_type: 'Minijob', role_rates: [{ role: 'MA Minijob', rate_conni: 17 }], pay_levels: [{ from: '2027-01-01', level: 'Schüler' }] };
+  assert.equal(r(kid, 'MA Minijob', '2027-03-01'), 17);
+  assert.equal(r({ employment_type: 'Minijob', pay_levels: [{ from: '2027-01-01', level: 'Schüler' }] }, 'MA Minijob', '2027-03-01'), 15);
+  // a change on the 1st of a month; the newest entry up to the day counts
+  const up = { employment_type: 'Minijob', pay_levels: [{ from: '2027-03-01', level: 'Senior Hand' }, { from: '2027-01-01', level: 'Hand' }] };
+  assert.equal(r(up, 'MA Minijob', '2027-02-28'), 17);
+  assert.equal(r(up, 'MA Minijob', '2027-03-01'), 20);
+  // Fest / Praktikum: never a rate; Fahrer: no level rate
+  assert.equal(r({ employment_type: 'Fest', pay_levels: [{ from: '2027-01-01', level: 'AL' }] }, 'AL Fest', '2027-02-01'), null);
+  assert.equal(r({ employment_type: 'Minijob', pay_levels: [{ from: '2027-01-01', level: 'AL' }] }, 'Fahrer Minijob', '2027-02-01'), null);
+  // internal cost: Minijob level Lohn + 32,7 %, Rechnung = the rate
+  assert.equal(c(hand, 'MA Minijob', '2027-01-05'), 22.56);
+  assert.equal(c(free, 'AL Rechnung', '2027-02-01'), 35);
 });

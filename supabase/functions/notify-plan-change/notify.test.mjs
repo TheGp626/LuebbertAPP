@@ -44,7 +44,7 @@ test('update: people taken off a shift get "nicht mehr eingeteilt"', () => {
     { date: '2026-11-01', venue: 'Alt', user_ids: ['f'], kind: 'unassigned' },
   ];
   const p = buildPlanPushes({ kw: 45, version: 2, removed }, [shifts[0]], '2026-11-02');
-  assert.deepEqual(p, [{ user_id: 'e', title: 'Wochenplan KW 45 geändert', body: 'Du bist am 04.11. (Estrel) nicht mehr eingeteilt.' }]);
+  assert.deepEqual(p, [{ user_id: 'e', title: 'Wochenplan KW 45 geändert', body: 'Du bist am 04.11. (Estrel) nicht mehr eingeteilt.', urgent: false }]);
 });
 
 test('first upload ignores leftover unassigned entries', () => {
@@ -70,7 +70,7 @@ test('update: a new time notifies everyone on the shift', () => {
 
 test('update: someone added to an existing shift is told, the colleagues are not', () => {
   const p = upd([{ date: '2026-11-12', venue: 'Estrel', change_status: 'geändert', change_fields: ['Wer'], added_user_ids: ['b', 'gone'], plan_assignments: on('a', 'b') }]);
-  assert.deepEqual(p, [{ user_id: 'b', title: 'Wochenplan KW 46 geändert', body: 'Du bist am 12.11. neu eingeplant (Estrel).' }]);
+  assert.deepEqual(p, [{ user_id: 'b', title: 'Wochenplan KW 46 geändert', body: 'Du bist am 12.11. neu eingeplant (Estrel).', urgent: false }]);
 });
 
 test('update: added and a new time on the same shift is one line, "neu"', () => {
@@ -96,4 +96,13 @@ test('update: a changed shift saved without the detail (upload from the live app
     { date: '2026-11-12', venue: 'Messe', change_status: 'geändert', change_fields: null, plan_assignments: on('c') }]);
   assert.deepEqual(p.map(x => x.user_id).sort(), ['a', 'b', 'c']);
   assert.equal(p[0].body, 'Dein Einsatz am 12.11. (Estrel) wurde geändert.');
+});
+
+test('urgent: a change for today or tomorrow goes out at once (Ruhezeit), later days wait for the morning', () => {
+  const sh = (date, uid) => ({ date, venue: 'Estrel', change_status: 'neu', plan_assignments: [{ user_id: uid }] });
+  const p = buildPlanPushes({ kw: 49, version: 2, removed: [] }, [sh('2026-12-08', 't'), sh('2026-12-09', 'm'), sh('2026-12-10', 'l')], '2026-12-08');
+  const by = Object.fromEntries(p.map(x => [x.user_id, x.urgent]));
+  assert.deepEqual(by, { t: true, m: true, l: false });
+  // month end: 31.12. → 01.01. is tomorrow
+  assert.equal(buildPlanPushes({ kw: 1, version: 2, removed: [] }, [sh('2027-01-01', 'x')], '2026-12-31')[0].urgent, true);
 });

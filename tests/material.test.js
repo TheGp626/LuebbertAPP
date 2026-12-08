@@ -140,3 +140,42 @@ test('job items: a revised Bestätigung keeps ticks on their position; repeated 
   // 'Stuhl Clara' is the same key as in the first Bestätigung although a new position came first
   assert.equal(it[1].key, M.mcJobItems(job)[0].key);
 });
+
+test('mcNormName: case, outer and inner whitespace do not matter', () => {
+  assert.equal(M.mcNormName('  Loungetisch   "Acryl" '), 'loungetisch "acryl"');
+  assert.equal(M.mcNormName(null), '');
+});
+
+const prods = [
+  { id: 'p1', name: 'Stehtisch "Berlin"', images: [{ image_url: 'a.jpg' }] },
+  { id: 'p2', name: 'Loungetisch Acryl', images: [{ image_url: 'b.jpg' }] },
+];
+test('mcPictureFor: a stored link wins over an exact name match', () => {
+  const links = { 'stehtisch "berlin"': 'p2' };
+  assert.equal(M.mcPictureFor({ name: 'Stehtisch "Berlin"' }, links, prods).id, 'p2');
+});
+test('mcPictureFor: without a link an exact normalized name match is used', () => {
+  assert.equal(M.mcPictureFor({ name: ' stehtisch  "BERLIN" ' }, {}, prods).id, 'p1');
+});
+test('mcPictureFor: no link and no exact match gives null (no guessing)', () => {
+  assert.equal(M.mcPictureFor({ name: 'Loungetisch "acryl" groß' }, {}, prods), null);
+});
+test('mcPictureFor: a link to a product that is gone gives null', () => {
+  assert.equal(M.mcPictureFor({ name: 'Sessel' }, { sessel: 'deleted' }, prods), null);
+});
+
+test('mcRankProducts: products sharing most words first; nothing shared gives the whole list by name', () => {
+  const list = [{ id: 'a', name: 'Sitzhocker gelb' }, { id: 'b', name: 'Loungetisch Acryl' }, { id: 'c', name: 'Loungechair Ron creme' }];
+  assert.deepEqual(M.mcRankProducts('loungetisch "acryl" groß', list).map(p => p.id), ['b']);
+  assert.deepEqual(M.mcRankProducts('lounge ron', list).map(p => p.id), ['c', 'b']);
+  assert.deepEqual(M.mcRankProducts('xyz', list).map(p => p.id), ['c', 'b', 'a']);
+  assert.deepEqual(M.mcRankProducts('', list).map(p => p.id), ['c', 'b', 'a']);
+});
+
+test('mcDeferRender: a late picture load must not rebuild the list while a quantity or note is being typed', () => {
+  assert.equal(M.mcDeferRender('mc-ist-3'), true);
+  assert.equal(M.mcDeferRender('mc-note-0'), true);
+  assert.equal(M.mcDeferRender('mc-pick-q'), false);
+  assert.equal(M.mcDeferRender(''), false);
+  assert.equal(M.mcDeferRender(undefined), false);
+});

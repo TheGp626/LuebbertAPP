@@ -17,24 +17,6 @@ test('firstName', () => {
   assert.equal(H.firstName(undefined), '');
 });
 
-test('homeTiles follow the role rules of auth.js', () => {
-  const labels = r => H.homeTiles(r, allowed).map(t => t.label);
-  const office = ['Protokoll-Übersicht', 'Personal'];
-  assert.deepEqual(labels('MA'), ['Stundenzettel', 'Wochenplan', 'Produktdatenbank', 'Projektordner']);
-  assert.deepEqual(labels('Gast'), ['Produktdatenbank', 'Projektordner']);
-  assert.deepEqual(labels('AL'), ['Stundenzettel', 'Protokoll schreiben', 'Wochenplan', 'Produktdatenbank', 'Projektordner'].concat(office));
-  assert.deepEqual(labels('Admin'), ['Stundenzettel', 'Protokoll schreiben', 'Wochenplan', 'Planen', 'Produktdatenbank', 'Projektordner'].concat(office, ['Admin']));
-  assert.deepEqual(labels('PL'), labels('Admin').filter(l => l !== 'Admin'));
-  assert.deepEqual(labels('Buchhaltung'), labels('AL').filter(l => l !== 'Protokoll schreiben' || allowed('protokoll', 'Buchhaltung')));
-});
-
-test('homeTiles: the dashboard is split into two tiles with their own view and id', () => {
-  const t = H.homeTiles('AL', allowed).filter(x => x.mode === 'dashboard');
-  assert.deepEqual(t.map(x => x.view), ['prot', 'work']);
-  assert.equal(new Set(H.homeTiles('AL', allowed).map(x => x.id || x.mode)).size, H.homeTiles('AL', allowed).length);
-  assert.equal(H.homeTiles('MA', allowed).some(x => x.mode === 'dashboard'), false);
-});
-
 test('dashViewFromStored: a restored dashboard reopens its view; old/unknown values mean the protocols view', () => {
   assert.equal(H.dashViewFromStored('work'), 'work');
   assert.equal(H.dashViewFromStored('prot'), 'prot');
@@ -72,4 +54,15 @@ test('homeAddress / homeMapsUrl: room, street and town from the location lines',
   assert.equal(H.homeMapsUrl({ venue: 'Tempodrom', location: 'Arena' }), 'https://www.google.com/maps/search/?api=1&query=Tempodrom');
   assert.equal(H.homeMapsUrl({ venue: '', location: '' }), null);
   assert.equal(H.homeAddress({ venue: 'X', location: null }), '');
+});
+
+test('homeCheckinHtml: both buttons at first, „Ich gehe“ alone keeps the planned start', () => {
+  global.escapeHtml = s => s;
+  global.checkinStart = iso => iso ? '07:00' : '';
+  global.quarterTime = iso => iso ? '14:30' : '';
+  const none = H.homeCheckinHtml('2026-12-04', null, '07:00');
+  assert.match(none, /came_at.*Ich bin da/);
+  assert.match(none, /left_at.*Ich gehe/);
+  assert.match(H.homeCheckinHtml('2026-12-04', { came_at: null, left_at: 'x' }, '07:00'), /Gegangen <b>14:30<\/b> · Beginn wie geplant/);
+  assert.match(H.homeCheckinHtml('2026-12-04', { came_at: 'x', left_at: null }, '07:00'), /Da seit <b>07:00<\/b>.*left_at/);
 });

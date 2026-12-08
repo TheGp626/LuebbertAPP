@@ -2,26 +2,18 @@
 // Day 1–5 after the job → Web Push to the AL; from day 6 one mail to the PL (retried until day 10).
 // Jobs come from project folders (einsaetze) and, when switched on, from the Wochenplan (AL + date).
 // Cron runs several times in the 9:00 hour; reminder_log / plan_reminder_log make later runs no-ops and retry failures.
-// Body: { mode? ("evening" → evening push), force?, only_user_id?, dry_run? (list only, send/log nothing), plan_override? (daily dry runs: treat plan reminders as on) } or { mode: "test", user_id, pin } (test push)
+// Body: { mode? ("evening" → evening push), force?, only_user_id?, dry_run? (list only, send/log nothing), plan_override? (daily dry runs: treat plan reminders as on) } or { mode: "test", user_id } (test push, Admin only)
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { berlinDate, isBerlinNineAm, classify, groupPushes, plMail, mergePlanJobs, groupPlanPushes, planJobVenue, planWindowStart, buildEveningPushes, berlinHour, planMailLogKeys, pendingPlIds, testPush, testPushResult, dropWaivedPlanRows, LOOKBACK_DAYS, isHoursCheckDay, hoursCheckPush } from './reminders.mjs';
 import { gmailConfigured, sendGmail } from '../_shared/gmail.ts';
 import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
 import { stripDebug, wantsDebug } from '../_shared/debug-input.mjs';
-import { pushTo, vapidReady } from '../_shared/push.ts';
+import { pushTo, vapidReady, flushPushQueue } from '../_shared/push.ts';
+import { mapChunked } from '../_shared/chunked.mjs';
 import { chooseRecipient, emailOf } from '../_shared/recipient.mjs';
 import { planGuessAction } from '../_shared/plan-time.mjs';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
+import { CORS, json } from '../_shared/http.ts';
 
 function shiftDate(iso: string, days: number) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -33,6 +25,12 @@ type Input = { force?: boolean; only_user_id?: string; dry_run?: boolean; plan_o
 type Db = any;
 
 async function runDaily(db: Db, input: Input, settings: Record<string, unknown>, now: Date) {
+  // Pushes that waited over the Ruhezeit (20–8 Uhr) go out first, whatever the reminder switches say, in every run outside
+  // the Ruhezeit: send-reminders-daily runs from 7:05 UTC (8:05 Berlin in winter), the cron 'push-queue-flush'
+  // (migration 20270104) adds 8:02 Berlin in summer; the reminders below wait for 9 Uhr
+  if (!input.dry_run && vapidReady()) {
+    try { await flushPushQueue(db); } catch (e) { console.error('send-reminders: push queue flush failed', e); }
+  }
   if (!input.force && !isBerlinNineAm(now)) return json({ skipped: 'not_9am' });
   if (!settings.reminders_enabled && !input.dry_run) return json({ skipped: 'disabled' });
   const today = berlinDate(now);
@@ -249,15 +247,15 @@ async function runHoursCheck(db: Db, input: Input, settings: Record<string, unkn
     if (!todo.length) return { pushed: 0 };
     if (!vapidReady()) return { pushed: 0, push_skipped: 'vapid_not_configured' };
     const p = hoursCheckPush(cutoff);
-    let pushed = 0;
-    for (const u of todo) {
+    const oks = await mapChunked(todo, 10, async (u: string) => {
       const r = await pushTo(db, u, p);
-      pushed += r.ok;
       if (r.ok > 0 || r.failed === 0) {
         const { error: wErr } = await db.from('plan_reminder_log').upsert({ al_id: u, date: today, day: today, kind: 'hours_check' }, { ignoreDuplicates: true });
         if (wErr) console.error('send-reminders: hours check log failed', wErr);
       }
-    }
+      return r.ok;
+    });
+    const pushed = oks.reduce((a: number, b: number) => a + b, 0);
     return { pushed, users: todo.length };
   } catch (e) {
     console.error('send-reminders: hours check failed', e);
@@ -307,7 +305,8 @@ async function runEvening(db: Db, input: Input, settings: Record<string, unknown
 
   let pushed = 0, removed = 0;
   for (const p of pushes) {
-    const r = await pushTo(db, p.al_id, p);
+    // the Admin picks the hour (15–22 Uhr): at 20–22 the Ruhezeit would hold the push about tomorrow until tomorrow morning
+    const r = await pushTo(db, p.al_id, p, { now: true });
     pushed += r.ok; removed += r.removed;
     if (r.ok > 0 || r.failed === 0) {
       const { error: wErr } = await db.from('plan_reminder_log')
@@ -318,16 +317,14 @@ async function runEvening(db: Db, input: Input, settings: Record<string, unknown
   return json({ pushed, users: pushes.length, removed_subscriptions: removed });
 }
 
-// Test push from the admin settings tab: one fixed message to all devices of one user, nothing logged.
-// Needs a logged-in Admin plus the admin password (the anon key is public, so the password alone could be guessed).
+// Test push from the admin page: one fixed message to all devices of one user, nothing logged.
+// A logged-in Admin is enough (checked from the JWT in callerRole); old apps still send a pin, it is ignored.
 async function runTest(db: Db, input: Input, now: Date, isAdmin: boolean) {
   if (!isAdmin) return json({ error: 'forbidden' }, 403);
-  if (!input.user_id || !input.pin) return json({ error: 'missing_input' }, 400);
-  const { data: okPin, error: pinErr } = await db.rpc('verify_admin_pin', { input_pin: input.pin });
-  if (pinErr) { console.error('send-reminders: pin check failed', pinErr); return json({ error: 'db_error' }, 500); }
-  if (!okPin) return json({ error: 'invalid_pin' }, 403);
+  if (!input.user_id) return json({ error: 'missing_input' }, 400);
   if (!vapidReady()) return json({ error: 'vapid_not_configured' }, 500);
-  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()))));
+  // the Admin's test: at once, also at night
+  return json(testPushResult(await pushTo(db, input.user_id, testPush(now.toISOString()), { now: true })));
 }
 
 Deno.serve(async (req) => {

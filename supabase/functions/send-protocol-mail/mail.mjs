@@ -1,12 +1,9 @@
 // Pure mail building for send-protocol-mail (no Deno/Node APIs → testable with `node --test`)
+import { escapeHtml } from '../_shared/html.mjs';
+export { escapeHtml };
 
 const GEWERKE_LABELS = { mobiliar: 'Mobiliar', stoffe: 'Stoffe & Hussen', floristik: 'Floristik', tischlerei: 'Tischlerei', logistik: 'Logistik' };
 const FOOTER = 'Automatisch gesendet von der Lübbert App';
-
-export function escapeHtml(s) {
-  if (s === null || s === undefined) return '';
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 export function formatDateDE(isoDate) {
   if (!isoDate) return '—';
@@ -67,6 +64,12 @@ function summaryRows(p) {
 
 function sections(p) {
   const out = [];
+  // AppDev (work on the app itself): only the two notes, under their own headings
+  if (actionText(p) === 'AppDev') {
+    if (!isEmptyNote(p.notes_incidents)) out.push(['Was ist neu in der App', [p.notes_incidents]]);
+    if (!isEmptyNote(p.notes_feedback)) out.push(['Woran ich gearbeitet habe', [p.notes_feedback]]);
+    return out;
+  }
   const issues = (p.protocol_equipments || [])
     .filter(eq => eq.status && eq.status !== 'okay')
     .map(eq => `${GEWERKE_LABELS[eq.category_id] || eq.category_id}: ${eq.status}` + (eq.note ? ` – ${eq.note}` : ''));

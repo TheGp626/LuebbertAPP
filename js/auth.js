@@ -358,6 +358,7 @@ function handleSession(user) {
       role_rates: Array.isArray(user.role_rates) ? user.role_rates : [], employment_type: user.employment_type || 'Minijob',
       photo_path: user.photo_path || null, photo_consent_at: user.photo_consent_at || null }; // Mock basic GoTrue object for backwards compatibility (+ name for the start page greeting)
     userRole = user.role;
+    if (typeof viewAsApply === 'function') viewAsApply(); // Admin testing as another role (js/viewas.js)
     // Costs and rates only for PL/Buchhaltung/Admin: every '.cost-only' element is hidden otherwise (css/ui.css)
     document.body.classList.toggle('no-costs', !canSeeCosts(currentUser));
     
@@ -369,6 +370,7 @@ function handleSession(user) {
     }
     localStorage.setItem('stundenzettel_name', user.full_name);
     window.currentUserSeesInterest = !!user.plan_interest_viewer; // Wochenplan: sees who said "Ich hätte Zeit"
+    window.currentUserPersonalteam = undefined;                   // Heute: asked from the server when first needed
     window.currentUserCanDrive     = !!user.can_drive;            // Wochenplan: may apply for Fahrer slots
     window.currentUserAvailability = !!user.availability_enabled; // Wochenplan: may block days (Verfügbarkeit)
     window.currentUserRateConni    = parseFloat(user.hourly_rate_conni)    || 0;
@@ -385,13 +387,13 @@ function handleSession(user) {
     overlay.style.display = 'none';
 
     enforceUI();
-    // "Plant den Wochenplan" opens PLANEN: once it is known, the tiles are drawn again
-    if (typeof plLoadFlag === 'function') plLoadFlag().then(function() { if (typeof renderHome === 'function') renderHome(); });
     // The reminder banner depends on the admin switches → load them first (cached values if offline)
     var settingsReady = (typeof loadAppSettings === 'function') ? loadAppSettings() : Promise.resolve();
     settingsReady.then(function() { if (typeof loadErinnerungen === 'function') loadErinnerungen(); });
     // Employee list for the Protokoll pickers and rates — only readable with a session (no anon access)
     if (userChanged && typeof fetchAppUsers === 'function') fetchAppUsers();
+    if (userChanged && typeof loadPayLevels === 'function') loadPayLevels() // Stufen (from 2027) and Funktionen: office all, MA own
+      .then(function() { if (typeof fahrInitAccess === 'function') return fahrInitAccess(); }); // then the Fahrten tab
     if (userChanged && typeof mitAfterLogin === 'function') mitAfterLogin(); // unter 18, Profilbilder, Foto-Hinweis
     if (userChanged && typeof frageCheck === 'function') setTimeout(function() { frageCheck(true); }, 2500); // „Hast du Zeit?“ Ja/Nein (js/frage.js)
     // A ?open=wochenplan link goes through selectMode(), which already initialises the plan
@@ -401,7 +403,7 @@ function handleSession(user) {
     if (typeof handleOrdnerDeepLink === 'function') handleOrdnerDeepLink();
     // Wochenplan restored from before the login needs the user to load "Meine Schichten"
     if (!wpDeepLink && typeof activeModule !== 'undefined' && activeModule === 'wochenplan' && typeof initWochenplan === 'function') initWochenplan();
-    if (typeof activeModule !== 'undefined' && activeModule === 'auftraege' && typeof initPlanen === 'function') initPlanen();
+    if (typeof activeModule !== 'undefined' && activeModule === 'auftraege' && typeof initAuftraege === 'function') initAuftraege();
     // /admin or #admin link → open the admin page; a restored admin page needs the role to load its numbers
     const adminDeepLink = typeof adminTabFromHash === 'function' && adminTabFromHash(location.hash);
     if (adminDeepLink && typeof handleAdminDeepLink === 'function') handleAdminDeepLink();
@@ -422,10 +424,13 @@ function handleSession(user) {
   } else {
     currentUser = null;
     userRole = 'MA';
+    if (typeof viewAsChip === 'function') viewAsChip();
     window.currentUserSeesInterest = false;
+    window.currentUserPersonalteam = false;
     window.currentUserCanDrive     = false;
     window.currentUserIsMinor      = false;
     authSelectedUserId = null;
+    if (typeof navPaint === 'function') navPaint();
     if (userChanged && typeof buildDays === 'function') buildDays(true); // no editor content of the logged-out user stays in memory
     const nameInp = document.getElementById('auth-name-input');
     if (nameInp) nameInp.value = '';
@@ -445,10 +450,10 @@ var GAST_MODULES = ['produkte', 'ordner'];
 function moduleAllowedForRole(m, role) {
   if (role === 'Gast') return GAST_MODULES.indexOf(m) !== -1;
   if (m === 'protokoll') return role !== 'MA';
-  // PLANEN (module key 'auftraege'): Admin, PL, whoever plans the week, and whoever decides Meldungen
-  if (m === 'auftraege') return role === 'Admin' || role === 'PL' || !!(typeof window !== 'undefined' && (window.currentUserSeesInterest || window.currentUserPlansWeek));
+  if (m === 'auftraege') return role === 'Admin' || role === 'PL' || !!(typeof window !== 'undefined' && window.currentUserSeesInterest);
   if (m === 'dashboard') return ['AL', 'PL', 'Buchhaltung', 'Admin'].indexOf(role) !== -1;
   if (m === 'admin') return role === 'Admin';
+  if (m === 'fahrten') return typeof fahrMayOpen === 'function' && fahrMayOpen(); // Fahrer function or „Gibt Fahrertage frei“
   return true;
 }
 
@@ -462,6 +467,9 @@ function enforceUI() {
   }
   // Admin page (/admin: Übersicht, Einstellungen, Fehler): the tile shows the count of new error reports
   if (userRole === 'Admin' && typeof loadErrorsBadge === 'function') loadErrorsBadge();
+  // Gast has no Heute tab: start in the Produktdatenbank
+  if (userRole === 'Gast' && currentUser && typeof activeModule !== 'undefined' && !activeModule && typeof selectMode === 'function') selectMode('produkte');
+  if (typeof navPaint === 'function') navPaint();
 }
 
 async function handleAuthSubmit() {

@@ -71,6 +71,10 @@ function switchDashTab(tab) {
 function dashMayManageStaff(role) { return ['PL', 'Buchhaltung', 'Admin'].indexOf(role) !== -1; }
 // Marking shifts as "eingetragen": Buchhaltung and Admin
 function dashMayBook(role) { return role === 'Buchhaltung' || role === 'Admin'; }
+// Freigabe of nachgetragene shifts (shifts.self_entered): Admin and PL, same as the server (shifts_self_entry_guard)
+function dashMayApprove(role) { return role === 'Admin' || role === 'PL'; }
+// Self-entered shift without Freigabe: cannot be booked yet
+function dashNeedsApproval(s) { return !!(s && s.self_entered && !s.approved_at); }
 
 // Opens/closes the "Mitarbeiter hinzufügen" sheet (name kept: addDashboardUser closes it after saving)
 function toggleAddUserForm() {
@@ -83,14 +87,21 @@ function toggleAddUserForm() {
 // Festangestellte (own staff) vs. Aushilfen (everyone else, also Gast logins)
 function dashIsFest(w) { return (w.employment_type || (w.is_fest ? 'Fest' : 'Minijob')) === 'Fest'; }
 
+// „Kann Sprinter fahren“: Führerschein and Sprinter-Erfahrung both ticked (migration sprinter)
+function dashCanSprinter(w) { return !!(w && w.driving_licence && w.sprinter_experience); }
+
 // Employee list: people with new hours first, then by name; filtered by a name search and the group ('aus' | 'fest')
 function dashWorkerList(workers, pendingMap, query, filter, group) {
   var q = String(query || '').trim().toLowerCase();
   return (workers || [])
     .filter(function(w) { return !group || (group === 'fest') === dashIsFest(w); })
     .filter(function(w) { return !q || String(w.full_name || '').toLowerCase().indexOf(q) !== -1; }) // real names only, not the placeholder
-    .filter(function(w) { return filter === 'nosurname' ? mitNoSurname(w) : filter === 'nophoto' ? !w.photo_path && w.role !== 'Gast' : true; })
-    .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0 }; })
+    .filter(function(w) { return filter === 'nosurname' ? mitNoSurname(w) : filter === 'nophoto' ? !w.photo_path && w.role !== 'Gast' : filter === 'sprinter' ? dashCanSprinter(w)
+      : String(filter || '').indexOf('fn:') === 0 ? hasFunction(w, filter.slice(3)) : true; })
+    .map(function(w) {
+      var paused = w.paused_until && typeof localDateStr === 'function' && w.paused_until >= localDateStr() ? w.paused_until.split('-').reverse().join('.') : null;
+      return { id: w.id, name: w.full_name || 'Unbekannt', role: w.role || '', pending: (pendingMap || {})[w.id] || 0, paused: paused, sprinter: dashCanSprinter(w) };
+    })
     .sort(function(a, b) { return (b.pending > 0) - (a.pending > 0) || a.name.localeCompare(b.name, 'de'); });
 }
 
@@ -99,6 +110,8 @@ var dashPendingMap = {};
 function dashWorkerRowHtml(w, selectedId) {
   return '<button type="button" class="ui-row dash-worker-row' + (w.id === selectedId ? ' ui-row-me' : '') + '" onclick="selectDashWorker(\'' + jsAttrArg(w.id) + '\')">' +
     '<span class="ui-row-title">' + escapeHtml(w.name) + '</span><span class="ui-sub dash-worker-role">' + escapeHtml(w.role) + '</span>' +
+    (w.paused ? '<span class="ui-pill" title="Pausiert">bis ' + escapeHtml(w.paused) + '</span>' : '') +
+    (w.sprinter ? '<span class="ui-pill" title="Führerschein und Sprinter-Erfahrung">Sprinter</span>' : '') +
     (w.pending ? '<span class="ui-pill ui-pill-info" title="Neue Stunden">' + w.pending + '</span>' : '') +
   '</button>';
 }
@@ -193,8 +206,15 @@ function incomeLimitShare(earned, limit) {
   return { pct: Math.round(earned / limit * 100), over: earned > limit };
 }
 
-// Net minutes of one booked shift, same rules as the table (overnight, minimum booking floor)
-function dashShiftNetMins(s) {
+// 3 h day logic (formulas.js dayPaidMins) for booked shifts: Map row → paid minutes. Pass every shift of the people
+// and days concerned (a month, a person's month), so a second Einsatz of the same day shares the minimum.
+function dashDayOpts() { var o = dayMinOpts(); if (!BUCHHALTUNG_MIN_HOURS_ENABLED) o.min = 0; return o; }
+function dashDayPaid(list) { return shiftsDayPaid(list, dashShiftDate, dashDayOpts()); }
+
+// Net minutes of one booked shift, same rules as the table (overnight, minimum booking floor).
+// paid (dashDayPaid of the list the shift came from): its share of the day; without it the shift counts alone.
+function dashShiftNetMins(s, paid) {
+  if (paid && paid.has(s)) return paid.get(s);
   var st = s.start_time ? s.start_time.substring(0, 5) : null, en = s.end_time ? s.end_time.substring(0, 5) : null;
   if (!st || !en) return 0;
   var a = st.split(':').map(Number), b = en.split(':').map(Number);
@@ -275,8 +295,8 @@ function dashInactive(shifts, workers, today, minDays) {
 
 // Top 3 by net hours in one billing month
 function dashBees(shifts, workers, key, cutoff) {
-  var mins = {};
-  dashShiftsInMonth(shifts, key, cutoff).forEach(function(s) { if (s.user_id) mins[s.user_id] = (mins[s.user_id] || 0) + dashShiftNetMins(s); });
+  var mins = {}, month = dashShiftsInMonth(shifts, key, cutoff), paid = dashDayPaid(month);
+  month.forEach(function(s) { if (s.user_id) mins[s.user_id] = (mins[s.user_id] || 0) + dashShiftNetMins(s, paid); });
   return dashEligible(workers, shifts).filter(function(w) { return mins[w.id] > 0; })
     .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', mins: mins[w.id] }; })
     .sort(function(a, b) { return b.mins - a.mins || a.name.localeCompare(b.name, 'de'); }).slice(0, 3);
@@ -443,7 +463,7 @@ function dashShiftSaveRole(selected, original, workerType) {
   return positionKey(selected, workerType);
 }
 
-// Minijob/Midijob: Satz intern follows Lohn Conni (+25 %, autoInternalRate) and is not typed. Without a Lohn Conni the
+// Minijob/Midijob: Satz intern follows Lohn Conni (+ employer charges, autoInternalRate) and is not typed. Without a Lohn Conni the
 // stored value stays editable (clearing it would lose it on save). prefix 'edit' = edit sheet, 'new' = add form
 function dashSyncInternal(prefix) {
   var p = prefix === 'new' ? 'new-user-' : 'edit-worker-';
@@ -451,7 +471,7 @@ function dashSyncInternal(prefix) {
   if (!c || !i || !t) return;
   var auto = autoInternalRate(c.value, t.value);
   i.readOnly = auto !== null;
-  i.title = auto !== null ? 'Automatisch: Lohn Conni + 25 %' : '';
+  i.title = auto !== null ? 'Automatisch: Lohn Conni + ' + String(employerCharge(t.value)).replace('.', ',') + ' % Abgaben' : '';
   if (auto !== null) i.value = auto.toFixed(2);
   if (prefix !== 'new') renderRoleRatesList();
 }
@@ -469,12 +489,12 @@ function renderRoleRatesList() {
     var auto = dashRoleRowAuto(r);
     if (auto !== null) r.rate_internal = auto;
     var opts = dashRoleOptions(r.role).map(function(o) {
-      return '<option value="' + o + '"' + (r.role === o ? ' selected' : '') + '>' + o + '</option>';
+      return '<option value="' + escapeHtml(o) + '"' + (r.role === o ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
     }).join('');
     return '<div style="display:flex;gap:5px;align-items:center;margin-bottom:4px;">' +
       '<select onchange="updateRoleRateRow(' + i + ',\'role\',this.value)" class="meta-input" style="flex:2;padding:5px 6px;font-size:12px;">' + opts + '</select>' +
       '<input type="number" step="0.5" min="0" placeholder="Conni €/h" value="' + (r.rate_conni || '') + '" oninput="updateRoleRateRow(' + i + ',\'rate_conni\',this.value)" class="meta-input" style="flex:1;padding:5px 6px;font-size:12px;">' +
-      '<input type="number" step="0.5" min="0" placeholder="Intern €/h" id="rr-int-' + i + '" value="' + (r.rate_internal || '') + '"' + (auto !== null ? ' readonly title="Automatisch: Conni + 25 %"' : '') + ' oninput="updateRoleRateRow(' + i + ',\'rate_internal\',this.value)" class="meta-input" style="flex:1;padding:5px 6px;font-size:12px;">' +
+      '<input type="number" step="0.5" min="0" placeholder="Intern €/h" id="rr-int-' + i + '" value="' + (r.rate_internal || '') + '"' + (auto !== null ? ' readonly title="Automatisch: Conni + Abgaben (Einstellungen)"' : '') + ' oninput="updateRoleRateRow(' + i + ',\'rate_internal\',this.value)" class="meta-input" style="flex:1;padding:5px 6px;font-size:12px;">' +
       '<button onclick="removeRoleRateRow(' + i + ')" style="color:var(--danger);background:none;border:none;cursor:pointer;font-size:16px;padding:0 4px;">✕</button>' +
     '</div>';
   }).join('');
@@ -683,8 +703,8 @@ async function refreshDashboardOnce() {
   try {
     await ensureRateUsers();
     // Explicit columns: '*' would also load every signature image (signature_text, ~11 KB each)
-    const protSelect = (withEdited) => `
-        id, date, action, is_holiday, total_cost, al_id, pl_id, job_no, created_by,${withEdited ? ' edited_by, edited_at, photos,' : ''}
+    const protSelect = `
+        id, date, action, is_holiday, total_cost, al_id, pl_id, job_no, created_by, edited_by, edited_at, photos, side_of, changed_after_mail_at,
         notes_damages, notes_incidents, notes_feedback,
         al_name_fallback, pl_name_fallback, created_at, mailed_at,
         projects(name, location),
@@ -694,12 +714,9 @@ async function refreshDashboardOnce() {
                app_users(full_name)),
         protocol_transports(*),
         protocol_equipments(*),
-        worker_ratings(temp_worker_name, rating, is_star)
+        worker_ratings(temp_worker_name, rating, is_star), staff_ratings(user_id, rating, comment, rated_by), protocol_attendance(user_id, temp_worker_name, status)
       `;
-    const load = (withEdited) => sbFetchAll(() => supabaseClient.from('protocols').select(protSelect(withEdited)).order('date', { ascending: false }).order('id'));
-    let { data: protocols, error: protError } = await load(true);
-    // edited_by/edited_at/photos not migrated yet: load without them
-    if (protError && /edited_|photos/.test(protError.message || '')) ({ data: protocols, error: protError } = await load(false));
+    const { data: protocols, error: protError } = await sbFetchAll(() => supabaseClient.from('protocols').select(protSelect).order('date', { ascending: false }).order('id'));
     if (protError) throw protError;
 
     dashboardProtocols = protocols;
@@ -896,11 +913,12 @@ function renderDashboardTable() {
     const plName = p.pl ? p.pl.full_name : (p.pl_name_fallback || '');
     const costStr = (p.total_cost || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + ' €';
     const holidayTag = (p.is_holiday ? ' <span class="ui-pill ui-pill-warn">Feiertag</span>' : '') +
-      (p.side_of ? ' <span class="ui-pill">Zusatz zu ' + escapeHtml(dashSideLabel(p.side_of)) + '</span>' : '');
+      (p.side_of ? ' <span class="ui-pill">Zusatz zu ' + escapeHtml(dashSideLabel(p.side_of)) + '</span>' : '') +
+      (p.changed_after_mail_at ? ' <span class="ui-pill ui-pill-warn" title="Nach dem ersten Versand geändert, siehe Verlauf">nach Versand geändert</span>' : '');
     const plLine = plName ? `<div class="ui-sub">PL ${escapeHtml(plName)}</div>` : '';
 
     tr.innerHTML = `
-      <td data-label="Datum" class="dash-num">${new Date(p.date).toLocaleDateString('de-DE')}</td>
+      <td data-label="Datum" class="dash-num"><span class="dash-dm">${escapeHtml(String(p.date).slice(8, 10) + '.' + String(p.date).slice(5, 7) + '.')}</span><span class="dash-yy">${escapeHtml(String(p.date).slice(0, 4))}</span></td>
       <td data-label="Projekt"><span class="ui-row-title">${escapeHtml(projName)}</span></td>
       <td data-label="Aktion"><span class="ui-pill ui-pill-info">${escapeHtml(p.action)}</span>${holidayTag}</td>
       <td data-label="AL / PL"><div>${escapeHtml(alName)}</div>${plLine}</td>
@@ -941,7 +959,9 @@ var DASH_NK_PHASES = [['setup', 'Aufbau'], ['teardown', 'Abbau'], ['other', 'Son
 // { jobNo, name, from, to, phases: { setup|teardown|other: agg }, total: agg, protocols: [{ id, date, action }] }
 // agg = { count, people, mins, cost, transport, planned }; people are counted once per phase and once in the total
 function dashNachkalk(protocols, staffing, transportCost) {
-  var jobs = {};
+  var jobs = {}, dates = new Map(), all = [];
+  (protocols || []).forEach(function(p) { (p.shifts || []).forEach(function(s) { dates.set(s, p.date); all.push(s); }); });
+  var paid = shiftsDayPaid(all, function(s) { return dates.get(s); }, dashDayOpts()); // filled-up time on the day's first Einsatz
   var blank = function() { return { count: 0, people: 0, mins: 0, cost: 0, transport: 0, planned: null, _who: {} }; };
   (protocols || []).forEach(function(p) {
     var no = protProjectNo(p.job_no); // "26-0394.02" counts for project 26-0394
@@ -953,11 +973,12 @@ function dashNachkalk(protocols, staffing, transportCost) {
     if (p.date > j.to) j.to = p.date;
     j.protocols.push({ id: p.id, date: p.date, action: p.action || '' });
     var ph = j.phases[protPhaseOfAction(p.action) || 'other'];
-    var cost = Number(p.total_cost) || 0, tr = Math.min(cost, Math.max(0, Number(transportCost ? transportCost(p) : 0) || 0));
+    var cost = Math.max(0, (Number(p.total_cost) || 0) - dashNkDoubleMin(p, paid));
+    var tr = Math.min(cost, Math.max(0, Number(transportCost ? transportCost(p) : 0) || 0));
     [ph, j.total].forEach(function(a) {
       a.count++; a.cost += cost; a.transport += tr;
       (p.shifts || []).forEach(function(s) {
-        a.mins += dashShiftNetMins(s);
+        a.mins += dashShiftNetMins(s, paid);
         var who = s.user_id || ('n:' + String(s.temp_worker_name || '').trim().toLowerCase());
         if (who !== 'n:' && !a._who[who]) { a._who[who] = true; a.people++; }
       });
@@ -980,11 +1001,22 @@ function dashNachkalk(protocols, staffing, transportCost) {
   }).sort(function(a, b) { return a.to < b.to ? 1 : a.to > b.to ? -1 : a.jobNo.localeCompare(b.jobNo); });
 }
 
+// The stored protocol total charges the 3 h minimum per shift (calcSplitShiftCosts); payroll gives it once per working
+// block of a day (dayPaidMins). Two jobs of one person on one day (8–10 and 11–12:30) would cost 3 h + 3 h next to 4 h
+// worked: → € charged above the shift's paid share. Agency shifts (Zenjob/Rockit) keep their own billing rule.
+function dashNkDoubleMin(p, paid) {
+  if (!paid || typeof dashShiftCosts !== 'function') return 0;
+  return (p.shifts || []).reduce(function(sum, s) {
+    if (isAgencyShift(s) || !paid.has(s)) return sum;
+    var line = dashShiftCosts(p.date, !!p.is_holiday, s)[0];
+    return line ? sum + Math.max(0, line.hrs - paid.get(s) / 60) * line.rate : sum;
+  }, 0);
+}
+
 function dashNkTransportCost(p) {
   return calcDashProtTotal(p.date, !!p.is_holiday, dashTransportsFromRows(p.protocol_transports), []);
 }
 
-function dashNkEuro(n) { return (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
 function dashNkHours(mins) { return (Math.round((mins || 0) / 6) / 10).toLocaleString('de-DE') + ' h'; }
 
 // One phase as a labelled grid (a table would collapse into unlabelled cards on a phone)
@@ -994,8 +1026,8 @@ function dashNkRowHtml(label, a, strong) {
   var cell = function(name, value, cost) { return '<div' + (cost ? ' class="cost-only"' : '') + '><dt>' + name + '</dt><dd>' + value + '</dd></div>'; };
   return '<div class="dash-nk-ph' + (strong ? ' dash-nk-sum' : '') + '"><div class="dash-nk-ph-title">' + label + '</div><dl class="dash-nk-grid">' +
     cell('Protokolle', a.count) + cell('Leute', people) + cell('Stunden', dashNkHours(a.mins)) +
-    cell('Personal', dashNkEuro(a.cost - a.transport), true) + cell('Transport', dashNkEuro(a.transport), true) +
-    cell('Gesamt', '<b>' + dashNkEuro(a.cost) + '</b>', true) + '</dl></div>';
+    cell('Personal', fmtEuro(a.cost - a.transport), true) + cell('Transport', fmtEuro(a.transport), true) +
+    cell('Gesamt', '<b>' + fmtEuro(a.cost) + '</b>', true) + '</dl></div>';
 }
 
 // links: buttons that open the protocol (dashboard); without them the days are listed as text (Aufträge tab)
@@ -1004,7 +1036,7 @@ function dashNkJobHtml(j, links) {
   var range = j.from === j.to ? day(j.from) : day(j.from) + ' – ' + day(j.to);
   return '<details class="dash-nk-job"><summary><span><b>' + escapeHtml(j.jobNo) + '</b> · ' + escapeHtml(j.name || 'Ohne Projekt') + '</span>' +
     '<span class="ui-sub">' + range + ' · ' + j.total.people + (j.total.people === 1 ? ' Person' : ' Personen') + ' · ' + dashNkHours(j.total.mins) +
-    '<span class="cost-only"> · ' + dashNkEuro(j.total.cost) + '</span></span></summary>' +
+    '<span class="cost-only"> · ' + fmtEuro(j.total.cost) + '</span></span></summary>' +
     DASH_NK_PHASES.filter(function(ph) { return ph[0] !== 'other' || j.phases.other.count; })
       .map(function(ph) { return dashNkRowHtml(ph[1], j.phases[ph[0]], false); }).join('') +
     dashNkRowHtml('Gesamt', j.total, true) +
@@ -1018,7 +1050,7 @@ function dashNkJobHtml(j, links) {
 function renderDashNachkalk() {
   var box = document.getElementById('dash-nachkalk');
   if (!box) return;
-  // Its home since PLANEN replaced the Aufträge tab (25.11.2026): here, for everyone who sees the Protokoll-Übersicht
+  // Its home since PLANEN replaced the Aufträge tab: here, for everyone who sees the Protokoll-Übersicht
   var wasOpen = !!(box.querySelector('details.dash-nk') || {}).open, openJobs = {};
   box.querySelectorAll('details.dash-nk-job[open] summary b').forEach(function(b) { openJobs[b.textContent] = true; });
   var jobs = dashNachkalk(dashboardProtocols, _dashStaffing, dashNkTransportCost);
@@ -1068,11 +1100,9 @@ if (typeof UI_TOPBAR_ITEMS !== 'undefined') {
 
 async function loadDashboardWorkers() {
   try {
-    const { data: users, error: uErr } = await supabaseClient
-      .from('app_users')
-      .select('id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)')
-      .eq('is_active', true)
-      .order('full_name');
+    var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
+    var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
+    const { data: users, error: uErr } = await loadUsers(cols + ', paused_until, fixed_term_until, personalteam, driving_licence, sprinter_experience, pay_levels, functions, approves_drivers');
     if (uErr) throw uErr;
     
     // Fetch all open shifts to highlight workers
@@ -1151,9 +1181,9 @@ async function renderWorkerShifts() {
 // Pay and internal cost of a person's shifts, each with the rate for its position → { pay, cost (null = no rate at all),
 // payRates, costRates (distinct, sorted), byPos ('MA 6 h · AL 10,5 h' when more than one function), unpaid (shifts without pay rate) }
 function dashWorkerMoney(shifts, worker) {
-  var pay = 0, cost = 0, anyPay = false, anyCost = false, unpaid = 0, pr = {}, cr = {}, pos = {};
+  var pay = 0, cost = 0, anyPay = false, anyCost = false, unpaid = 0, pr = {}, cr = {}, pos = {}, paid = dashDayPaid(shifts);
   (shifts || []).forEach(function(s) {
-    var m = dashShiftNetMins(s), p = personPayRate(worker, s.position_role), c = personCostRate(worker, s.position_role);
+    var d = dashShiftDate(s), m = dashShiftNetMins(s, paid), p = personPayRate(worker, s.position_role, d), c = personCostRate(worker, s.position_role, d);
     var fn = splitPosition(s.position_role).func || '—';
     pos[fn] = (pos[fn] || 0) + m;
     if (p) { anyPay = true; pay += m / 60 * p; pr[p] = true; } else unpaid++;
@@ -1196,12 +1226,13 @@ function dashBillingRange(key, cutoff) {
 function dashMonthSummary(shifts, users, key, cutoff) {
   var byId = {}, rows = {};
   (users || []).forEach(function(u) { byId[u.id] = u; });
-  dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff).forEach(function(s) {
+  var month = dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id; }), key, cutoff), paid = dashDayPaid(month);
+  month.forEach(function(s) {
     var u = byId[s.user_id];
     var r = rows[s.user_id] = rows[s.user_id] || { id: s.user_id, name: u ? u.full_name : 'Unbekannt (' + s.user_id + ')', role: u ? u.role || '' : '',
       shifts: 0, open: 0, mins: 0, rate: null, payAcc: 0, rated: false,
       limit: u && parseFloat(u.income_limit) > 0 ? parseFloat(u.income_limit) : null };
-    var m = dashShiftNetMins(s), rate = u ? personPayRate(u, s.position_role) : null; // MA and AL hours can have different pay
+    var m = dashShiftNetMins(s, paid), rate = u ? personPayRate(u, s.position_role, dashShiftDate(s)) : null; // MA and AL hours can have different pay
     r.shifts++;
     if (s.status !== 'eingetragen') r.open++;
     r.mins += m;
@@ -1273,15 +1304,18 @@ async function dashLoadMonthSummary() {
   var to = new Date(r.to + 'T12:00:00Z'); to.setUTCDate(to.getUTCDate() + 3);
   var f = from.toISOString().slice(0, 10), t = to.toISOString().slice(0, 10);
   // Everything the Stundenzettel pages need: times, place, AL and the signature of the protocol
-  var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, ';
   var prot = '(date, al_name_fallback, pl_name_fallback, signature_text, projects(name, location))';
-  var res = await Promise.all([
-    supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).range(0, 4999),
-    supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
-      .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).range(0, 4999),
-    // Pay rate and earnings limit live in app_user_private; the old columns in app_users are empty
-    supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)')
-  ]);
+  var load = function() {
+    var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, self_entered, approved_at, ';
+    return Promise.all([
+      supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).range(0, 4999),
+      supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
+        .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).range(0, 4999),
+      // Pay rate and earnings limit live in app_user_private; the old columns in app_users are empty
+      supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)')
+    ]);
+  };
+  var res = await load();
   var err = res[0].error || res[1].error || res[2].error;
   if (err) throw err;
   var seen = {}, shifts = [], users = (res[2].data || []).map(flattenPrivate), userById = {};
@@ -1294,7 +1328,37 @@ async function dashLoadMonthSummary() {
     months[r.id] = dashBuildMonthWeeks(shifts.filter(function(s) { return s.user_id === r.id; }), key, r.name);
   });
   dashSummaryFromMonths(sum, months);
-  return { key: key, label: monthLabelFromKey(key), range: r, sum: sum, months: months, users: userById };
+  return { key: key, label: monthLabelFromKey(key), range: r, sum: sum, months: months, users: userById, shifts: shifts };
+}
+
+// "Monat verbuchen": ids of the month's shifts (people with an account) that are not booked yet, and how many people they belong to
+function dashUnbookedInMonth(shifts, key, cutoff) {
+  var people = {}, ids = dashShiftsInMonth((shifts || []).filter(function(s) { return s.user_id && s.status !== 'eingetragen' && !dashNeedsApproval(s); }), key, cutoff)
+    .map(function(s) { people[s.user_id] = true; return s.id; });
+  return { ids: ids, people: Object.keys(people).length };
+}
+
+// Books every open shift of the chosen billing month in one go (Buchhaltung/Admin), in chunks; counts only rows the database changed
+async function dashBookMonth() {
+  if (!dashMayBook(typeof userRole !== 'undefined' ? userRole : null)) return;
+  var data;
+  try { data = await dashLoadMonthSummary(); } catch (err) { console.error('Monat verbuchen:', err); showToast('Daten konnten nicht geladen werden.', 'danger'); return; }
+  if (!data) return;
+  var open = dashUnbookedInMonth(data.shifts, data.key, dashBillingCutoff());
+  var pending = dashShiftsInMonth((data.shifts || []).filter(function(s) { return s.user_id && s.status !== 'eingetragen' && dashNeedsApproval(s); }), data.key, dashBillingCutoff()).length;
+  var waitNote = pending ? '\n\n' + pending + (pending === 1 ? ' nachgetragene Schicht wartet' : ' nachgetragene Schichten warten') + ' noch auf die Freigabe und bleiben offen.' : '';
+  if (!open.ids.length) { showToast(pending ? pending + ' nachgetragene Schicht(en) warten noch auf die Freigabe.' : 'In ' + data.label + ' ist schon alles verbucht.'); return; }
+  if (!confirm(open.ids.length + (open.ids.length === 1 ? ' offene Schicht' : ' offene Schichten') + ' von ' + open.people + (open.people === 1 ? ' Person' : ' Personen') +
+    ' in ' + data.label + ' als „eingetragen“ verbuchen?' + waitNote)) return;
+  var done = 0;
+  for (var i = 0; i < open.ids.length; i += 200) {
+    var r = await supabaseClient.from('shifts').update({ status: 'eingetragen' }).in('id', open.ids.slice(i, i + 200)).select('id');
+    if (r.error) { console.warn('Monat verbuchen:', r.error); break; }
+    done += (r.data || []).length;
+  }
+  if (done < open.ids.length) showToast(done + ' von ' + open.ids.length + ' verbucht. Der Rest ging nicht, versuch es nochmal.', 'danger');
+  else showToast(data.label + ': ' + done + (done === 1 ? ' Schicht' : ' Schichten') + ' verbucht.');
+  loadDashboardWorkers(); // the "neue Stunden" badges
 }
 
 // Overview hours (and pay, share of the limit, totals) from the built Stundenzettel months
@@ -1396,22 +1460,28 @@ function dashShortDay(iso) {
   return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()] + ' ' + p[2] + '.' + p[1] + '.';
 }
 
-function dashShiftRowHtml(s, canEdit) {
+function dashShiftRowHtml(s, canEdit, paid) {
   const booked = s.status === 'eingetragen';
   const st = s.start_time ? s.start_time.substring(0, 5) : '';
   const en = s.end_time ? s.end_time.substring(0, 5) : '';
-  const netMins = dashShiftNetMins(s);
+  const netMins = dashShiftNetMins(s, paid);
   const place = s.protocols ? ((s.protocols.projects && s.protocols.projects.name) || 'Protokoll') : (s.ort || 'Manuell erfasst');
   const meta = [st ? st + '–' + (en || '?') : 'ohne Zeiten', s.pause_mins ? s.pause_mins + ' min Pause' : '',
     netMins > 0 ? (netMins / 60).toFixed(2).replace('.', ',') + ' h' : '', s.position_role || ''].filter(Boolean).join(' · ');
   const night = dashIsNightShift(s) ? ' <span class="ui-pill ui-pill-info" title="Mehr als 2 h zwischen 22 und 6 Uhr">Nacht</span>' : '';
+  const late = !s.self_entered ? '' : dashNeedsApproval(s)
+    ? ' <span class="ui-pill ui-pill-warn" title="Selbst nachgetragen, braucht eine Freigabe">nachgetragen</span>'
+    : ' <span class="ui-pill" title="Selbst nachgetragen und freigegeben">nachgetragen · frei</span>';
   const body = `<span class="dash-shift-top"><b>${escapeHtml(dashShortDay(dashShiftDate(s)))}</b> · ${escapeHtml(place)}</span>` +
-    `<span class="ui-sub">${escapeHtml(meta)}${night}</span>`;
+    `<span class="ui-sub">${escapeHtml(meta)}${night}${late}</span>`;
   const main = canEdit
     ? `<button type="button" class="dash-shift-main" onclick="openShiftEdit('${escapeHtml(s.id)}')" aria-label="Schicht ${escapeHtml(dashShortDay(dashShiftDate(s)))} bearbeiten">${body}</button>`
     : `<div class="dash-shift-main">${body}</div>`;
-  return `<div class="dash-shift${s.status === 'eingetragen' ? ' dash-shift-booked' : ''}">${main}` +
-    (canEdit
+  const driverDay = s.self_entered && splitPosition(s.position_role).func === 'Fahrer'; // Fahrertag: only „Gibt Fahrertage frei“ approves (on Heute)
+  const approve = dashNeedsApproval(s) && !driverDay && dashMayApprove(typeof userRole !== 'undefined' ? userRole : null)
+    ? `<button type="button" class="ui-btn dash-small-btn" onclick="approveShifts(['${escapeHtml(s.id)}'])">Freigeben</button>` : '';
+  return `<div class="dash-shift${s.status === 'eingetragen' ? ' dash-shift-booked' : ''}">${main}${approve}` +
+    (canEdit && dashNeedsApproval(s) ? `<span class="ui-pill ui-pill-warn">erst freigeben</span>` : canEdit
       ? `<input type="checkbox" ${booked ? 'checked' : ''} data-shift-id="${escapeHtml(s.id)}" class="shift-booked-cb ui-switch" aria-label="Verbucht">`
       : `<span class="ui-pill${booked ? ' ui-pill-ok' : ''}">${booked ? 'verbucht' : 'offen'}</span>`) + '</div>';
 }
@@ -1427,9 +1497,11 @@ function dashRenderWorkerMonth() {
   const key = (sel && sel.value) || getBillingKeyForDate(new Date(), cutoff).key;
   const label = sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : '';
   const list = dashShiftsInMonth(dashboardCurrentShifts, key, cutoff);
-  const open = list.filter(s => s.status !== 'eingetragen').length;
+  const open = list.filter(s => s.status !== 'eingetragen' && !dashNeedsApproval(s)).length;
+  const pending = list.filter(dashNeedsApproval);
 
-  const mins = list.reduce((n, s) => n + dashShiftNetMins(s), 0);
+  const paid = dashDayPaid(list);
+  const mins = list.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
   const hrs = mins / 60;
   const eur = n => n.toFixed(2).replace('.', ',') + ' €';
   // Pay and cost per shift with the rate for its function (MA / AL / Fahrer can differ)
@@ -1438,25 +1510,96 @@ function dashRenderWorkerMonth() {
   const share = incomeLimitShare(money.pay, worker.income_limit ? parseFloat(worker.income_limit) : null);
   let html = '<div class="ui-stats">' +
     `<div class="ui-stat"><span>Netto-Stunden</span><b>${mins > 0 ? hrs.toFixed(2).replace('.', ',') + ' h' : '—'}</b></div>` +
-    `<div class="ui-stat"><span>Schichten</span><b>${list.length}</b><div class="ui-sub">${open ? open + ' offen' : list.length ? 'alle verbucht' : ''}</div></div>` +
+    `<div class="ui-stat"><span>Schichten</span><b>${list.length}</b><div class="ui-sub">${[open ? open + ' offen' : '', pending.length ? pending.length + ' nachgetragen' : ''].filter(Boolean).join(' · ') || (list.length ? 'alle verbucht' : '')}</div></div>` +
     (money.pay !== null ? `<div class="ui-stat cost-only"><span>Lohn${rateLabel(money.payRates)}</span><b>${hrs > 0 ? eur(money.pay) : '—'}</b>${money.byPos ? '<div class="ui-sub">' + escapeHtml(money.byPos) + '</div>' : ''}${money.unpaid ? '<div class="ui-sub">' + money.unpaid + ' Schicht(en) ohne Lohnsatz</div>' : ''}</div>` : '') +
     (money.cost !== null ? `<div class="ui-stat cost-only"><span>Intern${rateLabel(money.costRates)}</span><b>${hrs > 0 ? eur(money.cost) : '—'}</b></div>` : '') +
     (share ? `<div class="ui-stat cost-only"><span>Grenze ${eur(parseFloat(worker.income_limit))}</span><b>${share.pct} %</b>` +
       `<div class="ui-bar${share.over ? ' ui-bar-over' : share.pct >= 80 ? ' ui-bar-warn' : ''}"><i style="width:${Math.min(100, share.pct)}%"></i></div></div>` : '') +
+    dashProgressStats(worker, dashboardCurrentShifts) +
     '</div>';
 
-  const actions = (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
+  // Export right next to the other actions (Wunsch 03.12.2026); the top bar menu keeps it as well
+  const actions = (list.length ? `<button type="button" class="ui-btn dash-small-btn" onclick="exportDashboardMonthlyPDF()">Monat als PDF</button>` : '') +
+    (canEdit ? `<button type="button" class="ui-btn dash-small-btn" onclick="openAddShift()">+ Schicht</button>` : '') +
+    (pending.length && dashMayApprove(typeof userRole !== 'undefined' ? userRole : null)
+      ? `<button type="button" class="ui-btn dash-small-btn" onclick="approveShifts(${escapeHtml(JSON.stringify(pending.map(s => s.id)))})">${pending.length} nachgetragene freigeben</button>` : '') +
     (open && canEdit ? `<button type="button" class="ui-btn ui-btn-primary dash-small-btn" onclick="markAllShiftsBooked('${escapeHtml(worker.id)}')">${open} offene verbuchen</button>` : '');
   if (actions) html += `<div class="dash-shift-actions">${actions}</div>`;
 
   html += list.length
-    ? `<div class="dash-shift-list">${list.map(s => dashShiftRowHtml(s, canEdit)).join('')}</div>`
+    ? `<div class="dash-shift-list">${list.map(s => dashShiftRowHtml(s, canEdit, paid)).join('')}</div>`
     : uiEmptyHtml('Keine Schichten', label ? 'Im Abrechnungsmonat ' + label + ' ist nichts erfasst.' : 'Für diese Person sind noch keine Schichten erfasst.');
   cont.innerHTML = html;
 
   cont.querySelectorAll('.shift-booked-cb').forEach(function(cb) {
     cb.addEventListener('change', function() { toggleShiftBooked(this.dataset.shiftId, this.checked); });
   });
+}
+
+// Tracking pro Person, nur intern: Einsatztage, letzter Einsatz, Anwesenheit, interne Bewertungen.
+// dates: Einsatz days; att: protocol_attendance rows (labels: DASH_ATT_LABELS); ratings: staff_ratings rows → lines of text
+function dashTrackLines(dates, att, ratings, today) {
+  var days = {};
+  (dates || []).forEach(function(d) { if (d && d <= today) days[d] = true; });
+  var list = Object.keys(days).sort(), month = today.slice(0, 7);
+  var lines = [list.length + (list.length === 1 ? ' Einsatztag' : ' Einsatztage') + ' gesamt, ' +
+    list.filter(function(d) { return d.slice(0, 7) === month; }).length + ' diesen Monat' + (list.length ? ', zuletzt ' + list[list.length - 1].split('-').reverse().join('.') : '')];
+  var n = {};
+  (att || []).forEach(function(a) { n[a.status] = (n[a.status] || 0) + 1; });
+  var a = Object.keys(DASH_ATT_LABELS).filter(function(k) { return n[k]; }).map(function(k) { return n[k] + '× ' + DASH_ATT_LABELS[k]; });
+  if (att) lines.push(a.length ? a.join(', ') : 'Keine Auffälligkeiten bei der Anwesenheit');
+  if (ratings && ratings.length) {
+    var r = { star: 0, up: 0, down: 0 };
+    ratings.forEach(function(x) { if (x.rating in r) r[x.rating]++; });
+    lines.push('Bewertungen: ' + r.star + ' ⭐ · ' + r.up + ' 👍 · ' + r.down + ' 👎');
+  }
+  return lines;
+}
+var _dashTrack = {};
+// Loads attendance and ratings once per person (both tables only after their migrations; a failure leaves them out)
+async function dashLoadTracking(userId) {
+  if (_dashTrack[userId] || typeof supabaseClient === 'undefined') return;
+  var res = await Promise.all([
+    supabaseClient.from('protocol_attendance').select('status').eq('user_id', userId).limit(1000),
+    supabaseClient.from('staff_ratings').select('rating').eq('user_id', userId).limit(1000)
+  ]).catch(function() { return [{ error: true }, { error: true }]; });
+  _dashTrack[userId] = { att: res[0].error ? null : res[0].data || [], ratings: res[1].error ? null : res[1].data || [] };
+  var sel = document.getElementById('dash-worker-select');
+  if (sel && sel.value === userId) dashRenderWorkerMonth();
+}
+
+// Nachtabbauten im Kalenderjahr gegen das Soll, Einsatztage in der (nächsten) Hochphase (js/mitarbeiter.js)
+function dashProgressStats(worker, shifts) {
+  if (typeof mitNightCount !== 'function' || !worker) return '';
+  var today = localDateStr(), year = +today.slice(0, 4);
+  var list = (shifts || []).map(function(s) { return { date: dashShiftDate(s), start_time: s.start_time, end_time: s.end_time }; });
+  var minor = typeof isMinorUser === 'function' && isMinorUser(worker.id), target = mitNightTarget(worker, year, minor);
+  var nights = mitNightCount(list, year), out = '';
+  if (target !== null) {
+    var pct = target ? Math.min(100, Math.round(nights / target * 100)) : 100;
+    out += '<div class="ui-stat"><span>Nachtabbauten ' + year + ' (22–6 Uhr)</span><b>' + nights + ' von ' + target + '</b>' +
+      '<div class="ui-bar"><i style="width:' + pct + '%"></i></div></div>';
+  }
+  var prob = mitProbation(list.map(function(s) { return s.date; }), today);
+  if (prob) out += '<div class="ui-stat"><span>Probezeit · Tag</span><b>' + prob.day + ' von ' + prob.of + '</b>' +
+    '<div class="ui-sub">' + prob.done + ' von mind. ' + prob.goal + ' Einsätzen</div></div>';
+  // Verdienst im Kalenderjahr gegen 12 × Monatsgrenze (Minijob 7.596 € bei 633 €), Warnung ab 80 %
+  var limit = parseFloat(worker.income_limit) || (typeof mitDefaultLimit === 'function' ? mitDefaultLimit(worker) : null);
+  var yearPay = limit && (typeof mitType !== 'function' || mitType(worker) === 'Minijob') ? dashWorkerMoney((shifts || []).filter(function(s) { return dashShiftDate(s).slice(0, 4) === String(year); }), worker).pay : null;
+  var yShare = yearPay !== null ? incomeLimitShare(yearPay, limit * 12) : null;
+  if (yShare) out += '<div class="ui-stat cost-only"><span>Jahr ' + year + ' · Grenze ' + (limit * 12).toFixed(0) + ' €</span><b>' + yShare.pct + ' %</b>' +
+    '<div class="ui-bar' + (yShare.over ? ' ui-bar-over' : yShare.pct >= 80 ? ' ui-bar-warn' : '') + '"><i style="width:' + Math.min(100, yShare.pct) + '%"></i></div></div>';
+  var t = _dashTrack[worker.id];
+  out += '<div class="ui-stat"><span>Verlauf (intern)</span>' + dashTrackLines(list.map(function(s) { return s.date; }), t && t.att, t && t.ratings, today)
+    .map(function(l) { return '<div class="ui-sub">' + escapeHtml(l) + '</div>'; }).join('') + '</div>';
+  if (!t) dashLoadTracking(worker.id);
+  var peak = mitPeakFor(today);
+  if (peak) {
+    var n = mitPeakCount(list, peak), de = function(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.'; };
+    out += '<div class="ui-stat"><span>Hochphase ' + de(peak.from) + '–' + de(peak.to) + (peak.now ? '' : ' (kommt)') + '</span><b>' + n + ' von ' + MIT_PEAK_GOAL + '</b>' +
+      '<div class="ui-sub">Einsatztage, Ziel mind. ' + MIT_PEAK_GOAL + '</div></div>';
+  }
+  return out;
 }
 
 async function toggleShiftBooked(shiftId, checked) {
@@ -1489,7 +1632,7 @@ async function markAllShiftsBooked(userId) {
   const sel = document.getElementById('dash-month-filter');
   const key = (sel && sel.value) || getBillingKeyForDate(new Date(), dashBillingCutoff()).key;
   const ids = dashShiftsInMonth(dashboardCurrentShifts, key, dashBillingCutoff())
-    .filter(function(s) { return s.user_id === userId && s.status !== 'eingetragen'; }).map(function(s) { return s.id; });
+    .filter(function(s) { return s.user_id === userId && s.status !== 'eingetragen' && !dashNeedsApproval(s); }).map(function(s) { return s.id; });
   if (!ids.length) { if (typeof showToast === 'function') showToast('Keine offenen Schichten zum Verbuchen.', 'info'); return; }
   const label = sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : 'diesem Monat';
   if (!confirm(ids.length + ' offene Schicht' + (ids.length === 1 ? '' : 'en') + ' im Abrechnungsmonat ' + label + ' als eingetragen markieren?')) return;
@@ -1514,6 +1657,21 @@ async function markAllShiftsBooked(userId) {
   }
 }
 
+// Freigabe of nachgetragene shifts (Admin/PL); the server stamps approved_by
+async function approveShifts(ids) {
+  if (!ids || !ids.length) return;
+  try {
+    const { data: rows, error } = await supabaseClient.from('shifts').update({ approved_at: new Date().toISOString() }).in('id', ids).select('id');
+    if (error) throw error;
+    if (!rows || rows.length === 0) throw new Error('Freigabe abgelehnt – keine Berechtigung');
+    showToast(rows.length === 1 ? 'Schicht freigegeben' : rows.length + ' Schichten freigegeben');
+    renderWorkerShifts();
+  } catch (e) {
+    console.error('Freigabe:', e);
+    showToast('Fehler: ' + (e.message || 'Freigabe fehlgeschlagen'), 'danger');
+  }
+}
+
 // Schicht bearbeiten / hinzufügen
 
 let _shiftEditId = null; // null = neuer Eintrag, sonst Supabase-ID
@@ -1524,6 +1682,8 @@ function openShiftEdit(shiftId) {
   document.getElementById('shift-edit-title').textContent = 'Schicht bearbeiten';
   const dateVal = shift.protocols?.date || shift.shift_date || '';
   document.getElementById('shift-edit-date').value  = dateVal;
+  // a protocol shift takes its day from the protocol: change the date there
+  document.getElementById('shift-edit-date').disabled = !!shift.protocols?.date;
   document.getElementById('shift-edit-ort').value   = shift.ort || '';
   var sp = splitPosition(shift.position_role || 'MA');
   var selRole = (sp.type || sp.legacy) ? sp.func : (shift.position_role || 'MA');
@@ -1531,7 +1691,6 @@ function openShiftEdit(shiftId) {
   document.getElementById('shift-edit-role').value  = selRole;
   document.getElementById('shift-edit-start').value = (shift.start_time || '').substring(0, 5);
   document.getElementById('shift-edit-end').value   = (shift.end_time   || '').substring(0, 5);
-  document.getElementById('shift-edit-note').value  = shift.note || '';
   document.getElementById('shift-edit-delete-row').style.display = 'block';
   document.getElementById('shift-edit-modal').classList.add('open');
 }
@@ -1560,12 +1719,12 @@ function openAddShift() {
   _shiftEditId = null;
   document.getElementById('shift-edit-title').textContent = 'Schicht hinzufügen';
   document.getElementById('shift-edit-date').value  = localDateStr();
+  document.getElementById('shift-edit-date').disabled = false;
   document.getElementById('shift-edit-ort').value   = '';
   dashShiftRoleOption(null);
   document.getElementById('shift-edit-role').value  = 'MA';
   document.getElementById('shift-edit-start').value = '';
   document.getElementById('shift-edit-end').value   = '';
-  document.getElementById('shift-edit-note').value  = '';
   document.getElementById('shift-edit-delete-row').style.display = 'none';
   document.getElementById('shift-edit-modal').classList.add('open');
 }
@@ -1658,13 +1817,15 @@ var _dashRateUsers = {};
 var _dashRateUsersLoaded = false;
 
 // Same lookup as getEffectivePersonnelRate (role rate, then base rate) on a user object; undefined = none
-function dashUserRate(user, basePos) {
+function dashUserRate(user, basePos, date) {
   if (!user) return undefined;
   if (Array.isArray(user.role_rates)) {
     var match = user.role_rates.find(function(r) { return r.role === basePos; }) ||
       user.role_rates.find(function(r) { return roleRateMatches(r.role, basePos); });
     if (match && parseFloat(match.rate_internal) > 0) return parseFloat(match.rate_internal);
   }
+  var lv = levelCostRate(user, basePos, date); // from 2027 by level (same order as getEffectivePersonnelRate)
+  if (lv) return lv;
   if (parseFloat(user.hourly_rate_internal) > 0) return parseFloat(user.hourly_rate_internal);
   return undefined;
 }
@@ -1696,9 +1857,9 @@ function dashShiftCosts(date, isHoliday, s) {
   if (b <= v) return [];
   var basePos = s.position_role || 'MA frei';
   var customRate = (s.user_id && typeof getEffectivePersonnelRate === 'function')
-    ? getEffectivePersonnelRate(basePos, s.user_id) : undefined;
+    ? getEffectivePersonnelRate(basePos, s.user_id, date) : undefined;
   // Not among the active app users (deactivated, or not loaded yet): the dashboard's own copy has the rates
-  if (customRate === undefined && s.user_id) customRate = dashUserRate(_dashRateUsers[s.user_id], basePos);
+  if (customRate === undefined && s.user_id) customRate = dashUserRate(_dashRateUsers[s.user_id], basePos, date);
   return calcSplitShiftCosts(basePos, date, !!isHoliday, v, b, parseInt(s.pause_mins) || 0, customRate);
 }
 
@@ -1790,7 +1951,7 @@ function dashShiftChanges(oldShifts, editedRows, users) {
     if ((old.end_time || '').substring(0, 5) !== (next.end_time || '')) patch.end_time = next.end_time;
     if ((parseInt(old.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     // Hours that were already booked for someone else / for other times are open again for the accounting
-    if (old.status && old.status !== 'offen' && ('user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch)) patch.status = 'offen';
+    if (old.status && old.status !== 'offen' && ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; })) patch.status = 'offen'; // same rule as the Protokoll
     if (Object.keys(patch).length) updates.push({ id: old.id, patch: patch });
   });
   (oldShifts || []).forEach(function(s) { if (!kept[s.id]) deletes.push(s.id); });
@@ -1878,6 +2039,11 @@ function openDashDetail(id) {
 
   const modal = document.getElementById('dash-detail-modal');
   if (!modal) return;
+
+  const hist = document.getElementById('det-history');
+  if (hist) hist.innerHTML = (p.changed_after_mail_at ? '<div class="ui-pill ui-pill-warn" style="margin-bottom:8px;">nach Versand geändert, zuletzt ' +
+      escapeHtml(new Date(p.changed_after_mail_at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + '</div>' : '') +
+    '<button type="button" class="ui-btn dash-small-btn" onclick="dashLoadHistory(\'' + escapeHtml(id) + '\')">Verlauf anzeigen</button>';
 
   // Header
   document.getElementById('det-title').textContent = p.projects ? p.projects.name : 'Protokoll';
@@ -2003,6 +2169,9 @@ function openDashDetail(id) {
       }
 
       let ratingHtml = '';
+      const staff = !isAgencyShift(s) && s.user_id ? (p.staff_ratings || []).filter(r => r.user_id === s.user_id) : [];
+      if (staff.length) ratingHtml = staff.map(r => '<div style="font-size:11px; font-weight:600;" title="Nur intern sichtbar">' +
+        ({ star: '⭐ Senior-Hand-Potenzial', up: '👍 gut', down: '👎 schlecht' }[r.rating] || '') + (r.comment ? ': ' + escapeHtml(r.comment) : '') + '</div>').join('');
       if (isAgencyShift(s)) {
         const r = ratingForShift(p, s);
         ratingHtml = !r
@@ -2011,13 +2180,21 @@ function openDashDetail(id) {
             + (r.rating === 'up' ? '👍 gut' : '👎 schlecht') + (r.is_star ? ' ⭐' : '') + '</div>';
       }
 
+      const att = dashAttendanceOf(p, s);
+      if (att) ratingHtml = '<span class="ui-pill ui-pill-warn" style="margin-top:2px;">' + escapeHtml(DASH_ATT_LABELS[att] || att) + '</span>' + ratingHtml;
       shiftsHtml += `<tr>
         <td><div style="font-weight:600;">${escapeHtml(name)}</div><div style="font-size:10px; opacity:0.6;">${escapeHtml(role)}</div>${ratingHtml}</td>
         <td>${escapeHtml(von)} – ${escapeHtml(bis)}</td>
         <td style="font-weight:600; color:var(--accent);">${escapeHtml(netStr)}</td>
       </tr>`;
     });
-  } else {
+  }
+  // People who did not work have no shift: listed with their status, without hours
+  dashAbsentRows(p).forEach(function(a) {
+    shiftsHtml += '<tr><td><div style="font-weight:600;">' + escapeHtml(a.name) + '</div><span class="ui-pill ui-pill-danger" style="margin-top:2px;">' +
+      escapeHtml(DASH_ATT_LABELS[a.status] || a.status) + '</span></td><td>—</td><td>—</td></tr>';
+  });
+  if (!(p.shifts || []).length && !dashAbsentRows(p).length) {
     shiftsHtml += '<tr><td colspan="3">Keine Personal-Daten vorhanden</td></tr>';
   }
   shiftsHtml += '</tbody></table>';
@@ -2159,6 +2336,100 @@ function renderDashPeActionSeg() {
 function setDashPeAction(v) {
   document.getElementById('pe-action').value = v;
   renderDashPeActionSeg();
+}
+
+// Anwesenheit (protocol_attendance) of a shift's person: by user id, else by the free-text name
+function dashAttKey(userId, name) { return userId || ('n:' + String(name || '').trim().toLowerCase()); }
+function dashAttendanceOf(p, s) {
+  var k = dashAttKey(s.user_id, s.temp_worker_name);
+  var a = (p.protocol_attendance || []).find(function(x) { return dashAttKey(x.user_id, x.temp_worker_name) === k; });
+  return a ? a.status : null;
+}
+// Attendance rows without a shift (krank, abgesagt, nicht erschienen) → [{name, status}]
+function dashAbsentRows(p) {
+  var have = {};
+  (p.shifts || []).forEach(function(s) { have[dashAttKey(s.user_id, s.temp_worker_name)] = true; });
+  return (p.protocol_attendance || []).filter(function(a) { return !have[dashAttKey(a.user_id, a.temp_worker_name)]; }).map(function(a) {
+    var u = a.user_id && typeof appUsers !== 'undefined' ? (appUsers || []).find(function(x) { return x.id === a.user_id; }) : null;
+    return { name: (u && u.full_name) || a.temp_worker_name || 'Ohne Name', status: a.status };
+  });
+}
+
+// Verlauf (protocol_changes, migration 20261211): who changed what, when, old → new
+var DASH_CHANGE_FIELDS = { start_time: 'Start', end_time: 'Ende', pause_mins: 'Pause', position_role: 'Rolle', user_id: 'Person',
+  temp_worker_name: 'Name', shift_date: 'Datum', date: 'Datum', action: 'Aktion', total_cost: 'Kosten', is_holiday: 'Feiertag',
+  notes_damages: 'Mängel', notes_incidents: 'Vorkommnisse', notes_feedback: 'Feedback', job_no: 'Projektnummer', project_id: 'Projekt',
+  al_id: 'AL', pl_id: 'PL', al_name_fallback: 'AL', pl_name_fallback: 'PL', side_of: 'Zusatz zu', shortages: 'Fehlmengen', photos: 'Fotos',
+  vehicle_type: 'Fahrzeug', driver_name: 'Fahrer', driver_user_id: 'Fahrer', punctuality: 'Pünktlichkeit', delay_mins: 'Verspätung',
+  driver_hours: 'Fahrerstunden', cost: 'Kosten', night: 'Nachtfahrt', category_id: 'Bereich', note: 'Notiz',
+  hussen_delivered: 'Hussen geliefert', hussen_returned: 'Hussen zurück', ort: 'Ort' };
+var DASH_ATT_LABELS = { verspaetet: 'verspätet', abgesagt: 'kurzfristig abgesagt', krank: 'krank', nicht_erschienen: 'nicht erschienen' };
+
+function dashChangeVal(k, v, users) {
+  if (v === null || v === undefined || v === '') return '—';
+  if ((k === 'user_id' || k === 'al_id' || k === 'pl_id' || k === 'driver_user_id') && users) {
+    var u = users.find(function(x) { return x.id === v; });
+    return u ? u.full_name : 'jemand anderes';
+  }
+  if (k === 'start_time' || k === 'end_time') return String(v).substring(0, 5);
+  if (k === 'pause_mins' || k === 'delay_mins') return v + ' min';
+  if (k === 'status') return DASH_ATT_LABELS[v] || v;
+  if (typeof v === 'boolean') return v ? 'ja' : 'nein';
+  if (typeof v === 'object') return Array.isArray(v) ? v.length + ' Einträge' : 'geändert';
+  var s = String(v);
+  return s.length > 60 ? s.slice(0, 57) + '…' : s;
+}
+
+// Who a row is about: person of a shift / Anwesenheit, vehicle, equipment area
+function dashChangeSubject(c, users) {
+  if (c.subject) return c.subject; // set by the server (person name, vehicle, area)
+  var r = Object.assign({}, c.old_values || {}, c.new_values || {});
+  if (c.table_name === 'shifts' || c.table_name === 'protocol_attendance') return r.user_id ? dashChangeVal('user_id', r.user_id, users) : (r.temp_worker_name || 'Person');
+  if (c.table_name === 'protocol_transports') return r.vehicle_type || 'Fahrzeug';
+  if (c.table_name === 'protocol_equipments') return r.category_id || 'Equipment';
+  return '';
+}
+
+// Lines for the Verlauf, newest first. A delete and an insert with the same content by the same person within two minutes
+// is the protocol form rewriting its vehicles/equipment, not a change, and is left out.
+function dashChangeLines(changes, users) {
+  var list = (changes || []).slice().sort(function(a, b) { return String(b.changed_at).localeCompare(String(a.changed_at)); });
+  var same = function(a, b) { return JSON.stringify(a || {}) === JSON.stringify(b || {}); };
+  var dropped = {};
+  list.forEach(function(d, i) {
+    if (d.action !== 'delete' || dropped[i]) return;
+    var j = list.findIndex(function(x, k) {
+      return !dropped[k] && k !== i && x.action === 'insert' && x.table_name === d.table_name && x.changed_by === d.changed_by &&
+        Math.abs(new Date(x.changed_at) - new Date(d.changed_at)) < 120000 && same(x.new_values, d.old_values);
+    });
+    if (j !== -1) { dropped[i] = true; dropped[j] = true; }
+  });
+  return list.filter(function(_, i) { return !dropped[i]; }).map(function(c) {
+    var who = c.changed_by && users ? (users.find(function(u) { return u.id === c.changed_by; }) || {}).full_name : null;
+    var subj = dashChangeSubject(c, users), text;
+    var what = { shifts: 'Schicht', protocol_attendance: 'Anwesenheit', protocol_transports: 'Fahrzeug', protocol_equipments: 'Equipment', protocols: 'Protokoll' }[c.table_name] || c.table_name;
+    if (c.action === 'insert') text = what + ' hinzugefügt' + (subj ? ': ' + subj : '') + (c.table_name === 'protocol_attendance' ? ' (' + dashChangeVal('status', (c.new_values || {}).status) + ')' : '');
+    else if (c.action === 'delete') text = what + ' entfernt' + (subj ? ': ' + subj : '');
+    else text = (subj ? subj + ': ' : '') + Object.keys(c.new_values || {}).map(function(k) {
+      return (DASH_CHANGE_FIELDS[k] || (k === 'status' ? 'Anwesenheit' : k)) + ' ' + dashChangeVal(k, (c.old_values || {})[k], users) + ' → ' + dashChangeVal(k, c.new_values[k], users);
+    }).join(', ');
+    return { at: c.changed_at, who: who || 'Unbekannt', text: text };
+  });
+}
+
+async function dashLoadHistory(protId) {
+  var box = document.getElementById('det-history');
+  if (!box) return;
+  box.innerHTML = '<div class="ui-sub">Lädt…</div>';
+  var r = await supabaseClient.from('protocol_changes').select('table_name, subject, action, old_values, new_values, changed_by, changed_at')
+    .eq('protocol_id', protId).order('changed_at', { ascending: false }).limit(300);
+  if (_editProtId !== protId) return;
+  if (r.error) { box.innerHTML = '<div class="ui-sub">Verlauf ist noch nicht verfügbar.</div>'; return; }
+  var lines = dashChangeLines(r.data, typeof appUsers !== 'undefined' ? appUsers : []);
+  box.innerHTML = lines.length ? '<div class="dash-history">' + lines.map(function(l) {
+    return '<div class="ui-row"><div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(l.text) + '</div><div class="ui-sub">' +
+      escapeHtml(l.who + ' · ' + new Date(l.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</div></div></div>';
+  }).join('') + '</div>' : '<div class="ui-sub">Seit dem ersten Speichern nicht geändert.</div>';
 }
 
 // "Zuletzt bearbeitet von … am …" (protocols.edited_by / edited_at, set by the database on every change by a person)
@@ -2771,13 +3042,7 @@ function dashBuildMonthWeeks(shifts, mKey, workerName) {
     const w = userWeeks[wStr];
     var wMins = 0;
     w.days.forEach(function(dd) {
-      dd.shifts.forEach(function(sh) {
-        const v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
-        if (v !== null && b !== null) {
-          const effB = b < v ? b + 1440 : b;
-          if (effB > v) wMins += (BUCHHALTUNG_MIN_HOURS_ENABLED ? Math.max(BUCHHALTUNG_MIN_HOURS * 60, effB - v - p) : effB - v - p);
-        }
-      });
+      wMins += sumMins(dayPaidMins(dd.shifts.map(function(sh) { return { start: sh.von, end: sh.bis, pause: sh.pause }; }), dashDayOpts()).paid);
     });
     const wTot = wMins / 60;
     w.total = wTot % 1 === 0 ? wTot.toFixed(0) : wTot.toFixed(2);
@@ -2823,40 +3088,51 @@ function dashDrawMonth(doc, m, mKey, workerName, rateConni, first, rateUser) {
   doc.setFont('helvetica', 'normal'); doc.text('Zeitraum:', ml, 56); doc.setFont('helvetica', 'bold'); doc.text(getBillingPeriodLabel(mKey, billingCutoff), ml + 25, 56);
   doc.setFont('helvetica', 'normal'); doc.text('Name:', ml, 64); doc.setFont('helvetica', 'bold'); doc.text(workerName, ml + 25, 64);
 
-  const colKW = ml, colZR = ml + 37, colAbt = ml + 105, colSt = ml + 155;
-  var y = 80;
-  doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 10, 'F'); doc.setTextColor(255); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
-  doc.text('Kalenderwoche', colKW + 3, y + 6.5);
-  doc.text('Zeitraum', colZR, y + 6.5);
-  doc.text('Abteilung', colAbt, y + 6.5);
-  doc.text('Stunden', colSt, y + 6.5);
-  doc.setTextColor(0); y += 10;
-
-  var rowIdx = 0;
-  monthW.forEach(function(w) {
-    var pages = splitWeekByDepts(w);
-    pages.forEach(function(pw, pi) {
-      if (rowIdx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
-      doc.setFont('helvetica', 'bold');
-      doc.text(pi === 0 ? 'KW ' + parseInt(pw.weekStart.split('-W')[1]) : '', colKW + 3, y + 6.5);
-      doc.setFont('helvetica', 'normal');
-      const rangeLabel = (pw.weekLabel || '').split('·');
-      doc.text(pi === 0 ? (rangeLabel[1] || rangeLabel[0] || '').trim() : '', colZR, y + 6.5);
-      doc.text(pw.abt || '—', colAbt, y + 6.5);
-      doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
-      doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
-      y += 10; rowIdx++;
-    });
-  });
-
-  y += 10; doc.setFontSize(14); doc.text('Gesamtstunden:', ml, y);
-  doc.setTextColor(24, 95, 165); doc.text((mTot % 1 === 0 ? mTot.toFixed(0) : mTot.toFixed(2)) + ' h', ml + 50, y); doc.setTextColor(0);
-
-  // Set rate for drawPDFContent earnings line, then restore
+  // Rate per row for Conni's Buchhaltung (Jenni 03.12.2026): same pay as each department page below
   const prevRate = window.currentUserRateConni;
   window.currentUserRateConni = rateConni || 0;
   window._pdfRateUser = rateUser || null; // each department page uses the person's pay for that function
   try {
+    const colKW = ml, colZR = ml + 28, colAbt = ml + 72, colSt = ml + 112, colRate = ml + 132, colEarn = ml + 150;
+    const eur = function(v) { return v.toFixed(2).replace('.', ',') + ' €'; };
+    var y = 80, earnTot = 0;
+    doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 10, 'F'); doc.setTextColor(255); doc.setFontSize(9); doc.setFont('helvetica', 'bold');
+    doc.text('Kalenderwoche', colKW + 3, y + 6.5);
+    doc.text('Zeitraum', colZR, y + 6.5);
+    doc.text('Abteilung', colAbt, y + 6.5);
+    doc.text('Stunden', colSt, y + 6.5);
+    doc.text('€/h', colRate, y + 6.5);
+    doc.text('Verdienst', colEarn, y + 6.5);
+    doc.setTextColor(0); y += 10;
+
+    var rowIdx = 0;
+    monthW.forEach(function(w) {
+      var pages = splitWeekByDepts(w);
+      pages.forEach(function(pw, pi) {
+        if (rowIdx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
+        doc.setFont('helvetica', 'bold');
+        doc.text(pi === 0 ? 'KW ' + parseInt(pw.weekStart.split('-W')[1]) : '', colKW + 3, y + 6.5);
+        doc.setFont('helvetica', 'normal');
+        const rangeLabel = (pw.weekLabel || '').split('·');
+        doc.text(pi === 0 ? (rangeLabel[1] || rangeLabel[0] || '').trim() : '', colZR, y + 6.5);
+        doc.text(editorDept(pw.abt) || '—', colAbt, y + 6.5); // "AL Midijob" → "AL", as in split weeks
+        doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
+        var rate = pdfPageRate(pw), earn = rate * (parseFloat(pw.total) || 0);
+        earnTot += earn;
+        doc.setFont('helvetica', 'normal'); doc.text(rate > 0 ? eur(rate) : '—', colRate, y + 6.5);
+        doc.setFont('helvetica', 'bold'); doc.text(rate > 0 ? eur(earn) : '—', colEarn, y + 6.5);
+        doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
+        y += 10; rowIdx++;
+      });
+    });
+
+    y += 10; doc.setFontSize(14); doc.text('Gesamtstunden:', ml, y);
+    doc.setTextColor(24, 95, 165); doc.text((mTot % 1 === 0 ? mTot.toFixed(0) : mTot.toFixed(2)) + ' h', ml + 50, y); doc.setTextColor(0);
+    if (earnTot > 0) {
+      y += 9; doc.text('Verdienst gesamt:', ml, y);
+      doc.setTextColor(24, 95, 165); doc.text(eur(earnTot), ml + 50, y); doc.setTextColor(0);
+    }
+
     monthW.forEach(function(w) {
       splitWeekByDepts(w).forEach(function(pageData) { doc.addPage(); drawPDFContent(doc, pageData, ml, cw); });
     });

@@ -51,27 +51,38 @@ var PROT_PERSONNEL_RATES = {
   'MA fest': 0,
   'MA frei': 21.50,
   'Fahrer fest': 0,
-  'Fahrer frei': 30,
-  'Zenjob Tag': 23.50,
-  'Zenjob Nacht': 29.38,
-  'Zenjob Sonntag': 35.25,
-  'Zenjob Feiertag': 35.25,
-  'Rockit Tag': 30,
-  'Rockit Nacht': 45,
-  'Rockit Sonntag': 60,
-  'Rockit Feiertag': 60
+  'Fahrer frei': 30
 };
+
+// Fallback only: admins edit the agency rates in Einstellungen (app_settings.agency_rates), € per hour.
+// Agency rates (Rockit: Nacht and Sonntag 45, Feiertag 60).
+var AGENCY_RATE_DEFAULTS = {
+  Zenjob: { Tag: 24.17, Nacht: 30.05, Sonntag: 35.92, Feiertag: 35.92 },
+  Rockit: { Tag: 30, Nacht: 45, Sonntag: 45, Feiertag: 60 }
+};
+
+// "Zenjob Nacht" → € per hour; unknown kind → the agency's Tag rate; no agency → null
+function agencyRate(desc) {
+  var parts = String(desc || '').split(' '), a = parts[0], kind = parts[1] || 'Tag';
+  if (!AGENCY_RATE_DEFAULTS[a]) return null;
+  var s = (typeof appSetting === 'function') ? appSetting('agency_rates') : null;
+  var row = (s && s[a] && typeof s[a].Tag === 'number') ? s[a] : AGENCY_RATE_DEFAULTS[a];
+  return typeof row[kind] === 'number' ? row[kind] : row.Tag;
+}
 
 // EMPLOYMENT TYPE (Beschäftigungsart)
 // The type lives on the person (app_users.employment_type); a shift stores "<Funktion> <Typ>" (e.g. "MA Minijob")
 // as a snapshot. Old keys like "MA frei" / "AL fest" stay valid and keep the PROT_PERSONNEL_RATES table.
-var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest'];
+var EMPLOYMENT_TYPES = ['Minijob', 'Midijob', 'Rechnung', 'Fest', 'Praktikum'];
+// Types without pay per hour: no amount in Protokoll, Stundenzettel and Auswertung, only hours
+var UNPAID_TYPES = ['Fest', 'Praktikum'];
 var TYPED_FUNCTIONS = ['MA', 'AL', 'Fahrer'];
 var PERSONNEL_RATE_DEFAULTS = {
   Minijob:  { MA: 21.5, AL: 25, Fahrer: 30 },
   Midijob:  { MA: 21.5, AL: 25, Fahrer: 30 },
   Rechnung: { MA: 21.5, AL: 25, Fahrer: 30 },
-  Fest:     { MA: 0,    AL: 0,  Fahrer: 0 }
+  Fest:     { MA: 0,    AL: 0,  Fahrer: 0 },
+  Praktikum: { MA: 0,   AL: 0,  Fahrer: 0 } // not in Einstellungen (personnel_rates keeps four types): always 0
 };
 
 function positionKey(func, type) {
@@ -108,27 +119,170 @@ function personRoleRate(user, pos, field) {
   return hit ? parseFloat(hit[field]) : null;
 }
 
-// Pay per hour (Lohn Conni) for a shift in this position: the rate for that function, else the general Lohn; null = none
-function personPayRate(user, pos) {
-  return personRoleRate(user, pos, 'rate_conni') || (user && parseFloat(user.hourly_rate_conni) > 0 ? parseFloat(user.hourly_rate_conni) : null);
+// 3-Stunden-Tageslogik: the 3 h minimum once per Einsatz of a working day, not per shift.
+// entries: one person's shifts of one working day [{ start: 'HH:MM', end: 'HH:MM', pause, travel }] (any order; end before
+// start = over midnight; travel = minutes of driving from the previous site, Arbeitszeit). opts: { min: 180, maxGap: 60 }.
+// The gap between two shifts minus travel is an unpaid break; a break up to maxGap keeps them one Einsatz, a longer one starts
+// a new Einsatz with its own minimum. Each Einsatz gets the minimum once; the filled-up time goes to its first shift
+// (Personalkosten je Auftrag). → { paid: [minutes per entry, input order], total }
+// Example: A 8–10, 30 min Fahrt, 30 min Pause, B 11–12:30 → 120 + 30 + 90 = 240.
+// shortcut: wall-clock minutes, so a night shift over the clock change (last Sunday of March/October) is paid 1 h too
+// much/little; same in calcSplitShiftCosts and income_shares_day. Upgrade: count from Europe/Berlin timestamps if night crews work those nights.
+function dayPaidMins(entries, opts) {
+  var min = opts && opts.min != null ? opts.min : 180, maxGap = opts && opts.maxGap != null ? opts.maxGap : 60;
+  var toM = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : parseInt(p[0], 10) * 60 + parseInt(p[1], 10); };
+  var list = (entries || []).map(function(e, i) {
+    var a = toM(e.start), b = toM(e.end);
+    if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return { i: i, skip: true };
+    if (b < a) b += 1440;
+    return { i: i, a: a, b: b, net: Math.max(0, b - a - (parseInt(e.pause, 10) || 0)), travel: Math.max(0, parseInt(e.travel, 10) || 0) };
+  });
+  var paid = list.map(function() { return 0; }), blocks = [], cur = null;
+  list.filter(function(x) { return !x.skip; }).sort(function(x, y) { return x.a - y.a; }).forEach(function(x) {
+    var travel = cur ? Math.min(x.travel, Math.max(0, x.a - cur.end)) : 0; // driving fits into the gap
+    var brk = cur ? x.a - cur.end - travel : 0;
+    if (!cur || brk > maxGap) { cur = { first: x.i, mins: 0, end: x.b }; blocks.push(cur); travel = 0; }
+    paid[x.i] = x.net + travel;
+    cur.mins += x.net + travel;
+    cur.end = Math.max(cur.end, x.b);
+  });
+  blocks.forEach(function(bl) { if (bl.mins > 0 && bl.mins < min) paid[bl.first] += min - bl.mins; });
+  return { paid: paid, total: paid.reduce(function(s, m) { return s + m; }, 0) };
 }
 
-// Cost per hour (intern): the rate for that function, else the general internal rate, else the default for type and function
-function personCostRate(user, pos) {
-  return personRoleRate(user, pos, 'rate_internal') || (user && parseFloat(user.hourly_rate_internal) > 0 ? parseFloat(user.hourly_rate_internal) : null) ||
+// Options for dayPaidMins from the settings: max. Pause zwischen Einsätzen (Admin → Einstellungen, default 60 min)
+function dayMinOpts() {
+  var g = (typeof appSetting === 'function') ? appSetting('min_hours_max_gap') : null;
+  return { min: 180, maxGap: typeof g === 'number' && g >= 0 ? g : 60 };
+}
+
+// Paid minutes of booked shifts (rows of the table shifts) under the day logic, grouped by person (account, else the
+// free-text name) and day; dateOf(row) → 'YYYY-MM-DD'. → Map row → minutes. Rows without date or person stand alone.
+// shortcut: only the rows passed in are grouped; a person's shift of the same day that was not loaded gets no say.
+function shiftsDayPaid(rows, dateOf, opts) {
+  var groups = {}, out = new Map();
+  (rows || []).forEach(function(s, i) {
+    var who = s.user_id || String(s.temp_worker_name || '').trim().toLowerCase(), d = dateOf(s);
+    var k = who && d ? who + '|' + d : '#' + i;
+    (groups[k] = groups[k] || []).push(s);
+  });
+  Object.keys(groups).forEach(function(k) {
+    var list = groups[k];
+    var r = dayPaidMins(list.map(function(s) { return { start: s.start_time, end: s.end_time, pause: s.pause_mins }; }), opts || dayMinOpts());
+    list.forEach(function(s, i) { out.set(s, r.paid[i]); });
+  });
+  return out;
+}
+
+// No pay per hour: the shift's own type when it has one ("MA Fest", "AL Praktikum"), else the person's,
+// so old Minijob shifts of someone who became Fest keep their pay
+function isUnpaid(user, pos) {
+  var t = splitPosition(pos).type || (pos && splitPosition(pos).legacy === 'fest' ? 'Fest' : null) ||
+    (user && (user.employment_type || (user.is_fest ? 'Fest' : null)));
+  return UNPAID_TYPES.indexOf(t) !== -1;
+}
+
+// Stufen (Vergütungsordnung 24.11.2026, gilt ab 01.01.2027)
+// app_users.pay_levels: [{ from: 'YYYY-MM-01', level, probation_until? }], a change always on the first of a month.
+// From PAY_LEVELS_FROM the level replaces the general Lohn (hourly_rate_conni); an own rate for the function
+// (role_rates) still wins. The rate follows the function in the shift: AL rate only as AL,
+// an AL working as MA gets the Senior rate. Fahrer and other functions: no level rate (as before).
+// shortcut: the rates are fixed here, not in Einstellungen; move them there when the Vergütungsordnung changes.
+var PAY_LEVELS = ['Schüler', 'Hand', 'Senior Hand', 'AL'];
+var PAY_LEVEL_RATES = {
+  angestellt: { 'Schüler': 15, Hand: 17, 'Senior Hand': 20, AL: 25 },
+  Rechnung:   { 'Schüler': 20, Hand: 20, 'Senior Hand': 25, AL: 35 } // Freelancer (Ausnahme)
+};
+var PAY_LEVELS_FROM = '2027-01-01';
+var _payLevels = {}; // user id → pay_levels, filled by loadPayLevels; a pay_levels on the user row itself wins
+
+function payLevelsOf(user) {
+  var l = user && (Array.isArray(user.pay_levels) ? user.pay_levels : _payLevels[user.id]);
+  return Array.isArray(l) ? l : [];
+}
+// The entry valid on a day (newest from ≤ date) or null
+function payLevelEntryAt(user, date) {
+  var hit = null;
+  payLevelsOf(user).forEach(function(e) { if (e && e.from && e.from <= date && PAY_LEVELS.indexOf(e.level) !== -1 && (!hit || e.from > hit.from)) hit = e; });
+  return hit;
+}
+function payLevelAt(user, date) { var e = payLevelEntryAt(user, date); return e ? e.level : null; }
+
+// Lohn by level for a shift on `date` in position `pos`; null before PAY_LEVELS_FROM, without level, unpaid or other functions
+function levelPayRate(user, pos, date) {
+  if (!date || date < PAY_LEVELS_FROM || isUnpaid(user, pos)) return null;
+  var level = payLevelAt(user, date), p = splitPosition(pos);
+  if (!level || (p.func !== 'MA' && p.func !== 'AL')) return null;
+  var type = p.type || (user && user.employment_type) || 'Minijob', table = PAY_LEVEL_RATES[type === 'Rechnung' ? 'Rechnung' : 'angestellt'];
+  if (p.func === 'AL') return table.AL;
+  return table[level === 'AL' ? 'Senior Hand' : level];
+}
+
+// Pay per hour (Lohn Conni) for a shift in this position: the rate for that function, else (from 2027) the level,
+// else the general Lohn; null = none. date = the shift's day ('YYYY-MM-DD'); without it the level is not used.
+function personPayRate(user, pos, date) {
+  if (isUnpaid(user, pos)) return null;
+  return personRoleRate(user, pos, 'rate_conni') || levelPayRate(user, pos, date) ||
+    (user && parseFloat(user.hourly_rate_conni) > 0 ? parseFloat(user.hourly_rate_conni) : null);
+}
+
+// Internal cost by level: Minijob/Midijob = level Lohn + employer charges, Rechnung = the level rate itself
+function levelCostRate(user, pos, date) {
+  var r = levelPayRate(user, pos, date);
+  if (!r) return null;
+  var type = splitPosition(pos).type || (user && user.employment_type) || 'Minijob';
+  return INTERNAL_AUTO_TYPES.indexOf(type) !== -1 ? autoInternalRate(r, type) : r;
+}
+
+// Cost per hour (intern): the rate for that function, else (from 2027) by level, else the general internal rate, else the default
+function personCostRate(user, pos, date) {
+  return personRoleRate(user, pos, 'rate_internal') || levelCostRate(user, pos, date) ||
+    (user && parseFloat(user.hourly_rate_internal) > 0 ? parseFloat(user.hourly_rate_internal) : null) ||
     (pos ? personnelRate(pos) || null : null);
 }
 
-// Minijob/Midijob: Satz intern is always Lohn Conni + 25 % (the social security Lübbert pays on top). Other types: null
+// Funktionen (migration 20261227): what someone can do, several per person; the app role (rights) stays one
+var PERSON_FUNCTIONS = ['Hand', 'Senior Hand', 'AL', 'Fahrer', 'Sprinter'];
+var _personFunctions = {}; // user id → functions, filled by loadPayLevels; a functions array on the user row itself wins
+function personFunctions(u) {
+  var f = u && (Array.isArray(u.functions) ? u.functions : _personFunctions[u.id]);
+  if (Array.isArray(f)) return f;
+  return u && u.can_drive ? ['Fahrer'] : []; // before the migration: only „Kann Fahrer“ is known
+}
+function hasFunction(u, f) { return personFunctions(u).indexOf(f) !== -1; }
+
+// Levels and functions of everyone the caller may read (office: all, MA: own row); a missing column → as before
+function loadPayLevels() {
+  if (typeof supabaseClient === 'undefined') return Promise.resolve();
+  var keep = function(r) {
+    if (r.error) return false;
+    var lv = {}, fn = {};
+    (r.data || []).forEach(function(u) {
+      if (Array.isArray(u.pay_levels) && u.pay_levels.length) lv[u.id] = u.pay_levels;
+      if (Array.isArray(u.functions)) fn[u.id] = u.functions;
+    });
+    _payLevels = lv; _personFunctions = fn;
+    return true;
+  };
+  return supabaseClient.from('app_users').select('id, pay_levels, functions').then(keep).then(null, function() {});
+}
+
+// Minijob/Midijob: Satz intern is always Lohn Conni + the employer charges Lübbert pays on top (Einstellungen,
+// app_settings.employer_charges in %; the server recomputes stored values with sync_internal_rates). Other types: null
 var INTERNAL_AUTO_TYPES = ['Minijob', 'Midijob'];
+var EMPLOYER_CHARGE_DEFAULTS = { Minijob: 32.7, Midijob: 22 };
+function employerCharge(type) {
+  var s = (typeof appSetting === 'function') ? appSetting('employer_charges') : null;
+  return (s && typeof s[type] === 'number') ? s[type] : EMPLOYER_CHARGE_DEFAULTS[type];
+}
 function autoInternalRate(conni, type) {
   var c = parseFloat(conni);
-  return INTERNAL_AUTO_TYPES.indexOf(type) !== -1 && c > 0 ? Math.round(c * 125) / 100 : null;
+  return INTERNAL_AUTO_TYPES.indexOf(type) !== -1 && c > 0 ? Math.round(c * (100 + employerCharge(type))) / 100 : null;
 }
 
 function personnelRate(key) {
   var p = splitPosition(key);
-  if (!p.type) return PROT_PERSONNEL_RATES[key] || 0;
+  if (!p.type) return agencyRate(key) || PROT_PERSONNEL_RATES[key] || 0;
   var s = (typeof appSetting === 'function') ? appSetting('personnel_rates') : null;
   var row = (s && s[p.type] && typeof s[p.type][p.func] === 'number') ? s[p.type] : PERSONNEL_RATE_DEFAULTS[p.type];
   return row[p.func] || 0;
@@ -146,18 +300,10 @@ var STUNDEN_DEPT_WAGES_DEFAULT = {
 
 // Helper functions
 
-// netto-arbeitsstunden aus start/end/pause
-function calcNetHours(startMins, endMins, pauseMins) {
-  if (startMins === null || endMins === null) return 0;
-  var effEnd = (endMins < startMins) ? endMins + 1440 : endMins;
-  if (effEnd <= startMins) return 0;
-  var netMins = effEnd - startMins - (pauseMins || 0);
-  return Math.max(0, netMins / 60);
-}
 
 // schicht in tag/nacht/sonntag/feiertag aufteilen (für zenjob/rockit)
 // customRate: optional override rate (€/h) for registered employees.
-// If provided and > 0, it replaces PROT_PERSONNEL_RATES for non-Zenjob/Rockit positions.
+// If provided and > 0, it replaces the default rate for non-Zenjob/Rockit positions.
 function calcSplitShiftCosts(basePos, dateStr, isHoliday, startMins, endMins, pauseMins, customRate) {
   var effEnd = (endMins < startMins) ? endMins + 1440 : endMins;
   var totalWorkMins = effEnd - startMins;
@@ -205,8 +351,7 @@ function calcSplitShiftCosts(basePos, dateStr, isHoliday, startMins, endMins, pa
     if (counts[bucketKey] > 0) {
       var bucketHrs = (counts[bucketKey] * netFactor) / 60;
       var desc = basePos + ' ' + bucketLabel;
-      // Fallbacks if Zenjob Feiertag isn't defined
-      var rate = PROT_PERSONNEL_RATES[desc] || PROT_PERSONNEL_RATES[basePos + ' Tag'] || 0;
+      var rate = agencyRate(desc) || 0;
       results.push({ desc: desc, hrs: bucketHrs, rate: rate });
     }
   }

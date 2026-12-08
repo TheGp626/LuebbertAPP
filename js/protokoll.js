@@ -57,8 +57,8 @@ async function fetchAppUsers() {
 }
 
 // Returns the effective internal hourly rate for a registered employee in a given position.
-// Priority: role-specific rate_internal → general hourly_rate_internal → undefined (use template)
-function getEffectivePersonnelRate(basePos, userId) {
+// Priority: role-specific rate_internal → (from 2027, with date) by level → general hourly_rate_internal → undefined (template)
+function getEffectivePersonnelRate(basePos, userId, date) {
   if (!userId) return undefined;
   var user = appUsers.find(function(u) { return u.id === userId; });
   if (!user) return undefined;
@@ -67,6 +67,8 @@ function getEffectivePersonnelRate(basePos, userId) {
       user.role_rates.find(function(r) { return roleRateMatches(r.role, basePos); });
     if (match && parseFloat(match.rate_internal) > 0) return parseFloat(match.rate_internal);
   }
+  var lv = typeof levelCostRate === 'function' ? levelCostRate(user, basePos, date) : null;
+  if (lv) return lv;
   if (parseFloat(user.hourly_rate_internal) > 0) return parseFloat(user.hourly_rate_internal);
   return undefined;
 }
@@ -82,6 +84,13 @@ function pdfStr(v, fallback) {
 // user list has loaded doesn't bill fest staff as frei.
 // Stored position "<Funktion> <Typ>" (e.g. "MA Minijob"): type of the row → the person's employment type →
 // legacy fest flag (old drafts, old cached user lists) → Minijob. Temp/agency workers are Minijob.
+// Default function for a person picked into a row: AL or Fahrer when that is all they do (no Hand / Senior Hand), else null
+function protDefaultFunction(u) {
+  var f = typeof personFunctions === 'function' ? personFunctions(u) : [];
+  if (f.indexOf('Hand') !== -1 || f.indexOf('Senior Hand') !== -1) return null;
+  return f.indexOf('AL') !== -1 ? 'AL' : f.indexOf('Fahrer') !== -1 ? 'Fahrer' : null;
+}
+
 function protBasePos(p, users) {
   if (['AL', 'MA', 'Fahrer'].indexOf(p.pos) === -1) return p.pos;
   if (p.isTemp || !p.userId) return positionKey(p.pos, 'Minijob');
@@ -118,8 +127,10 @@ function protFilterScope(list, scope, userId) {
 }
 
 // Remembered per device and list; anything unknown falls back to "mine"
+// Nothing chosen yet: Admin and Buchhaltung start on "Alle" (they write no protocols, "Meine" would always be empty)
 function protScopeGet(key) {
-  try { return localStorage.getItem(key) === 'all' ? 'all' : 'mine'; } catch (e) { return 'mine'; }
+  var dflt = typeof userRole !== 'undefined' && (userRole === 'Admin' || userRole === 'Buchhaltung') ? 'all' : 'mine';
+  try { var v = localStorage.getItem(key); return v === 'all' || v === 'mine' ? v : dflt; } catch (e) { return dflt; }
 }
 
 function protScopeSet(key, scope) {
@@ -153,6 +164,8 @@ function protSideCandidates(list, date, editingId) {
 }
 // What a Zusatz saves: no crew, no vehicles, no cost
 function protApplySide(data, sideOf) {
+  // AppDev hides transport/equipment, so whatever the form still holds there (default Hängerzug, statuses, Fehlmengen) is not saved or charged
+  if (!sideOf && protIsAppDev(data.action)) return Object.assign({}, data, { sideOf: null, transports: [], categories: {}, shortages: [] });
   if (!sideOf) return Object.assign({}, data, { sideOf: null });
   return Object.assign({}, data, { sideOf: sideOf, personnel: [], transports: [], totalCost: '0,00 €' });
 }
@@ -248,6 +261,22 @@ function protRowToEntry(r) {
       end: (s.end_time || '').substring(0, 5),
       pause: s.pause_mins || 0
     };
+  });
+  // Own ratings of the people (others' ratings are not edited here: set_staff_ratings replaces only the caller's)
+  var meId = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+  (r.staff_ratings || []).forEach(function(sr) {
+    if (sr.rated_by !== meId) return;
+    var row = personnel.find(function(p) { return p.userId === sr.user_id; });
+    if (row) { row.srating = sr.rating; if (sr.comment) row.scomment = sr.comment; }
+  });
+  // Anwesenheit: status onto the person's row; people who did not work have no shift → a row without times
+  (r.protocol_attendance || []).forEach(function(a) {
+    var key = a.user_id || ('n:' + String(a.temp_worker_name || '').trim().toLowerCase());
+    var row = personnel.find(function(p) { return (p.userId || ('n:' + String(p.tempName || '').trim().toLowerCase())) === key; });
+    if (row) { row.att = a.status; return; }
+    var u = a.user_id && typeof appUsers !== 'undefined' ? appUsers.find(function(x) { return x.id === a.user_id; }) : null;
+    personnel.push({ att: a.status, shiftId: null, userId: a.user_id || null, isTemp: !a.user_id, tempName: a.user_id ? null : a.temp_worker_name,
+      name: (u && u.full_name) || a.temp_worker_name || '—', pos: a.user_id ? 'MA' : 'Zenjob', start: '', end: '', pause: 0, rating: null, isStar: false });
   });
   return {
     id: r.id,
@@ -372,12 +401,104 @@ function initProtokoll() {
   renderProtPersonnel();
   renderProtCategories();
   calcProtCosts();
+  protApplyCheckins();
   setTimeout(redrawProtSig, 50);
   // Restored draft: action segment, section checks and textarea heights follow the loaded values
   syncProtActionSeg();
   renderProtSectionNav();
   ['prot-damages', 'prot-incidents', 'prot-feedback'].forEach(function(id) { var t = document.getElementById(id); if (t && t.style) growProtText(t); });
+  protRenderPick();
   // appUsers is loaded after the login (handleSession): the database answers only logged-in users
+}
+
+// "Für welchen Einsatz?": own plan shifts of the last days as one-tap starts (same prefill as the Wochenplan)
+// Only on an empty form; once a job is picked or typed, the list goes away.
+function protPickWindow(todayStr) {
+  var d = function(n) { var p = todayStr.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n, 12)).toISOString().slice(0, 10); };
+  return { from: d(-3), to: d(1) };
+}
+// shifts = own plan shifts in the window → newest relevant first: today, then yesterday …, tomorrow last
+function protPickOrder(shifts, todayStr) {
+  var seen = {};
+  return (shifts || []).filter(function(s) { if (!s || !s.id || seen[s.id]) return false; seen[s.id] = true; return true; })
+    .sort(function(a, b) {
+      var fa = a.date > todayStr ? 1 : 0, fb = b.date > todayStr ? 1 : 0;
+      if (fa !== fb) return fa - fb;
+      return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.sort || 0) - (b.sort || 0);
+    });
+}
+var _protPickShifts = {}, _protPickSkipped = false;
+function protIsBlank() { return !((document.getElementById('prot-event') || {}).value || '').trim() && !protState.sideOf; }
+// While the list is up, the rest of the Basis step waits: pick a job, or "Einsatz nicht im Plan" for the empty form
+function protSetPicking(on) {
+  var sec = document.getElementById('prot-sec-basis');
+  if (sec && sec.classList) sec.classList.toggle('prot-picking', !!on);
+}
+async function protRenderPick() {
+  var box = document.getElementById('prot-pick');
+  protRenderRestart();
+  if (!box) return;
+  if (!protIsBlank() || _protPickSkipped || typeof supabaseClient === 'undefined' || typeof currentUser === 'undefined' || !currentUser) { box.innerHTML = ''; protSetPicking(false); return; }
+  var today = localDateStr(), win = protPickWindow(today), res;
+  try {
+    res = await supabaseClient.from('plan_assignments').select('shift:plan_shifts!inner(*, plan_assignments(*))')
+      .eq('user_id', currentUser.id).gte('shift.date', win.from).lte('shift.date', win.to);
+  } catch (e) { return; }
+  if (!res || res.error) return;
+  var list = protPickOrder((res.data || []).map(function(r) { return r.shift; }), today);
+  if (!list.length || !protIsBlank() || _protPickSkipped) { box.innerHTML = ''; protSetPicking(false); return; }
+  _protPickShifts = {};
+  box.innerHTML = '<div class="prot-pick-title">Für welchen Einsatz?</div>' + list.map(function(s) {
+    _protPickShifts[s.id] = s;
+    var when = s.date === today ? 'Heute' : s.date > today ? 'Morgen' : s.date.slice(8, 10) + '.' + s.date.slice(5, 7) + '.';
+    return '<button type="button" class="prot-pick-row" onclick="protPickShift(\'' + s.id + '\')"><span class="prot-pick-when">' + when + '</span>' +
+      '<span class="prot-pick-main"><b>' + escapeHtml(s.venue || s.title || 'Einsatz') + '</b><small>' + escapeHtml([s.title, s.wann].filter(Boolean).join(' · ')) + '</small></span></button>';
+  }).join('') +
+  '<button type="button" class="ui-btn ui-btn-block prot-pick-manual" onclick="protPickManual()">Einsatz nicht im Plan – selbst ausfüllen</button>';
+  protSetPicking(true);
+}
+function protPickManual() {
+  _protPickSkipped = true;
+  var box = document.getElementById('prot-pick');
+  if (box) box.innerHTML = '';
+  protSetPicking(false);
+  protRenderRestart(); // "Neu anfangen" leads back to the list
+  var ev = document.getElementById('prot-event');
+  if (ev && ev.focus) ev.focus();
+}
+// "Neu anfangen": empties the form (after asking) and goes back to the job list, from any step
+function protRestart() {
+  var started = !protIsBlank() || (protState.personnel || []).some(function(p) { return p.name || p.start; }) || !!protState.signature;
+  if (started && !confirm('Protokoll leeren und neu anfangen? Was du eingetragen hast, geht verloren.')) return;
+  clearProtForm(true);
+  _protPickSkipped = false;
+  renderProtSectionNav();
+  var scroll = document.getElementById('prot-scroll');
+  if (scroll) scroll.scrollTop = 0;
+  var chips = document.getElementById('prot-section-nav');
+  if (chips) chips.scrollLeft = 0;
+  protRenderPick();
+}
+// Above the step chips: which protocol this is, and the way out
+function protRenderRestart() {
+  var bar = document.getElementById('prot-restart');
+  if (!bar) return;
+  var ev = ((document.getElementById('prot-event') || {}).value || '').trim(), d = ((document.getElementById('prot-date') || {}).value || '');
+  if (protIsBlank() && !_protPickSkipped) { bar.innerHTML = ''; return; }
+  var label = ev ? ev + (d ? ' · ' + d.slice(8, 10) + '.' + d.slice(5, 7) + '.' : '') : 'Neues Protokoll';
+  bar.innerHTML = '<span class="prot-restart-name">' + escapeHtml(label) + '</span>' +
+    '<button type="button" class="prot-restart-btn" onclick="protRestart()">Neu anfangen</button>';
+}
+function protPickShift(id) {
+  var s = _protPickShifts[id];
+  if (!s) return;
+  if (typeof _wpShiftCache !== 'undefined') _wpShiftCache[s.id] = s;
+  var box = document.getElementById('prot-pick');
+  if (box) box.innerHTML = '';
+  protSetPicking(false);
+  var parsed = planShiftFromDb(s);
+  openProtokollPrefilled({ event: planEventName(parsed), date: s.date, action: planGuessAction(parsed.wann),
+    alId: currentUser.id, location: planPlace(parsed), shift: parsed });
 }
 
 // Protokoll signature
@@ -492,8 +613,52 @@ function protDriverHint(name, n) {
 }
 
 // "08:00–16:30 · 30 min"
+// Anwesenheit: '' = erschienen (default). The last three mean the person did not work:
+// no times, no shift, no cost, and the Personalteam gets a push (notify-attendance). Stored in protocol_attendance.
+var PROT_ATTENDANCE = [['', 'erschienen'], ['verspaetet', 'verspätet'], ['abgesagt', 'kurzfristig abgesagt (< 24 h)'], ['krank', 'krank'], ['nicht_erschienen', 'nicht erschienen']];
+var PROT_ABSENT = ['abgesagt', 'krank', 'nicht_erschienen'];
+function protIsAbsent(p) { return !!p && PROT_ABSENT.indexOf(p.att) !== -1; }
+function protAttLabel(att) { var o = PROT_ATTENDANCE.find(function(a) { return a[0] === att; }); return o && att ? o[1].replace(/ \(.*\)$/, '') : ''; }
+
+// Rows for set_protocol_attendance: everyone with a status other than erschienen
+function protAttendanceRows(personnel) {
+  return (personnel || []).filter(function(p) { return p.att && (p.userId || p.tempName || p.name); }).map(function(p) {
+    var asUser = !p.isTemp && p.userId;
+    return { user_id: asUser ? p.userId : null, name: asUser ? null : (p.tempName || p.name || '').trim(), status: p.att };
+  });
+}
+
+// Bewertung eigener Leute: ⭐ Senior-Hand-Potenzial · 👍 · okay (default) · 👎, ⭐/👎 with comment.
+// Internal only (staff_ratings, set_staff_ratings): never shown to the person, no push. Agencies keep 👍/👎/⭐ (worker_ratings).
+var PROT_STAFF_RATINGS = [['star', '⭐', 'Senior-Hand-Potenzial'], ['up', '👍', 'gut'], ['', 'okay', 'okay'], ['down', '👎', 'schlecht']];
+function protCanRateStaff(p) {
+  var me = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+  return !!p && !p.isTemp && !!p.userId && p.pos !== 'Zenjob' && p.pos !== 'Rockit' && !protIsAbsent(p) && p.userId !== me;
+}
+function protStaffRatingNeedsComment(p) { return (p.srating === 'star' || p.srating === 'down') && String(p.scomment || '').trim().length < 3; }
+// Names whose ⭐/👎 still lacks a comment (blocks sending)
+function protMissingRatingComments(personnel) {
+  return (personnel || []).filter(function(p) { return protCanRateStaff(p) && protStaffRatingNeedsComment(p); }).map(function(p) { return p.name || 'Ohne Name'; });
+}
+function protStaffRatingRows(personnel) {
+  return (personnel || []).filter(function(p) { return protCanRateStaff(p) && p.srating; })
+    .map(function(p) { return { user_id: p.userId, rating: p.srating, comment: String(p.scomment || '').trim() || null }; });
+}
+function protStaffRatingHtml(p, i) {
+  return '<div class="ui-field"><span>Bewertung (nur intern)</span><div class="prot-rating prot-staff-rating">' + PROT_STAFF_RATINGS.map(function(r) {
+    var on = (p.srating || '') === r[0];
+    return '<button type="button" class="prot-rate' + (on ? ' on' : '') + '" aria-pressed="' + on + '" title="' + r[2] + '" onclick="updateProtRating(' + i + ',\'srating\',\'' + r[0] + '\')">' + r[1] + '</button>';
+  }).join('') + '</div>' +
+  (p.srating === 'star' || p.srating === 'down'
+    ? '<input type="text" maxlength="500" placeholder="' + (p.srating === 'star' ? 'Warum Senior-Hand-Potenzial? (Pflicht)' : 'Was war nicht gut? (Pflicht)') + '" value="' + escapeHtml(p.scomment || '') + '" oninput="protState.personnel[' + i + '].scomment=this.value; saveProtDraft();" style="margin-top:6px;">'
+    : '') + '</div>';
+}
+
 function protPersonSummary(p) {
+  if (protIsAbsent(p)) return protAttLabel(p.att) + ' · keine Stunden';
+  var late = p.att === 'verspaetet' ? ' · verspätet' : '';
   var pause = parseInt(p.pause) || 0;
+  if (p.start && p.end) return p.start + '–' + p.end + (pause > 0 ? ' · ' + pause + ' min' : '') + late;
   if (p.start && p.end) return p.start + '–' + p.end + (pause > 0 ? ' · ' + pause + ' min' : '');
   if (p.start) return 'ab ' + p.start + ' · Ende fehlt';
   if (p.end) return 'bis ' + p.end + ' · Start fehlt';
@@ -627,6 +792,7 @@ function onProtDriverName(idx, val) {
 
 // Personnel
 function addProtPersonnel() {
+  _protPauseSync = null;
   protState.personnel.push({ pos: 'MA', isTemp: false, userId: '', tempName: '', name: '', start: '', end: '', pause: '0', rating: null, isStar: false });
   protOpenRows['p' + (protState.personnel.length - 1)] = true;
   renderProtPersonnel();
@@ -636,6 +802,14 @@ function addProtPersonnel() {
 // Wochenplan shift (planShiftFromDb shape) → personnel rows for "Protokoll starten": only people the plan
 // names, AL first. Start: personal note ("ab 14 Uhr", agency "8.30 - 16.30 Uhr") → else the shift's Wann time.
 // End only when the plan states one for that person; the AL fills in the rest.
+// Planned start of one person of a plan shift: own note ("ab 14 Uhr") → else the shift's Wann time; '' when none
+function protPlanStartOf(shift, p) {
+  var own = p && p.note ? planWhen([p.note]) : { time: null };
+  if (own.time && own.prefix !== 'bis') return own.time;
+  var w = planCrewWhen(shift.wann || []);
+  return w.prefix === 'bis' ? '' : (w.time || '');
+}
+
 function protPlanPersonnel(shift, users) {
   var shiftWhen = planCrewWhen(shift.wann || []);
   var shiftStart = shiftWhen.prefix === 'bis' ? '' : (shiftWhen.time || '');
@@ -652,6 +826,7 @@ function protPlanPersonnel(shift, users) {
     var u = p.userId && !isAgency ? (users || []).find(function(x) { return x.id === p.userId; }) : null;
     var row = { pos: pos, isTemp: isAgency, userId: u ? u.id : '', tempName: isAgency ? p.name : '',
       name: u ? (u.full_name || u.email) : p.name, start: start, end: end, pause: '0', rating: null, isStar: false };
+    if (start) row.planStart = start; // „Ich bin da“ never goes before it (checkinStart)
     if (u) row.fest = !!u.is_fest;
     var a = timeToMins(start), b = timeToMins(end);
     if (a !== null && b !== null) row.pause = String(autoPause((b < a ? b + 1440 : b) - a, protMinor(row.userId)));
@@ -706,7 +881,20 @@ function protPhaseOfAction(action) {
 }
 
 // "BAR PL 550" / "LeihLkw" / "Sprinter 2" → one of the vehicle types of the form; no hit → Hängerzug (the form's default)
+// Lübbert's own plates in the Wochenplan: BAR PL 550 is the truck, with the trailer BAR PL 770 it is
+// the Hängerzug, alone the Solo; BAR PL 102 is a Solo too, BAR PL 50 the Sprinter. Only used when the type exists in the Fahrzeugsätze.
+function protPlateVehicleType(label) {
+  var t = String(label || '');
+  if (/\bPL\s*550\b/i.test(t)) return /\b770\b/.test(t) ? 'Hängerzug' : 'Solo';
+  if (/\bPL\s*770\b/i.test(t)) return 'Hängerzug';
+  if (/\bPL\s*102\b/i.test(t)) return 'Solo';
+  if (/\bPL\s*50\b/i.test(t)) return 'Sprinter';
+  return '';
+}
+
 function protGuessVehicleType(label, types) {
+  var plate = protPlateVehicleType(label);
+  if (plate && (types || []).indexOf(plate) !== -1) return plate;
   var norm = function(t) { return String(t || '').toLowerCase().replace(/[^a-zäöüß]/g, ''); };
   var l = norm(label), best = '';
   (types || []).forEach(function(t) { var n = norm(t); if (n && l.indexOf(n) !== -1 && n.length > norm(best).length) best = t; });
@@ -787,8 +975,46 @@ function protApplyPlanPersonnel(rows) {
   return true;
 }
 
+// „Ich bin da / Ich gehe“ of the crew (checkins, Jenni 03.12.2026) → [{ idx, field, time, flag }] to put in, the AL row first.
+// A time goes in once per field (ciStart / ciEnd mark it) and only where it is empty or still the AL's copied time.
+// Start: rounded down, never before the row's planned start; end: nearest quarter hour.
+function protCheckinPlan(personnel, rows) {
+  var by = {}, out = [], al = personnel[0] || {};
+  (rows || []).forEach(function(c) { by[c.user_id] = c; });
+  personnel.forEach(function(p, idx) {
+    var c = p.userId && !protIsAbsent(p) && by[p.userId];
+    if (!c) return;
+    [['start', 'came_at', 'ciStart'], ['end', 'left_at', 'ciEnd']].forEach(function(f) {
+      var t = f[0] === 'start' ? checkinStart(c.came_at, p.planStart) : quarterTime(c.left_at);
+      if (t && !p[f[2]] && (!p[f[0]] || (idx > 0 && p[f[0]] === al[f[0]]))) out.push({ idx: idx, field: f[0], time: t, flag: f[2] });
+    });
+  });
+  return out;
+}
+
+// Loads the check-ins of the protocol's day and puts them in. A sent protocol being edited is left alone;
+// before the migration, offline or without the right to read them nothing happens.
+async function protApplyCheckins() {
+  var date = (document.getElementById('prot-date') || {}).value;
+  var ids = protState.personnel.map(function(p) { return p.userId; }).filter(Boolean);
+  if (!date || protState.editingId || !ids.length || typeof supabaseClient === 'undefined') return;
+  var r;
+  try { r = await supabaseClient.from('checkins').select('user_id, came_at, left_at').eq('day', date).in('user_id', ids); } catch (e) { return; }
+  if (!r || r.error || (document.getElementById('prot-date') || {}).value !== date) return;
+  var todo = protCheckinPlan(protState.personnel, r.data);
+  // the AL row first: its change is copied to the rows that follow it, the others' own check-ins then win
+  todo.forEach(function(t) {
+    var p = protState.personnel[t.idx];
+    if (p && p.userId) { updateProtPersonnel(t.idx, t.field, t.time); p[t.flag] = true; }
+  });
+  if (todo.length) { renderProtPersonnel(); saveProtDraft(); if (typeof calcProtCosts === 'function') calcProtCosts(); showToast('Zeiten aus „Ich bin da / Ich gehe“ übernommen'); }
+}
+
 function updateProtRating(idx, field, val) {
+  // a comment written for another rating (e.g. ⭐) must not count as the reason for 👎
+  if (field === 'srating' && protState.personnel[idx].srating !== val) delete protState.personnel[idx].scomment;
   protState.personnel[idx][field] = val;
+  if (field === 'srating' && !val) { delete protState.personnel[idx].srating; delete protState.personnel[idx].scomment; }
   renderProtPersonnel();
   saveProtDraft();
 }
@@ -796,6 +1022,7 @@ function updateProtRating(idx, field, val) {
 function removeProtPersonnel(idx) {
   // No server delete here: Senden replaces all shifts of the protocol, and abandoning the edit must keep them
   protState.personnel.splice(idx, 1);
+  _protPauseSync = null; // row indices shift
   protShiftOpenRows('p', idx);
   renderProtPersonnel();
   saveProtDraft();
@@ -828,7 +1055,8 @@ function renderProtPersonnel() {
       : uiComboHtml('prot-pn-' + i, p.name || '', 'Name tippen…', 'onProtPersonnelName', i);
     return '<div class="ui-row ui-row-wrap' + (protOpenRows[key] ? ' ui-row-open' : '') + '">' +
       '<div class="ui-row-main" onclick="toggleProtRow(\'' + key + '\')">' +
-        '<div class="ui-row-title"><span id="prot-pname-' + i + '">' + escapeHtml(p.name || p.tempName || 'Ohne Name') + '</span> <span class="ui-pill ui-pill-info">' + escapeHtml(p.pos || '') + '</span></div>' +
+        '<div class="ui-row-title"><span id="prot-pname-' + i + '">' + escapeHtml(p.name || p.tempName || 'Ohne Name') + '</span> <span class="ui-pill ui-pill-info">' + escapeHtml(p.pos || '') + '</span>' +
+          (p.att ? ' <span class="ui-pill' + (protIsAbsent(p) ? ' ui-pill-danger' : ' ui-pill-warn') + '">' + escapeHtml(protAttLabel(p.att)) + '</span>' : '') + '</div>' +
         '<div class="ui-sub" id="prot-psum-' + i + '">' + escapeHtml(protPersonSummary(p)) + '</div>' +
         // Always present (hidden when registered) so onProtPersonnelName can toggle it without a re-render
         '<span id="prot-punreg-' + i + '" class="ui-pill ui-pill-warn" style="margin-top:4px;' + (unregistered ? '' : 'display:none;') + '" title="Kein registrierter Mitarbeiter – wird als Externe(r) gespeichert">nicht registriert</span>' +
@@ -840,13 +1068,16 @@ function renderProtPersonnel() {
           '<div class="ui-field"><span>Name</span>' + nameField + '</div>' +
         '</div>' +
         '<label class="prot-switch-label" style="margin:-4px 2px 12px;"><input type="checkbox" class="ui-switch" onchange="updateProtPersonnel(' + i + ',\'isTemp\',this.checked)" ' + (p.isTemp ? 'checked' : '') + ' /> Externe(r) / Aushilfe</label>' +
-        '<div class="prot-time-grid">' +
+        '<label class="ui-field"><span>Anwesenheit</span><select onchange="updateProtPersonnel(' + i + ', \'att\', this.value)">' +
+          PROT_ATTENDANCE.map(function(a) { return '<option value="' + a[0] + '"' + ((p.att || '') === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select></label>' +
+        (protIsAbsent(p) ? '' : '<div class="prot-time-grid">' +
           '<label class="ui-field"><span>Start</span><input type="time" value="' + (p.start || '') + '" oninput="updateProtPersonnel(' + i + ', \'start\', this.value)"/></label>' +
           '<label class="ui-field"><span>Ende</span><input type="time" value="' + (p.end || '') + '" oninput="updateProtPersonnel(' + i + ', \'end\', this.value)"/></label>' +
           '<label class="ui-field"><span>Pause</span><input type="number" placeholder="Min" min="' + protPauseMin(p) + '" value="' + (p.pause || '0') + '" oninput="updateProtPersonnel(' + i + ', \'pause\', this.value)" onchange="protClampPause(' + i + ', this)"/></label>' +
-        '</div>' +
+        '</div>') +
         // Always present (hidden when the break is enough), toggled by protPauseHint without a re-render
         '<div class="prot-pause-warn" id="prot-pwarn-' + i + '"' + (protShortBreaks([p]).length ? '' : ' hidden') + '>' + protPauseHintText(p) + '</div>' +
+        (protCanRateStaff(p) ? protStaffRatingHtml(p, i) : '') +
         // A plain link opens reliably in iOS/Android PWAs, a window.open after the save would be popup-blocked
         (p.pos === 'Zenjob' ? '<a class="ui-btn" href="' + PROT_ZENJOB_RATE_URL + '" target="_blank" rel="noopener" style="margin-bottom:8px;">Bei Zenjob bewerten ↗</a>' : '') +
         '<button type="button" class="ui-btn ui-btn-danger prot-remove" onclick="removeProtPersonnel(' + i + ')">Person entfernen</button>' +
@@ -877,6 +1108,9 @@ function onProtPersonnelName(idx, val) {
   if (match) { row.fest = !!match.is_fest; row.type = match.employment_type || null; } // kept on the row for offline saves
   else { delete row.fest; row.type = null; }
   delete row.legacy; // another person: their own type applies
+  // Another person may be under 18 → stricter legal break; an extended pause stays
+  var pm = protPauseMin(row);
+  if (row.start && row.end && (parseInt(row.pause, 10) || 0) < pm) { row.pause = String(pm); setTimeout(renderProtPersonnelAfterPicker, 0); }
   // Update only this row; renderProtPersonnel() would rebuild all inputs and drop the keyboard
   var title = document.getElementById('prot-pname-' + idx);
   if (title) title.textContent = row.name || row.tempName || 'Ohne Name';
@@ -992,6 +1226,7 @@ function protPauseHintText(p) {
 // On change, not on input, so typing "45" is not cut off at "4".
 function protClampPause(i, el) {
   var p = protState.personnel[i];
+  if (i === 0) _protPauseSync = null; // the AL's break is typed: the next edit picks its rows afresh
   if (!p) return;
   var min = protPauseMin(p);
   if ((parseInt(p.pause, 10) || 0) < min) {
@@ -1008,9 +1243,19 @@ function protPauseHint(i) {
   if (short) el.textContent = protPauseHintText(p);
 }
 
+// Break after new times (B2, Crewcatering): a break someone made longer than the legal minimum stays (never below the
+// new minimum); one that was just the minimum follows the new times. cur/oldMin/newMin in minutes.
+function protExtendedPause(cur, oldMin, newMin) {
+  cur = parseInt(cur, 10) || 0;
+  return cur > oldMin ? Math.max(cur, newMin) : newMin;
+}
+var _protPauseSync = null;
+function protRowMin(p, start, end) { return protPauseMin({ start: start, end: end, userId: p.userId }); }
+
 function updateProtPersonnel(idx, field, val) {
   // Old AL times, tracked separately: an end must never be compared with other rows' start (or vice versa)
-  var oldStart = protState.personnel[idx].start, oldEnd = protState.personnel[idx].end;
+  var oldStart = protState.personnel[idx].start, oldEnd = protState.personnel[idx].end, oldPause = protState.personnel[idx].pause;
+  var oldMin = protPauseMin(protState.personnel[idx]);
   protState.personnel[idx][field] = val;
   
   if (field === 'userId') {
@@ -1018,6 +1263,8 @@ function updateProtPersonnel(idx, field, val) {
     if (u) { protState.personnel[idx].name = u.full_name || u.email; protState.personnel[idx].fest = !!u.is_fest; protState.personnel[idx].type = u.employment_type || null; }
     else { delete protState.personnel[idx].fest; protState.personnel[idx].type = null; }
     delete protState.personnel[idx].legacy;
+    var defPos = u && protState.personnel[idx].pos === 'MA' ? protDefaultFunction(u) : null; // only AL / only Fahrer → that function
+    if (defPos) { protState.personnel[idx].pos = defPos; renderProtPersonnel(); }
   }
   if (field === 'pos') { // another function: the person's current type applies
     delete protState.personnel[idx].legacy;
@@ -1025,6 +1272,18 @@ function updateProtPersonnel(idx, field, val) {
   }
   if (field === 'tempName') {
     protState.personnel[idx].name = val;
+  }
+  // Did not work: no times (no shift, no cost). Back to erschienen: the AL's times as a start
+  if (field === 'att') {
+    var row = protState.personnel[idx];
+    if (protIsAbsent(row)) { row.start = ''; row.end = ''; row.pause = '0'; }
+    else if (!row.start && !row.end && idx > 0 && protState.personnel[0]) {
+      row.start = protState.personnel[0].start || ''; row.end = protState.personnel[0].end || '';
+      row.pause = String(protPauseMin(row)); // the absence set it to 0
+    }
+    if (!val) delete row.att;
+    renderProtPersonnel();
+    calcProtCosts();
   }
   if (field === 'pos' || field === 'isTemp') renderProtPersonnel();
 
@@ -1034,7 +1293,8 @@ function updateProtPersonnel(idx, field, val) {
     var b = timeToMins(protState.personnel[idx].end);
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v !== null && b !== null && effB > v) {
-      protState.personnel[idx].pause = autoPause(effB - v, protMinor(protState.personnel[idx].userId));
+      protState.personnel[idx].pause = field === 'userId' ? autoPause(effB - v, protMinor(protState.personnel[idx].userId))
+        : protExtendedPause(protState.personnel[idx].pause, oldMin, protPauseMin(protState.personnel[idx]));
       renderProtPersonnelAfterPicker();
     }
     
@@ -1042,15 +1302,29 @@ function updateProtPersonnel(idx, field, val) {
     // Time sync: if AL (index 0) changes, update others if they are empty or matched old AL time
     if (idx === 0 && field !== 'userId') {
       protState.personnel.forEach(function(p, i) {
-        if (i === 0) return;
+        if (i === 0 || protIsAbsent(p)) return;
+        var pMin = protRowMin(p, p.start, p.end), before = p.start + '|' + p.end;
         if (!p.start || (field === 'start' && p.start === oldStart)) p.start = protState.personnel[0].start;
         if (!p.end || (field === 'end' && p.end === oldEnd)) p.end = protState.personnel[0].end;
         var pv = timeToMins(p.start), pb = timeToMins(p.end);
         var effPb = (pb !== null && pv !== null && pb < pv) ? pb + 1440 : pb;
-        if (pv !== null && pb !== null && effPb > pv) p.pause = autoPause(effPb - pv, protMinor(p.userId));
+        // only rows whose times followed the AL: a deliberately short pause on an untouched row stays
+        if (pv !== null && pb !== null && effPb > pv && before !== p.start + '|' + p.end) p.pause = protExtendedPause(p.pause, pMin, protPauseMin(p));
       });
       renderProtPersonnelAfterPicker();
     }
+  }
+  // A longer AL break (e.g. Crewcatering) goes to everyone who had the same break as the AL, never below their minimum
+  // (rows picked at the first keystroke, so typing "6" → "60" keeps the same rows)
+  if (field === 'pause' && idx === 0 && String(val) !== String(oldPause)) {
+    if (!_protPauseSync) _protPauseSync = protState.personnel.map(function(p, i) {
+      return i > 0 && !protIsAbsent(p) && String(p.pause || '0') === String(oldPause || '0') ? i : -1;
+    }).filter(function(i) { return i > 0; });
+    _protPauseSync.forEach(function(i) {
+      var p = protState.personnel[i];
+      if (p) p.pause = String(Math.max(parseInt(val, 10) || 0, protPauseMin(p)));
+    });
+    renderProtPersonnelAfterPicker();
   }
   var sum = document.getElementById('prot-psum-' + idx);
   if (sum) sum.textContent = protPersonSummary(protState.personnel[idx]);
@@ -1128,11 +1402,12 @@ function protCostLines(state, date, holiday) {
     if (drv) lines.push({ label: 'Fahrer ' + ((t.driver || '').trim() || 'ohne Name'), amount: drv.amount });
   });
   (state.personnel || []).forEach(function(p) {
+    if (protIsAbsent(p)) return;
     var v = timeToMins(p.start), b = timeToMins(p.end), pa = parseInt(p.pause) || 0;
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v !== null && b !== null && effB > v) {
       var basePos = protBasePos(p, appUsers);
-      var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId) : undefined;
+      var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId, date) : undefined;
       var amount = 0;
       calcSplitShiftCosts(basePos, date, holiday, v, effB, pa, customRate).forEach(function(c) { amount += c.hrs * c.rate; });
       lines.push({ label: (p.name || p.tempName || 'Person') + ' (' + (p.pos || '') + ')', amount: amount });
@@ -1144,6 +1419,8 @@ function protCostLines(state, date, holiday) {
 }
 
 var protLastCost = { lines: [], total: 0 };
+// The state the cost lines are built from: AppDev never charges transports
+function protCostState(state, action) { return protIsAppDev(action) ? Object.assign({}, state, { transports: [] }) : state; }
 
 function calcProtCosts() {
   // Read date and holiday directly from the DOM so live edits are reflected
@@ -1152,7 +1429,7 @@ function calcProtCosts() {
   var currentDate    = (dateEl && dateEl.value)       ? dateEl.value    : (protState.date    || localDateStr());
   var currentHoliday = (holidayEl)                    ? holidayEl.checked : (protState.holiday || false);
 
-  protLastCost = protCostLines(protState, currentDate, currentHoliday);
+  protLastCost = protCostLines(protCostState(protState, protCurrentAction()), currentDate, currentHoliday);
   var el = document.getElementById('prot-total-cost');
   if (el) el.textContent = protLastCost.total.toFixed(2).replace('.', ',');
 }
@@ -1187,6 +1464,42 @@ function openProtCostSheet() {
 // SECTIONS: navigation chips with check marks; hints only, Senden stays allowed
 var PROT_SECTIONS = [['basis', 'Basis'], ['transport', 'Transport'], ['equipment', 'Equipment'], ['personal', 'Personal'], ['vorkommnisse', 'Vorkommnisse'], ['unterschrift', 'Unterschrift']];
 var PROT_ACTIONS = ['Aufbau', 'Teilaufbau', 'Umbau', 'Teilabbau', 'Abbau'];
+// AppDev: a reduced protocol for work on the app itself; only the developer's accounts (live, testing) see the option (UI-only gate)
+var PROT_APPDEV_USER_IDS = ['4e71084c-4942-4565-ade5-974a0c3480f4', '977135e4-9029-4efc-a778-33cae8f29237'];
+function protIsAppDev(action) { return action === 'AppDev'; }
+function protAppDevAllowed(userId) { return !!userId && PROT_APPDEV_USER_IDS.indexOf(userId) !== -1; }
+// Which of PROT_SECTIONS the form shows: a Zusatzauftrag has no transport/personal, AppDev no transport/equipment
+function protVisibleSectionIds(action, side) {
+  return PROT_SECTIONS.map(function(s) { return s[0]; }).filter(function(id) {
+    if (side && (id === 'transport' || id === 'personal')) return false;
+    return !(protIsAppDev(action) && (id === 'transport' || id === 'equipment'));
+  });
+}
+function protCurrentAction() { var el = document.getElementById('prot-action'); return el ? el.value : ''; }
+// AppDev renames the two notes (incidents = was ist neu, feedback = woran gearbeitet) and hides the damages field
+var PROT_NOTE_LABELS = {
+  damages: ['Beschädigungen / Mängel', null],
+  incidents: ['Besondere Vorkommnisse', 'Was ist neu in der App'],
+  feedback: ['Feedback zur Location / Sonstiges', 'Woran ich gearbeitet habe']
+};
+function protApplyAppDevLabels() {
+  var dev = protIsAppDev(protCurrentAction());
+  Object.keys(PROT_NOTE_LABELS).forEach(function(k) {
+    var ta = document.getElementById('prot-' + k), label = ta && ta.closest('label');
+    if (!label) return;
+    var span = label.querySelector('span'), names = PROT_NOTE_LABELS[k];
+    label.style.display = dev && !names[1] ? 'none' : '';
+    if (span) span.textContent = dev && names[1] ? names[1] : names[0];
+  });
+}
+// Shows the AppDev button for allowed accounts; anyone else (e.g. a draft left on a shared phone) falls back to Aufbau
+function protApplyAppDevUi() {
+  var ok = protAppDevAllowed(typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null);
+  var btn = document.querySelector('#prot-action-seg button[data-value="AppDev"]');
+  if (btn) { btn.hidden = !ok; btn.style.display = ok ? '' : 'none'; } // inline style: a button rule could override [hidden]
+  var sel = document.getElementById('prot-action');
+  if (sel && !ok && protIsAppDev(sel.value) && !(protState && protState.editingId)) { sel.value = 'Aufbau'; renderProtSectionNav(); }
+}
 var protTransportOpened = false;
 
 // state = protState; basis = {event, date, alId}; opened = {transport} (section looked at, "bewusst keiner")
@@ -1213,10 +1526,16 @@ function renderProtSectionNav() {
   if (!nav) return;
   var st = protSectionStatus(protState, protBasisValues(), { transport: protTransportOpened });
   var side = !!protState.sideOf || protSideOn();
-  nav.innerHTML = PROT_SECTIONS.filter(function(s) { return !side || (s[0] !== 'transport' && s[0] !== 'personal'); }).map(function(s) {
-    return '<button type="button" class="ui-chip' + (st[s[0]] ? ' ui-chip-on' : '') + '" onclick="scrollProtSection(\'' + s[0] + '\')">' +
-      (st[s[0]] ? uiIcon('check') : '') + s[1] + '</button>';
+  var visIds = protVisibleSectionIds(protCurrentAction(), side);
+  var vis = PROT_SECTIONS.filter(function(s) { return visIds.indexOf(s[0]) !== -1; });
+  var step = protStepState(vis.map(function(s) { return s[0]; }), protStep);
+  protStep = vis[step.index][0];
+  nav.innerHTML = vis.map(function(s, i) {
+    var cur = s[0] === protStep;
+    return '<button type="button" class="ui-chip' + (st[s[0]] ? ' ui-chip-on' : '') + (cur ? ' prot-step-cur' : '') + '"' + (cur ? ' aria-current="step"' : '') +
+      ' onclick="scrollProtSection(\'' + s[0] + '\')"><span class="prot-step-n">' + (st[s[0]] && !cur ? uiIcon('check') : (i + 1)) + '</span>' + s[1] + '</button>';
   }).join('');
+  protApplyStep(step);
   var pill = document.getElementById('prot-sig-pill');
   if (pill) {
     pill.className = 'ui-pill ' + (protState.signature ? 'ui-pill-ok' : 'ui-pill-warn');
@@ -1224,14 +1543,57 @@ function renderProtSectionNav() {
   }
 }
 
-function scrollProtSection(id) {
-  var el = document.getElementById('prot-sec-' + id);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (id === 'transport' && !protTransportOpened) { protTransportOpened = true; renderProtSectionNav(); }
+// Werkstatt step 3: the form is a step-by-step flow, one section at a time (the others stay in the DOM, only hidden,
+// so drafts, validation and saving work as before). The chips jump to any step; Senden sits on the last step.
+var protStep = 'basis', _protStepAt = 0;
+function protStepState(ids, current) {
+  var i = Math.max(0, ids.indexOf(current));
+  return { index: i, total: ids.length, first: i === 0, last: i === ids.length - 1, prev: i > 0 ? ids[i - 1] : null, next: i < ids.length - 1 ? ids[i + 1] : null };
 }
+function protApplyStep(step) {
+  var scroll = document.getElementById('prot-scroll');
+  if (!scroll || !scroll.classList) return;
+  scroll.classList.add('prot-stepped');
+  PROT_SECTIONS.forEach(function(s) {
+    var el = document.getElementById('prot-sec-' + s[0]);
+    if (el) el.classList.toggle('prot-step-on', s[0] === protStep);
+  });
+  var back = document.getElementById('prot-back-btn'), next = document.getElementById('prot-next-btn');
+  if (back) back.style.display = step.first ? 'none' : '';
+  if (next) next.textContent = step.last ? 'Senden' : 'Weiter';
+  var count = document.getElementById('prot-step-count');
+  if (count) count.textContent = 'Schritt ' + (step.index + 1) + ' von ' + step.total;
+}
+function protGoStep(id) {
+  protStep = id;
+  _protStepAt = Date.now();
+  if (id === 'transport') protTransportOpened = true;
+  renderProtSectionNav();
+  var scroll = document.getElementById('prot-scroll');
+  if (scroll) scroll.scrollTop = 0;
+  var cur = document.querySelector('#prot-section-nav .prot-step-cur');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+function protCurrentStep() {
+  var side = !!protState.sideOf || protSideOn();
+  var ids = protVisibleSectionIds(protCurrentAction(), side);
+  return protStepState(ids, protStep);
+}
+function protStepBack() { var s = protCurrentStep(); if (s.prev) protGoStep(s.prev); }
+// The same button turns from Weiter into Senden: a tap within 500 ms of a step change (double tap) does not send
+function protNextOrSend() {
+  var s = protCurrentStep();
+  if (!s.last) { protGoStep(s.next); return; }
+  if (Date.now() - _protStepAt < 500) return;
+  saveProtokoll();
+}
+// Kept for older callers (chips, links): jumping to a section means opening its step
+function scrollProtSection(id) { protGoStep(id); }
 
 // Aktion as a segmented control; the hidden #prot-action select stays the data source
 function syncProtActionSeg() {
+  protApplyAppDevUi();
+  protApplyAppDevLabels();
   var sel = document.getElementById('prot-action'), seg = document.getElementById('prot-action-seg');
   if (!sel || !seg) return;
   seg.querySelectorAll('button').forEach(function(b) { b.classList.toggle('active', b.dataset.value === sel.value); });
@@ -1243,6 +1605,9 @@ function setProtAction(v) {
   sel.value = v;
   sel.dispatchEvent(new Event('change'));
   syncProtActionSeg();
+  protApplyAppDevLabels();
+  renderProtSectionNav();
+  calcProtCosts();
   if (protState.shortages !== null && protState.shortages !== undefined) refreshProtShortages();
 }
 
@@ -1284,6 +1649,7 @@ function growProtText(el) {
 
 // Persistence
 function saveProtDraft() {
+  protRenderRestart();
   // Offline start: the AL/PL selects are still empty → keep the known ids instead of storing ''
   var usersLoaded = appUsers.length > 0;
   var alId = protSelectedId((document.getElementById('prot-al') || {}).value, protState.alId, usersLoaded) || '';
@@ -1334,6 +1700,7 @@ function protDraftOwner() {
 
 // Empties the form state and fields without touching localStorage (used when a foreign draft is discarded)
 function resetProtFormState() {
+  protStep = 'basis';
   protState = { transports: [], personnel: [], categories: {}, alId: null, plId: null, editingId: null, editingLocalId: null, signature: null, sideOf: null, shortages: null, photos: [] };
   protOpenRows = {};
   renderProtShortages();
@@ -1392,6 +1759,7 @@ function loadProtDraft() {
 
 function clearProtForm(skipConfirm) {
   if (!skipConfirm && !confirm('Gesamtes Protokoll löschen?')) return;
+  protStep = 'basis'; // a new protocol starts at step 1
   localStorage.removeItem('luebbert_protokoll_draft');
   protState = { transports: [], personnel: [], categories: {}, alId: null, plId: null };
   protOpenRows = {};
@@ -1421,13 +1789,16 @@ function clearProtForm(skipConfirm) {
   var sideSw = document.getElementById('prot-side-on');
   if (sideSw) sideSw.checked = false;
   renderProtSide();
+  // Empty again (Formular leeren, after Senden): the job list comes back
+  _protPickSkipped = false;
+  protRenderPick();
 }
 
 // Rows that Senden would skip (no start or no end) although someone filled them in; untouched blank rows don't count
 function protIncompleteNames(personnel) {
   return (personnel || []).filter(function(p) {
     var used = p.name || p.tempName || p.start || p.end;
-    return used && (!p.start || !p.end);
+    return used && !protIsAbsent(p) && (!p.start || !p.end);
   }).map(function(p) { return p.name || p.tempName || 'Ohne Name'; });
 }
 
@@ -1451,7 +1822,8 @@ function protMinorWarnings(personnel) {
 function protPauseMin(p) {
   var s = timeToMins(p.start), e = timeToMins(p.end);
   if (s === null || e === null || isNaN(s) || isNaN(e)) return 0;
-  if (e <= s) e += 1440;
+  if (e === s) return 0; // 08:00–08:00 is a typo, not 24 h
+  if (e < s) e += 1440;
   return autoPause(e - s, protMinor(p.userId));
 }
 var PROT_SHORT_BREAK = 'Pause unter gesetzlichem Minimum';
@@ -1497,7 +1869,7 @@ async function protFindDuplicate(data) {
 
 async function saveProtokoll() {
   var side = protState.sideOf || null;
-  if (protSideOn() && !side) { showToast('Bitte das Hauptprotokoll auswählen, bei dem dieser Zusatzauftrag mitlief.', 'danger'); return; }
+  if (protSideOn() && !side) { protGoStep('basis'); showToast('Bitte das Hauptprotokoll auswählen, bei dem dieser Zusatzauftrag mitlief.', 'danger'); return; }
   var missing = side ? [] : protIncompleteNames(protState.personnel);
   if (missing.length && !confirm('Ohne Start- oder Endzeit: ' + missing.join(', ') + '.\n\n' +
       (missing.length === 1 ? 'Diese Person wird' : 'Diese Personen werden') + ' nicht mitgespeichert und fehlen bei den Stunden. Trotzdem senden?')) return;
@@ -1520,10 +1892,14 @@ async function saveProtokoll() {
     incEl.value = PROT_SHORT_BREAK + ' (' + short.join(', ') + '): ' + whyBreak.trim() +
       (incEl.value.trim() && incEl.value.trim() !== 'nein' ? '\n' + incEl.value.trim() : '');
   }
+  // A protocol without project ends up as "Unbekannt" in the dashboard and the PDF
+  if (!side && !((document.getElementById('prot-event') || {}).value || '').trim()) { protGoStep('basis'); showToast('Bitte den Namen des Projekts eintragen.', 'danger'); var evIn = document.getElementById('prot-event'); if (evIn && evIn.focus) evIn.focus(); return; }
+  var noComment = side ? [] : protMissingRatingComments(protState.personnel);
+  if (noComment.length) { protGoStep('personal'); showToast('Bei ⭐ und 👎 bitte kurz begründen: ' + noComment.join(', '), 'danger'); return; }
   var minorWarn = protMinorWarnings(protState.personnel);
   if (minorWarn.length && !confirm('Unter 18:\n' + minorWarn.join('\n') + '\n\nErlaubt sind nur 6–20 Uhr und höchstens 8 Std am Tag. Trotzdem senden?')) return;
   var jobNo = protJobNo((document.getElementById('prot-job') || {}).value);
-  if (!protJobNoValid(jobNo)) { showToast('Die Projektnummer sieht so aus: 26-0447 (oder mit Auftrag: 26-0447.01). Bitte korrigieren oder leer lassen.', 'danger'); return; }
+  if (!protJobNoValid(jobNo)) { protGoStep('basis'); showToast('Die Projektnummer sieht so aus: 26-0447 (oder mit Auftrag: 26-0447.01). Bitte korrigieren oder leer lassen.', 'danger'); return; }
   calcProtCosts(); // the shown total may be stale (restored draft, rates loaded late)
   var usersLoaded = appUsers.length > 0;
   var alId = protSelectedId((document.getElementById('prot-al') || {}).value, protState.alId, usersLoaded);
@@ -1637,14 +2013,14 @@ async function saveProtokoll() {
   if (!protSaveArchive(archive)) {
     if (!isSynced) {
       // Neither on the server nor on the phone: keep the form filled so nothing is lost
-      if (btn) { btn.disabled = false; btn.textContent = 'Senden'; }
+      if (btn) { btn.disabled = false; btn.textContent = protCurrentStep().last ? 'Senden' : 'Weiter'; }
       showToast('Speicher dieses Handys ist voll und keine Verbindung: Protokoll nicht gesichert. Bitte mit Internet erneut senden.', 'danger');
       return;
     }
     showToast('Gespeichert. Der Verlauf auf diesem Handy ist voll, das Protokoll steht aber auf dem Server.', 'info');
   }
   
-  if (btn) { btn.disabled = false; btn.textContent = 'Senden'; }
+  if (btn) { btn.disabled = false; btn.textContent = protCurrentStep().last ? 'Senden' : 'Weiter'; }
   // Mail in the background so Senden never waits on SMTP (registered as in-flight before the history retry runs)
   if (isSynced) sendMailForEntry(entry, true);
   protDayDrivers.key = null; // next form (same date, no editingId) must not reuse the hints of this protocol
@@ -1661,7 +2037,7 @@ async function saveProtokoll() {
 function protShiftChanges(oldShifts, personnel, users, shiftDate) {
   var old = oldShifts || [], used = {}, updates = [], inserts = [], deletes = [];
   var hhmm = function(t) { return (t || '').substring(0, 5); };
-  var rows = (personnel || []).filter(function(p) { return p.start && p.end; }).map(function(p) {
+  var rows = (personnel || []).filter(function(p) { return p.start && p.end && !protIsAbsent(p); }).map(function(p) {
     var asUser = !p.isTemp && p.userId;
     return { person: p, old: null, db: {
       user_id: asUser ? p.userId : null,
@@ -1702,13 +2078,16 @@ function protShiftChanges(oldShifts, personnel, users, shiftDate) {
     if (hhmm(o.end_time) !== next.end_time) patch.end_time = next.end_time;
     if ((parseInt(o.pause_mins, 10) || 0) !== next.pause_mins) patch.pause_mins = next.pause_mins;
     if (((o.shift_date || '').substring(0, 10) || null) !== next.shift_date) patch.shift_date = next.shift_date;
-    // Booked hours that change (person, times, break) must be checked again in Buchhaltung – same rule as the dashboard
-    var paidChange = 'user_id' in patch || 'start_time' in patch || 'end_time' in patch || 'pause_mins' in patch;
+    // Booked hours that change (person, times, break, role = another rate) must be checked again in Buchhaltung
+    // – same rule as the dashboard. A moved date alone keeps the status.
+    var paidChange = ['user_id', 'start_time', 'end_time', 'pause_mins', 'position_role'].some(function(k) { return k in patch; });
     if (paidChange && o.status && o.status !== 'offen') patch.status = 'offen';
     if (Object.keys(patch).length) updates.push({ id: o.id, patch: patch });
   });
-  old.forEach(function(s) { if (!used[s.id] && s.status === 'offen') deletes.push(s.id); });
-  return { updates: updates, inserts: inserts, deletes: deletes };
+  // A booked shift of someone removed or now absent stays (only Buchhaltung may delete it): reported as kept, not silent
+  var kept = [];
+  old.forEach(function(s) { if (!used[s.id]) (s.status === 'offen' ? deletes : kept).push(s.id); });
+  return { updates: updates, inserts: inserts, deletes: deletes, kept: kept };
 }
 
 // targetId: Supabase id to update (null = insert). Omitted → the protocol currently open in the form.
@@ -1773,19 +2152,6 @@ async function syncProtokollToSupabase(data, targetId, out) {
     var protId = null;
     if (editId) {
       var { data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id');
-      if (upErr && /side_of/.test(upErr.message || '') && !protPayload.side_of) {
-        delete protPayload.side_of;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
-      // Column not migrated yet: save without the photos / shortages rather than lose the edit
-      if (upErr && /photos/.test(upErr.message || '')) {
-        delete protPayload.photos;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
-      if (upErr && /shortages/.test(upErr.message || '')) {
-        delete protPayload.shortages;
-        ({ data: upData, error: upErr } = await supabaseClient.from('protocols').update(protPayload).eq('id', editId).select('id'));
-      }
       if (upErr) throw upErr;
       // RLS can silently match 0 rows instead of erroring — treat that as a failure
       if (!upData || upData.length === 0) throw new Error('Update abgelehnt – fehlende Berechtigung auf dem Server (protocols).');
@@ -1801,23 +2167,6 @@ async function syncProtokollToSupabase(data, targetId, out) {
       // created_by is set on INSERT only (never changed by later edits); a retry keeps the entry's author
       var insPayload = Object.assign({ created_by: data.createdBy || ((typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null) }, protPayload);
       var { data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single();
-      // Column not migrated yet: save without it rather than lose the protocol
-      if (protError && /side_of/.test(protError.message || '') && !insPayload.side_of) {
-        delete insPayload.side_of;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /photos/.test(protError.message || '')) {
-        delete insPayload.photos;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /shortages/.test(protError.message || '')) {
-        delete insPayload.shortages;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
-      if (protError && /created_by/.test(protError.message || '')) {
-        delete insPayload.created_by;
-        ({ data: protData, error: protError } = await supabaseClient.from('protocols').insert(insPayload).select().single());
-      }
       if (protError) throw protError;
       protId = protData.id;
     }
@@ -1891,6 +2240,20 @@ async function syncProtokollToSupabase(data, targetId, out) {
       var delMsg = protShiftDeleteError(ch.deletes.length, (shDel || []).length);
       if (delMsg) { var delErr = new Error(delMsg); delErr.userMessage = delMsg; throw delErr; }
     }
+    if (ch.kept && ch.kept.length && typeof showToast === 'function')
+      showToast(ch.kept.length + ' gebuchte Schicht(en) von entfernten oder abwesenden Personen bleiben stehen – bitte Buchhaltung Bescheid geben.', 'danger');
+
+    // 5b. Anwesenheit: the whole list in one call (keeps the alert state of unchanged rows); then the push for Ausfälle
+    var attRows = protAttendanceRows(data.personnel);
+    var attRes = await supabaseClient.rpc('set_protocol_attendance', { p_protocol: protId, rows: attRows });
+    if (attRes.error) throw attRes.error;
+    if (!attRes.error && attRows.some(function(r) { return PROT_ABSENT.indexOf(r.status) !== -1; })) {
+      supabaseClient.functions.invoke('notify-attendance', { body: { protocol_id: protId } }).catch(function(e) { console.warn('notify-attendance:', e); });
+    }
+
+    // 5c. Bewertungen eigener Leute (only the caller's own ratings are replaced)
+    var srRes = await supabaseClient.rpc('set_staff_ratings', { p_protocol: protId, rows: protStaffRatingRows(data.personnel) });
+    if (srRes.error) throw srRes.error;
 
     // 6. Save Ratings for Zenjob/Rockit workers
     var ratingInserts = [];
@@ -2062,7 +2425,8 @@ var _pdfFailTries = {};
 // Returns true when nothing is left to retry; never throws. `notify` = user just pressed Senden/Sync,
 // so failures get a toast; background retries stay quiet.
 // An update mail is only needed when the protocol changed after its last mail (edited_at is set by the database on every
-// change by a person, mailed_at by the mail function). Several retry paths could otherwise send the same version twice.
+// change by a person, mailed_at by the mail function). Several retry paths (save, history, throttle timer) could otherwise
+// send the same version twice.
 function protAlreadyMailed(row) {
   return !!(row && row.mailed_at && row.edited_at && new Date(row.mailed_at) >= new Date(row.edited_at));
 }
@@ -2149,11 +2513,11 @@ async function renderProtHistory() {
   // Fetch from Supabase and seed any missing entries into localStorage
   if (typeof supabaseClient !== 'undefined') {
     try {
-      var { data: rows } = await supabaseClient
-        .from('protocols')
-        .select('*, projects(name,location), al:app_users!protocols_al_id_fkey(full_name), pl:app_users!protocols_pl_id_fkey(full_name), shifts(*,app_users(full_name)), protocol_transports(*), protocol_equipments(*), worker_ratings(temp_worker_name, rating, is_star)')
+      var hist = await supabaseClient.from('protocols')
+        .select('*, projects(name,location), al:app_users!protocols_al_id_fkey(full_name), pl:app_users!protocols_pl_id_fkey(full_name), shifts(*,app_users(full_name)), protocol_transports(*), protocol_equipments(*), worker_ratings(temp_worker_name, rating, is_star), protocol_attendance(user_id, temp_worker_name, status), staff_ratings(user_id, rating, comment, rated_by)')
         .order('date', { ascending: false })
         .limit(PROT_HIST_FETCH_LIMIT);
+      var rows = hist.data;
 
       if (rows && rows.length) {
         var archive = JSON.parse(localStorage.getItem('luebbert_protokoll_history') || '[]');
@@ -2265,6 +2629,7 @@ function loadProtFromHistory(id) {
   if (!entry) { showToast('Nicht gefunden'); return; }
 
   if (!confirm('Dieses Protokoll in das Formular laden? Nicht gespeicherte Änderungen gehen verloren.')) return;
+  protStep = 'basis'; // a loaded protocol opens at step 1
 
   // Hydrate DOM fields (al/pl handled separately via protState.alId/plId)
   var fieldMap = { event: 'prot-event', location: 'prot-location', date: 'prot-date', action: 'prot-action', damages: 'prot-damages', incidents: 'prot-incidents', feedback: 'prot-feedback' };
@@ -2330,6 +2695,7 @@ function loadProtFromHistory(id) {
   
   protState.editingLocalId = id;
   protState.editingId = entry.supabaseId || null;
+  syncProtActionSeg(); // AppDev labels, hidden damages field and step bar follow the loaded action
   protState.sideOf = entry.sideOf || null;
   renderProtSide();
   if (document.getElementById('prot-job')) document.getElementById('prot-job').value = entry.jobNo || '';
@@ -2375,6 +2741,71 @@ function protPdfFileName(entry) {
 
 // Builds the protocol PDF from an archived history entry (shared by download and mail)
 // opts.costs === false leaves out the cost block (AL/MA downloads); the mailed PDF for the PL keeps it
+// AppDev PDF (look agreed 28.11.): header band, Arbeitszeit table with Netto and Abgerechnet (3 h minimum via shiftNetHours),
+// the two notes as bullet lists, costs (when asked for) and the AL signature. No Ort, Projekt-Nr., transport or equipment.
+function protAppDevPdf(doc, data, entry, opts, ml, cw) {
+  var hrs = function(h) { return h.toFixed(1).replace('.', ',') + ' h'; };
+  doc.setFillColor(22, 41, 61); doc.rect(0, 0, 210, 36, 'F');
+  doc.setFillColor(47, 143, 131); doc.rect(0, 36, 210, 1.6, 'F');
+  if (typeof LOGO_BASE64 !== 'undefined') {
+    try { var lw = 26, lh = Math.round(lw * (LOGO_H / LOGO_W) * 100) / 100; doc.setFillColor(255, 255, 255); doc.rect(162, 7, lw + 4, lh + 4, 'F'); doc.addImage(LOGO_BASE64, 'PNG', 164, 9, lw, lh); } catch(e) {}
+  }
+  doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Entwicklungsprotokoll', ml, 18);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(169, 186, 203);
+  doc.text('Arbeit an der Lübbert App · Version ' + pdfStr(typeof getAppVersion === 'function' ? getAppVersion() : '', '?'), ml, 26); doc.setTextColor(0);
+  var y = 48, put = function(label, val, x, yy) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(110); doc.text(label, x, yy);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(0); doc.text(val, x + 18, yy);
+  };
+  put('Datum', data.date, ml, y); put('Aktion', data.action, ml + 80, y);
+  put('AL', data.al, ml, y + 6); put('PL', data.pl, ml + 80, y + 6); y += 18;
+
+  var heading = function(t) { if (y > 262) { doc.addPage(); y = 20; } doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(47, 143, 131); doc.text(t, ml, y); doc.setTextColor(0); y += 6; };
+  heading('Arbeitszeit');
+  if (!data.personnel.length) {
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.text('Keine Personaldaten.', ml, y); y += 8;
+  } else {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(110);
+    [['Pos', 0], ['Name', 22], ['Zeit', 70], ['Pause', 105], ['Netto', 125], ['Abgerechnet', 145]].forEach(function(c) { doc.text(c[0], ml + c[1], y); });
+    doc.setTextColor(0); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); y += 5;
+    data.personnel.forEach(function(p) {
+      var v = timeToMins(p.start), b = timeToMins(p.end), pa = parseInt(p.pause) || 0;
+      var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
+      var ok = v !== null && b !== null && effB > v;
+      var netto = ok ? Math.max(0, effB - v - pa) / 60 : 0, billed = ok ? shiftNetHours({ von: p.start, bis: p.end, pause: pa }) : 0;
+      doc.text(pdfStr(p.pos, 'AL'), ml, y); doc.text(truncatePdf(doc, pdfStr(p.name, '—'), 45), ml + 22, y);
+      doc.text(ok ? p.start + ' – ' + p.end : '—', ml + 70, y); doc.text(String(pa), ml + 105, y);
+      doc.text(ok ? hrs(netto) : '—', ml + 125, y);
+      doc.setFont('helvetica', 'bold'); doc.text(ok ? hrs(billed) : '—', ml + 145, y); doc.setFont('helvetica', 'normal');
+      y += 7;
+    });
+  }
+  y += 4;
+  var bullets = function(title, text) {
+    heading(title);
+    var lines = String(text || '').split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l && !/^(nein|—)$/i.test(l); });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    if (!lines.length) { doc.setTextColor(120); doc.text('—', ml, y); doc.setTextColor(0); y += 7; return; }
+    lines.forEach(function(l) {
+      doc.splitTextToSize(l, cw - 8).forEach(function(w, i) { if (y > 278) { doc.addPage(); y = 20; } if (i === 0) doc.text('•', ml, y); doc.text(w, ml + 5, y); y += 4.6; });
+    });
+    y += 5;
+  };
+  bullets('Was ist neu in der App', entry.incidents);
+  bullets('Woran ich gearbeitet habe', entry.feedback);
+
+  if (y > 240) { doc.addPage(); y = 20; }
+  doc.setDrawColor(200); doc.setLineWidth(0.3); doc.line(ml, y, ml + cw, y); y += 8;
+  if (!opts || opts.costs !== false) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Gesamtkosten (geschätzt): ' + data.totalCost, ml, y); y += 10;
+  }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Unterschrift AL:', ml, y); y += 4;
+  if (entry.signature) { try { doc.addImage(entry.signature, 'JPEG', ml, y, 70, 22); } catch(e) {} }
+  y += 24; doc.setDrawColor(150); doc.line(ml, y, ml + 70, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120); doc.text(data.al || 'AL', ml, y + 4); doc.setTextColor(0);
+  return doc;
+}
+
 function buildProtPdfDoc(entry, opts) {
   // Everything that reaches doc.text is a string (jsPDF throws on numbers/null)
   var data = {
@@ -2395,6 +2826,7 @@ function buildProtPdfDoc(entry, opts) {
   try {
 
   var doc = pdfPatch(new jspdf.jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' })), ml = 20, cw = 170;
+  if (protIsAppDev(data.action)) return protAppDevPdf(doc, data, entry, opts, ml, cw);
   if (typeof LOGO_BASE64 !== 'undefined') {
     try { var lw = 30, lh = Math.round(lw * (LOGO_H / LOGO_W) * 100) / 100; doc.addImage(LOGO_BASE64, 'PNG', 160, 10, lw, lh); } catch(e) {}
   }
@@ -2493,7 +2925,7 @@ function buildProtPdfDoc(entry, opts) {
       var netStr='—'; if(v!==null&&b!==null&&effB>v){var n=Math.max(p.pos==='Zenjob'||p.pos==='Rockit'?4:3,(effB-v-pa)/60);netStr=n.toFixed(2)+' h';}
       // Same fest/frei rule as the cost lines below
       var posLabel = pdfStr(protBasePos(p, appUsers), '—');
-      doc.text(truncatePdf(doc,posLabel,22),ml+2,y+5.5); doc.text(truncatePdf(doc,pdfStr(p.name,'—'),45),ml+25,y+5.5); doc.text(pdfStr(p.start,'—')+' - '+pdfStr(p.end,'—'),ml+72,y+5.5); doc.text(pa+' Min',ml+100,y+5.5); doc.text(netStr,ml+118,y+5.5);
+      doc.text(truncatePdf(doc,posLabel,22),ml+2,y+5.5); doc.text(truncatePdf(doc,pdfStr(p.name,'—') + (p.att === 'verspaetet' ? ' (verspätet)' : ''),45),ml+25,y+5.5); doc.text(protIsAbsent(p) ? truncatePdf(doc, protAttLabel(p.att), 26) : pdfStr(p.start,'—')+' - '+pdfStr(p.end,'—'),ml+72,y+5.5); doc.text(pa+' Min',ml+100,y+5.5); doc.text(netStr,ml+118,y+5.5);
       if (p.pos === 'Zenjob' || p.pos === 'Rockit') doc.text(ratingPdfLabel(p.rating, p.isStar),ml+138,y+5.5);
       y+=8; if(y>270){doc.addPage();y=20;}
     }); y += 4;
@@ -2531,7 +2963,7 @@ function buildProtPdfDoc(entry, opts) {
     var effB = (b !== null && v !== null && b < v) ? b + 1440 : b;
     if (v === null || b === null || effB <= v) return;
     var basePos = protBasePos(p, appUsers);
-    var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId) : undefined;
+    var customRate = (!p.isTemp && p.userId) ? getEffectivePersonnelRate(basePos, p.userId, calcDate) : undefined;
     calcSplitShiftCosts(basePos, calcDate, !!entry.holiday, v, effB, pa, customRate).forEach(function(c) {
       var sub = c.hrs * c.rate;
       doc.text('- ' + (p.name || '—') + ' (' + c.desc + '): ' + c.hrs.toFixed(2) + 'h x ' + c.rate.toFixed(2) + ' EUR = ' + sub.toFixed(2) + ' EUR', ml + 5, y); y += 4;

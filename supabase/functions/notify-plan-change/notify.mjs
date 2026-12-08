@@ -37,9 +37,12 @@ export function planPushText(kw, isFirst, changes) {
 // gained it (new shift, or added to an existing one), lost it, or its time changed. A changed note, vehicle, material,
 // room or colleague is not worth a push. A changed shift saved without change_fields (the live app's upload does not
 // write them) cannot be told apart and notifies everyone on it, as before.
-// Past days are skipped. Returns [{user_id, title, body}], one entry per person.
+// Past days are skipped. Returns [{user_id, title, body, urgent}], one entry per person. urgent: a change for today or
+// tomorrow, sent at once even in the Ruhezeit (20–8 Uhr): waiting for the morning would come after a 7-Uhr shift starts.
 export function buildPlanPushes(week, shifts, today) {
   const isFirst = week.version === 1;
+  const [y, m, d] = today.split('-').map(Number);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
   const byUser = new Map();
   const add = (uid, date, venue, kind) => {
     if (!uid || date < today) return;
@@ -65,6 +68,6 @@ export function buildPlanPushes(week, shifts, today) {
   }
   return [...byUser.entries()].map(([user_id, changes]) => {
     changes.sort((a, b) => a.date.localeCompare(b.date));
-    return { user_id, ...planPushText(week.kw, isFirst, changes) };
+    return { user_id, ...planPushText(week.kw, isFirst, changes), urgent: changes.some(c => c.date <= tomorrow) };
   });
 }

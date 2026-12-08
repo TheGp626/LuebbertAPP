@@ -127,7 +127,7 @@ function plRowFromSlot(slot, week, users) {
 // Older rows without the column keep their texts (they may hold hand edits nobody recorded).
 // slots === null (not loaded) changes nothing. now = timestamp written into new change entries.
 function plMergeSlots(rows, slots, week, users, now) {
-  var out = { add: [], patch: [], stale: [] };
+  var out = { add: [], patch: [], stale: [], remove: [] };
   if (!slots) return out;
   var inWeek = {}, any = {};
   slots.forEach(function(s) {
@@ -155,9 +155,51 @@ function plMergeSlots(rows, slots, week, users, now) {
     if (log.length !== logged) ch.auftrag_changes = log;
     if (Object.keys(ch).length) out.patch.push({ id: r.id, changes: ch });
   });
-  Object.keys(inWeek).forEach(function(k) { if (!have[k]) out.add.push(plRowFromSlot(inWeek[k], week, users)); });
+  // A new phase first looks for a hand-made row of that day (Daniel entered the job before the Bestätigung or the
+  // Lieferschein came): same place, shared words or material (ordMatchSlot). That row gets the Auftrag and keeps its texts
+  // and people; only without a match a row of its own is added.
+  var free = (rows || []).filter(function(r) { return !r.job_no && r.id; }), taken = {};
+  // An Auftrag row the app added by itself and nobody touched yet (no people, no hand edits, no AP, no notes) may still
+  // move onto Daniel's row: it is removed once the job is linked there
+  var untouched = {};
+  (rows || []).forEach(function(r) {
+    if (r.id && inWeek[r.job_no + '|' + r.phase] && plUntouchedJobRow(r)) untouched[r.job_no + '|' + r.phase] = r.id;
+  });
+  Object.keys(inWeek).forEach(function(k) {
+    if (have[k] && !untouched[k]) return;
+    var s = inWeek[k], hit = ordMatchSlot(s, free.filter(function(r) { return !taken[r.id]; }));
+    if (!hit) { if (!have[k]) out.add.push(plRowFromSlot(s, week, users)); return; }
+    taken[hit.id] = true;
+    if (untouched[k]) {
+      out.remove.push(untouched[k]);
+      out.patch = out.patch.filter(function(pt) { return pt.id !== untouched[k]; });
+    }
+    var ch = { job_no: s.job_no, phase: s.phase };
+    if (s.needed != null && s.needed !== hit.need) ch.need = s.needed;
+    if ('manual' in hit) ch.manual = ['wann', 'location', 'title'];
+    if ('kind' in hit && plKind(hit) === 'angebot') ch.kind = 'auftrag'; // a Bestätigung or Lieferschein exists now
+    out.patch.push({ id: hit.id, changes: ch });
+  });
   out.add.sort(function(a, b) { return a.date.localeCompare(b.date) || String(a.job_no).localeCompare(String(b.job_no)) || (a.phase === 'setup' ? -1 : 1); });
   return out;
+}
+
+// An Auftrag row the app made and nobody touched: no people, no hand edits, no AP, no notes, no material
+function plUntouchedJobRow(r) {
+  return !!r && !!r.job_no && !(r.people || []).length && !(r.manual || []).length && !r.ap_user_id && !r.notes && !r.details &&
+    !(r.auftrag_changes || []).length;
+}
+
+// "Auftrag zuordnen" by hand: target (a free row) takes the Auftrag of jobRow. An untouched jobRow goes away; one with
+// people or edits stays as a free row (it keeps its people and texts). → { remove, detach, patch } for plAttachJob.
+function plAttachPlan(target, jobRow) {
+  if (!target || !jobRow || target.job_no || !jobRow.job_no || target.id === jobRow.id) return null;
+  var patch = { job_no: jobRow.job_no, phase: jobRow.phase, date: jobRow.date };
+  if (jobRow.need != null && !target.need) patch.need = jobRow.need;
+  if ('manual' in target) patch.manual = ['wann', 'location', 'title'];
+  if ('kind' in target && plKind(target) === 'angebot') patch.kind = 'auftrag';
+  var untouched = plUntouchedJobRow(jobRow);
+  return { remove: untouched ? jobRow.id : null, detach: untouched ? null : { id: jobRow.id, changes: { job_no: null, phase: null } }, patch: patch };
 }
 
 function plIsDriver(p) { return !!p && p.role === 'Fahrer'; }
@@ -272,11 +314,27 @@ function plToParsed(week, rows, users) {
   return { year: week.year, kw: week.kw, weekStart: week.weekStart, weekEnd: week.weekEnd, shifts: shifts, warnings: [] };
 }
 
+// Pyramide: suggested team for n people – 1 AL, Senior Hands (1, from 6 people 2, from 12 people 3),
+// the rest Hands; 1–2 people without AL. → { al, senior, hand } or null for 0
+function plPyramid(n) {
+  n = parseInt(n, 10) || 0;
+  if (n <= 0) return null;
+  if (n <= 2) return { al: 0, senior: 0, hand: n };
+  var senior = n >= 12 ? 3 : n >= 6 ? 2 : 1;
+  return { al: 1, senior: senior, hand: n - 1 - senior };
+}
+function plPyramidText(n) {
+  var p = plPyramid(n);
+  if (!p) return '';
+  return 'Vorschlag: ' + [p.al ? p.al + ' AL' : '', p.senior ? p.senior + ' Senior Hand' + (p.senior > 1 ? 's' : '') : '', p.hand ? p.hand + ' Hand' + (p.hand > 1 ? 's' : '') : '']
+    .filter(Boolean).join(', ');
+}
+
 // Who could still go on a row. avail: 'userId|day' → 'nein' | 'notfall'; applied: userId → status of a Meldung for this row;
 // tracked: userId → true for people who keep their Verfügbarkeit (availability_people()), so a day without a block means "hat Zeit".
 // Order: people who said "Ich kann", people who have time according to their Verfügbarkeit, everyone we know nothing about,
 // "nur im Notfall", already planned that day, "geht nicht".
-function plCandidates(row, rows, users, avail, applied, tracked) {
+function plCandidates(row, rows, users, avail, applied, tracked, paused) {
   var on = {}, busy = {};
   ((row && row.people) || []).forEach(function(p) { if (p.user_id) on[p.user_id] = true; });
   (rows || []).forEach(function(r) {
@@ -284,7 +342,8 @@ function plCandidates(row, rows, users, avail, applied, tracked) {
     (r.people || []).forEach(function(p) { if (p.user_id) busy[p.user_id] = true; });
   });
   var list = (users || []).filter(function(u) {
-    return u.is_active !== false && PL_NO_CANDIDATE.indexOf(u.role) === -1 && !on[u.id];
+    // paused up to and including paused_until: not offered for days in that time
+    return u.is_active !== false && PL_NO_CANDIDATE.indexOf(u.role) === -1 && !on[u.id] && !(paused && paused[u.id] && paused[u.id] >= row.date);
   }).map(function(u) {
     var st = applied && applied[u.id];
     var level = (avail && avail[u.id + '|' + row.date]) || null;
@@ -496,7 +555,6 @@ var plOpenRow = null;     // row id whose "Person hinzufügen" list is open
 function plWho() {
   return { id: (typeof wpMe === 'function') ? wpMe() : null, role: typeof userRole !== 'undefined' ? userRole : null, plans: !!window.currentUserPlansWeek };
 }
-
 // "Plant den Wochenplan" of the logged-in person. An error (migration not applied yet) hides the planner for everyone.
 async function plLoadFlag() {
   try {
@@ -531,9 +589,9 @@ function plStepWeek(dir) {
   plRender();
 }
 
-function plBox() { return document.getElementById('ord-content'); }
-// The board lives in the PLANEN tab (module key 'auftraege'); a load that finishes after leaving it paints nothing
-function plActive() { return typeof activeModule !== 'undefined' && activeModule === 'auftraege'; }
+function plBox() { return document.getElementById('wp-content'); }
+// The board is the section „Planen“ of the Plan tab (Wochenplan, wpView 'plan'); a load that finishes after leaving it paints nothing
+function plActive() { return typeof activeModule !== 'undefined' && activeModule === 'wochenplan' && typeof wpView !== 'undefined' && wpView === 'plan'; }
 
 function plNavHtml(week, b) {
   var arrow = function(dir, label, off, path) {
@@ -571,7 +629,10 @@ async function plRender() {
       supabaseClient.rpc('availability_people'),
       supabaseClient.from('plan_draft_shifts').select('kind').limit(1),
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),
-      supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1) // migration planen_flow
+      supabaseClient.from('plan_draft_shifts').select('manual, pair_id').limit(1), // migration planen_flow
+      supabaseClient.rpc('minors_among', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }), // unter 18: never placed at night
+      supabaseClient.from('app_users').select('id, paused_until').not('paused_until', 'is', null), // „pausiert“: not offered
+      supabaseClient.rpc('plan_badges', { p_ids: (wpUsers || []).map(function(u) { return u.id; }) }) // Stufe + „Neu“ (migration plan_stufen)
     ]);
   } catch (e) { res = [{ error: e }]; }
   if (seq !== plSeq || !plActive()) return;
@@ -589,8 +650,12 @@ async function plRender() {
     if (a.vorbehalt) vb['o|' + k + '|' + a.user_id] = a.vorbehalt;
   });
   ((res[6] && !res[6].error && res[6].data) || []).forEach(function(p) { tracked[p.id] = true; });
+  var minors = {}, paused = {};
+  ((res[12] && !res[12].error && res[12].data) || []).forEach(function(r) { wpBadges[r.user_id] = r; });
+  ((res[11] && !res[11].error && res[11].data) || []).forEach(function(r) { paused[r.id] = r.paused_until; });
+  ((res[10] && !res[10].error && res[10].data) || []).forEach(function(r) { minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
-    tracked: tracked, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
+    tracked: tracked, minors: minors, paused: paused, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
     // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     var pi;
@@ -627,6 +692,11 @@ async function plSyncSlots(seq) {
   if (m.add.length) {
     var ins = await supabaseClient.from('plan_draft_shifts').insert(plForInsert(m.add)).select('id');
     if (ins.error) console.error('Aufträge in den Entwurf:', ins.error); else wrote = true;
+  }
+  for (var j = 0; j < m.remove.length; j++) {
+    var del = await supabaseClient.from('plan_draft_shifts').delete().eq('id', m.remove[j]).select('id');
+    if (del.error) { console.error('Auftrag auf Daniels Zeile:', del.error); m.patch = m.patch.filter(function(pt) { return pt.changes.job_no === undefined; }); break; }
+    if (del.data && del.data.length) wrote = true;
   }
   for (var i = 0; i < m.patch.length; i++) {
     // A PL may not touch the row of another AP: 0 rows back is fine, the planner's next visit moves it
@@ -754,9 +824,15 @@ async function plSave(row, changes) {
   return true;
 }
 
+// Jugendarbeitsschutz: under 18 only 6–20 Uhr; rows without a time stay allowed (same text rule as Aufträge, mitNightForMinor)
+function plMinorAtNight(row, uid) {
+  return !!(plState && plState.minors && plState.minors[uid]) && !!(row && row.wann) && typeof mitNightForMinor === 'function' && mitNightForMinor(null, null, row.wann);
+}
+
 async function plPlace(id, userId) {
   var row = plRowById(id), u = wpUsers.find(function(x) { return x.id === userId; });
   if (!row || !u) return;
+  if (plMinorAtNight(row, u.id)) { showToast(plShortName(u, wpUsers) + ' ist unter 18 und darf nicht nachts eingeplant werden.', 'danger'); return; }
   var rp = plReplacing(row);
   if (rp) {
     if (await plReplaceWith(row, rp, { user_id: u.id, name: plShortName(u, wpUsers) })) await plMeldungSet(id, u.id, 'offen', 'angenommen');
@@ -784,7 +860,7 @@ async function plRemove(id, index) {
 }
 
 // Placing someone who said "Ich kann" answers their Meldung (offen → angenommen); taking them off again reopens it.
-// Deciding needs "Sieht Bewerbungen" (RLS): without it nothing changes here and the Meldung waits in the Aufträge inbox as before.
+// Deciding needs "Sieht Bewerbungen" (RLS): without it nothing changes here and the Meldung keeps waiting.
 async function plMeldungSet(rowId, userId, from, to) {
   var st = plState, row = plRowById(rowId);
   if (!st || !row) return;
@@ -919,10 +995,22 @@ async function plDeleteWeek() {
   if (d.error || !d.data || !d.data.length) { console.error('Entwurf löschen:', d.error); showToast('Der Entwurf konnte nicht gelöscht werden.', 'danger'); return plRender(); }
   showToast(app ? 'KW ' + kw + ' gelöscht' : 'Entwurf für KW ' + kw + ' gelöscht');
   plState = null;
-  await plRender(); // the Wochenplan loads its week list fresh when it is opened
+  if (app && typeof initWochenplan === 'function') await initWochenplan(); else await plRender(); // the other sections still held the deleted plan
 }
 
 /* Edit sheet */
+
+async function plSaveStaff(jobNo, phase, need) {
+  var up = { job_no: jobNo, updated_at: new Date().toISOString() };
+  up['staff_' + phase] = need;
+  try {
+    var r = await supabaseClient.from('order_staffing').upsert(up, { onConflict: 'job_no' }).select('job_no');
+    if (r.error || !r.data || !r.data.length) throw r.error || new Error('nicht gespeichert');
+  } catch (e) {
+    console.error('MA-Zahl am Auftrag:', e);
+    showToast('MA-Zahl nur im Entwurf gespeichert – am Auftrag nicht. Prüf deine Verbindung.', 'danger');
+  }
+}
 
 function plCloseSheet() { var m = document.getElementById('pl-sheet'); if (m) m.remove(); }
 
@@ -947,7 +1035,7 @@ function plEditRow(id) {
   m.className = 'sig-modal ui-sheet open';
   m.style.setProperty('--sheet-w', '520px');
   m.innerHTML = '<div class="sig-modal-inner"><div class="ui-sheet-head"><h3 class="ui-title" style="font-size:18px;">' + (row ? 'Eintrag bearbeiten' : 'Freier Eintrag') + '</h3></div>' +
-    (job ? '<div class="ui-sub" style="margin-bottom:12px;">Tag und MA-Zahl kommen aus dem Auftrag ' + escapeHtml(row.job_no) + ' und werden dort geändert.</div>'
+    (job ? '<div class="ui-sub" style="margin-bottom:12px;">Der Tag kommt aus dem Auftrag ' + escapeHtml(row.job_no) + ' (im Projektordner änderbar). Die MA-Zahl gilt für den ganzen ' + (PL_PHASE[row.phase] || 'Einsatz') + ' des Auftrags.</div>'
       : field('Tag', '<select id="pl-f-date">' + days + '</select>')) +
     (st.hasKind ? field('Art', '<select id="pl-f-kind">' + PL_KIND_ORDER.map(function(k) {
       return '<option value="' + k + '"' + (k === (plKind(v) || 'auftrag') ? ' selected' : '') + '>' + PL_KINDS[k].long + '</option>';
@@ -957,10 +1045,11 @@ function plEditRow(id) {
     field('Was (Material, eine Zeile pro Position)', '<textarea id="pl-f-was" rows="5" placeholder="4 Loungesofa weiß&#10;2 Stehtische&#10;1 Teppich 3 x 4 m">' + escapeHtml(plWasText(v)) + '</textarea>') +
     field('Wann', area('wann', 'z.B. Aufbau: 9 Uhr')) +
     (planner ? field('PL (Projektleitung)', '<select id="pl-f-ap">' + apOpts + '</select>') : '') +
-    (job ? '' : field('MA gebraucht', '<input type="number" id="pl-f-need" min="0" max="99" inputmode="numeric" value="' + (v.need || 0) + '">')) +
+    field('MA gebraucht', '<input type="number" id="pl-f-need" min="0" max="99" inputmode="numeric" value="' + (v.need || 0) + '">') +
     (st.hasOpen ? field('Fahrer fehlt noch (0 = keiner)', '<input type="number" id="pl-f-drivers" min="0" max="9" inputmode="numeric" value="' +
       plOpenOther(v).filter(function(o) { return o.role === 'Fahrer'; }).reduce(function(n, o) { return n + o.count; }, 0) + '">') : '') +
     field('Notizen', area('notes', 'z.B. Fahrzeug, Hinweise')) +
+    (row && planner && !job ? plJobPickHtml(row) : '') +
     '<div class="ui-sheet-actions">' +
       (row && planner ? '<button type="button" class="ui-btn ui-btn-danger" onclick="plDeleteRow(\'' + jsAttrArg(row.id) + '\')">Löschen</button>' : '') +
       '<button type="button" class="ui-btn" onclick="plCloseSheet()">Abbrechen</button>' +
@@ -968,6 +1057,37 @@ function plEditRow(id) {
     '</div></div>';
   plCloseSheet();
   document.body.appendChild(m);
+}
+
+// Auftrag rows of the same day a free row can take over (manual link when the automatic match did not decide)
+function plJobPickHtml(row) {
+  var jobs = (plState.rows || []).filter(function(r) { return r.job_no && r.date === row.date && r.id !== row.id; });
+  if (!jobs.length) return '';
+  return '<label class="ui-field"><span>Auftrag zuordnen</span><select id="pl-f-job"><option value="">kein Auftrag</option>' +
+    jobs.map(function(r) {
+      return '<option value="' + escapeHtml(r.id) + '">' + escapeHtml(r.job_no + ' ' + (PL_PHASE[r.phase] || '') + ' · ' + (r.title || r.venue || '')) +
+        (plUntouchedJobRow(r) ? '' : ' (hat schon Leute)') + '</option>';
+    }).join('') + '</select><small class="ui-sub">Die Auftragszeile wird hier angehängt. Ist sie noch leer, verschwindet sie.</small></label>';
+}
+
+async function plAttachJob(target, jobRow) {
+  var plan = plAttachPlan(target, jobRow);
+  if (!plan) return false;
+  // first free the Auftrag (one row per job and phase), then hang it on the target
+  var first = plan.remove
+    ? await supabaseClient.from('plan_draft_shifts').delete().eq('id', plan.remove).select('id')
+    : await supabaseClient.from('plan_draft_shifts').update(plan.detach.changes).eq('id', plan.detach.id).select('id');
+  if (first.error || !first.data || !first.data.length) { console.error('Auftrag zuordnen:', first.error); showToast('Auftrag nicht zugeordnet.', 'danger'); return false; }
+  var up = await supabaseClient.from('plan_draft_shifts').update(plForInsert([plan.patch])[0]).eq('id', target.id).select('*');
+  if (up.error || !up.data || !up.data.length) { console.error('Auftrag zuordnen:', up.error); showToast('Auftrag nicht zugeordnet. Öffne Planen neu.', 'danger'); return false; }
+  var st = plState;
+  st.rows = st.rows.filter(function(r) { return r.id !== plan.remove; }).map(function(r) {
+    if (r.id === target.id) return up.data[0];
+    if (plan.detach && r.id === plan.detach.id) return Object.assign({}, r, plan.detach.changes);
+    return r;
+  });
+  showToast('Auftrag ' + jobRow.job_no + ' zugeordnet.');
+  return true;
 }
 
 async function plSaveSheet(id) {
@@ -993,7 +1113,13 @@ async function plSaveSheet(id) {
   var btn = document.getElementById('pl-f-save');
   if (btn) btn.disabled = true;
   var ok;
-  if (row) ok = await plSave(row, ch);
+  var jobPick = val('job');
+  if (row) {
+    ok = await plSave(row, ch);
+    if (ok && jobPick) { var jr = plRowById(jobPick); if (jr) ok = await plAttachJob(plRowById(row.id) || row, jr); plPaint(); }
+    // An Auftrag row: the MA number is the Auftrag's (order_staffing), so the crew's "Ich kann" and the next sync agree
+    if (ok && row.job_no && (row.phase === 'setup' || row.phase === 'teardown') && ch.need !== undefined) await plSaveStaff(row.job_no, row.phase, ch.need);
+  }
   else {
     var w = st.week, ins;
     try {
@@ -1120,7 +1246,7 @@ async function plExportPdf() {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { plCancelsOnRow: plCancelsOnRow, plReplacePerson: plReplacePerson, plUnmatchedCancels: plUnmatchedCancels, plMonday: plMonday, plWeekOf: plWeekOf, plShortName: plShortName, plWannText: plWannText, plRowFromSlot: plRowFromSlot,
-    plMergeSlots: plMergeSlots, plRowsFromPlan: plRowsFromPlan, plSeed: plSeed, plFilled: plFilled, plOpenSlots: plOpenSlots, plToParsed: plToParsed,
-    plCandidates: plCandidates, plSearchMatch: plSearchMatch, plPlaceRole: plPlaceRole, plCanEdit: plCanEdit, plCanPublish: plCanPublish, plCanOpen: plCanOpen, plPublishProblems: plPublishProblems,
+    plMergeSlots: plMergeSlots, plAttachPlan: plAttachPlan, plUntouchedJobRow: plUntouchedJobRow, plRowsFromPlan: plRowsFromPlan, plSeed: plSeed, plFilled: plFilled, plOpenSlots: plOpenSlots, plToParsed: plToParsed,
+    plCandidates: plCandidates, plPyramid: plPyramid, plPyramidText: plPyramidText, plSearchMatch: plSearchMatch, plPlaceRole: plPlaceRole, plCanEdit: plCanEdit, plCanPublish: plCanPublish, plCanOpen: plCanOpen, plPublishProblems: plPublishProblems,
     plLastChange: plLastChange, plHasUnpublished: plHasUnpublished, plKindOfColor: plKindOfColor, plKind: plKind, plWithoutKind: plWithoutKind, plWithout: plWithout, plOpenOther: plOpenOther, plTakeOpen: plTakeOpen, plSetOpen: plSetOpen, plRowKeys: plRowKeys, plAppliedFor: plAppliedFor, plVorbehaltFor: plVorbehaltFor, plOpenMeldungen: plOpenMeldungen, plMeldungTargets: plMeldungTargets, plWasText: plWasText, plWasSplit: plWasSplit, plIsAppWeek: plIsAppWeek, plAddPerson: plAddPerson, plRemovePerson: plRemovePerson, plRowPatch: plRowPatch, plWerLines: plWerLines, plPdfTable: plPdfTable };
 }

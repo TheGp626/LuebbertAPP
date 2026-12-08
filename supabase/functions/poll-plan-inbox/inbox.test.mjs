@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAllowed, authPassed, pickPlanPdfs, senderAllowed, storagePath } from './inbox.mjs';
+import { parseAllowed, authPassed, planParts, PLAN_FILE_RE, senderAllowed, storagePath } from './inbox.mjs';
 
-const mk = (from, auth, atts) => ({ from: { value: [{ address: from }] }, headers: new Map([['authentication-results', auth]]), attachments: atts });
-const pdf = { filename: 'Wochenplan KW48.pdf', contentType: 'application/pdf', size: 1000 };
 
 test('parseAllowed', () => {
   assert.deepEqual(parseAllowed(' Max@X.de, lena@y.de ,'), ['max@x.de', 'lena@y.de']);
@@ -15,16 +13,22 @@ test('authPassed', () => {
   assert.equal(authPassed('mx.google.com; dkim=fail; spf=pass'), false);
   assert.equal(authPassed(undefined), false);
 });
-test('pickPlanPdfs: allowed sender with auth → pdfs only', () => {
-  const m = mk('Max@x.de', 'dkim=pass', [pdf, { filename: 'logo.png', contentType: 'image/png', size: 5 }]);
-  assert.deepEqual(pickPlanPdfs(m, ['max@x.de']), [pdf]);
+test('PLAN_FILE_RE: KW + number, with or without a space, PDF only', () => {
+  for (const ok of ['KW49.pdf', 'KW 49.pdf', 'kw7.PDF', 'KW 7 Abbau.pdf', 'KW49_v2.pdf']) assert.equal(PLAN_FILE_RE.test(ok), true, ok);
+  for (const no of ['KW49.xlsx', 'Rechnung KW49.pdf', 'KW.pdf', 'KW123.pdf', 'KWabc.pdf', 'logo.png']) assert.equal(PLAN_FILE_RE.test(no), false, no);
 });
-test('pickPlanPdfs: other sender, bad auth, too big, empty → nothing', () => {
-  assert.deepEqual(pickPlanPdfs(mk('evil@x.de', 'dkim=pass', [pdf]), ['max@x.de']), []);
-  assert.deepEqual(pickPlanPdfs(mk('max@x.de', 'dkim=fail', [pdf]), ['max@x.de']), []);
-  assert.deepEqual(pickPlanPdfs(mk('max@x.de', 'dkim=pass', [{ ...pdf, size: 11 * 1024 * 1024 }]), ['max@x.de']), []);
-  assert.deepEqual(pickPlanPdfs(mk('max@x.de', 'dkim=pass', [{ ...pdf, size: 0 }]), ['max@x.de']), []);
-  assert.deepEqual(pickPlanPdfs(mk('max@x.de', 'dkim=pass', [pdf]), []), []);
+test('planParts: only KW PDFs from nested parts, too big or empty ones skipped', () => {
+  const tree = { type: 'multipart/mixed', childNodes: [
+    { part: '1', type: 'text/plain', size: 300 },
+    { part: '2', type: 'application/pdf', size: 2000, dispositionParameters: { filename: 'KW 49.pdf' } },
+    { part: '3', type: 'multipart/related', childNodes: [{ part: '3.1', type: 'application/pdf', size: 900, parameters: { name: 'KW50.pdf' } }] },
+    { part: '4', type: 'application/pdf', size: 900, dispositionParameters: { filename: 'Angebot.pdf' } },
+    { part: '5', type: 'application/pdf', size: 20 * 1024 * 1024, dispositionParameters: { filename: 'KW51.pdf' } },
+    { part: '6', type: 'application/pdf', size: 0, dispositionParameters: { filename: 'KW52.pdf' } }
+  ] };
+  assert.deepEqual(planParts(tree), [{ part: '2', filename: 'KW 49.pdf', size: 2000 }, { part: '3.1', filename: 'KW50.pdf', size: 900 }]);
+  assert.deepEqual(planParts({ part: '1', type: 'application/pdf', size: 10, parameters: { name: 'KW1.pdf' } }), [{ part: '1', filename: 'KW1.pdf', size: 10 }]);
+  assert.deepEqual(planParts(null), []);
 });
 test('storagePath is stable, unique per attachment and path-safe', () => {
   const a = storagePath('<id@x>', 0, 'Wochenplan KW48 ../ä.pdf');

@@ -75,8 +75,8 @@ try {
 });
 
 // Mode selection & navigation
-var MODULE_TITLES = { stunden: 'Stundenzettel', protokoll: 'Protokoll', dashboard: 'Office Dashboard',
-  produkte: 'Produktdatenbank', ordner: 'Projektordner', wochenplan: 'Wochenplan', auftraege: 'Planen', admin: 'Admin' };
+var MODULE_TITLES = { stunden: 'Meine Stunden', protokoll: 'Protokoll', dashboard: 'Office Dashboard',
+  produkte: 'Produktdatenbank', ordner: 'Projektordner', wochenplan: 'Wochenplan', auftraege: 'Aufträge', admin: 'Admin', fahrten: 'Fahrten' };
 
 // The office dashboard is opened from two tiles; each shows one view ('prot' | 'work'). Admin settings: js/admin.js
 var DASH_VIEW_TITLES = { prot: 'Protokoll-Übersicht', work: 'Personal' };
@@ -93,6 +93,7 @@ function setDashView(view) {
   localStorage.setItem(DASH_VIEW_KEY, view);
   var topTitle = document.getElementById('topbar-title');
   if (topTitle && activeModule === 'dashboard') topTitle.textContent = moduleTitle('dashboard');
+  if (typeof navPaint === 'function') navPaint();
 }
 
 function selectMode(m, view) {
@@ -104,7 +105,7 @@ function selectMode(m, view) {
   if (loggedIn && !moduleAllowedForRole(m, userRole)) {
     showToast(userRole === 'Gast' ? 'Zugriff verweigert: Gastzugang nur für Produktdatenbank und Projektordner.'
       : m === 'protokoll' ? 'Zugriff verweigert: Nur für AL/PL.'
-      : m === 'auftraege' ? 'Zugriff verweigert: Planen ist für Planung, PL und Admin.'
+      : m === 'auftraege' ? 'Zugriff verweigert: Nur für PL/Admin.'
       : m === 'admin' ? 'Zugriff verweigert: Nur für Admins.'
       : 'Zugriff verweigert: Nur für AL/PL/Buchhaltung.');
     return;
@@ -132,7 +133,8 @@ function selectMode(m, view) {
   if (m === 'stunden') {
     document.getElementById('main-nav').style.display = 'flex';
     document.getElementById('prot-nav').style.display = 'none';
-    navigate('home');
+    // Hours come from the protocols: the module opens on the overview, typing in is the second tab (js/meine.js)
+    if (typeof openMeine === 'function') openMeine(); else navigate('home');
   } else if (m === 'protokoll') {
     document.getElementById('main-nav').style.display = 'none';
     document.getElementById('prot-nav').style.display = 'flex';
@@ -165,6 +167,12 @@ function selectMode(m, view) {
     navigate('wochenplan');
     // The plan needs the logged-in user; a module restored before login is initialised from handleSession
     if (typeof initWochenplan === 'function' && typeof currentUser !== 'undefined' && currentUser) initWochenplan();
+  } else if (m === 'fahrten') {
+    document.getElementById('main-nav').style.display = 'none';
+    var pn7 = document.getElementById('prot-nav');
+    if (pn7) pn7.style.display = 'none';
+    navigate('fahrten');
+    if (typeof renderFahrten === 'function' && loggedIn) renderFahrten();
   } else if (m === 'admin') {
     document.getElementById('main-nav').style.display = 'none';
     var pn6 = document.getElementById('prot-nav');
@@ -178,8 +186,9 @@ function selectMode(m, view) {
     if (pn5) pn5.style.display = 'none';
     navigate('auftraege');
     // Needs the session for the queries; a module restored before login is initialised from handleSession
-    if (typeof initPlanen === 'function' && typeof currentUser !== 'undefined' && currentUser) initPlanen();
+    if (typeof initAuftraege === 'function' && typeof currentUser !== 'undefined' && currentUser) initAuftraege();
   }
+  if (typeof navPaint === 'function') navPaint();
 }
 
 function exitToMenu() {
@@ -200,6 +209,7 @@ function exitToMenu() {
 
   updateTopBarSub();
   if (typeof renderHome === 'function') renderHome();
+  if (typeof navPaint === 'function') navPaint();
 }
 
 function navigate(page) {
@@ -241,7 +251,9 @@ function updateTopBarSub() {
   var sub = document.getElementById('top-bar-sub');
   if (!sub) return;
 
-  if (activeModule === 'stunden') {
+  if (activeModule === 'stunden' && document.getElementById('page-meine') && document.getElementById('page-meine').classList.contains('active')) {
+    sub.textContent = ''; // "Ich": the name is on the page
+  } else if (activeModule === 'stunden') {
     var name = (document.getElementById('inp-name') || {}).value || '';
     var val = (document.getElementById('inp-week') || {}).value || currentWeekVal();
     var parts = val.split('-W');
@@ -276,13 +288,6 @@ function optPaintTheme() {
   });
 }
 
-function cycleTheme() {
-  var idx = (THEMES.indexOf(currentTheme) + 1) % THEMES.length;
-  currentTheme = THEMES[idx];
-  localStorage.setItem('theme', currentTheme);
-  applyTheme(currentTheme);
-  optPaintTheme();
-}
 
 // Easter egg: monster mode
 var titleTapCount = 0;
@@ -301,6 +306,8 @@ function titleTap() {
       showToast('Monster Mode deaktiviert');
     }
     if (typeof calcTotal === 'function') calcTotal();
+    if (typeof renderHome === 'function') renderHome(); // „Dein Monat“ on Heute
+    if (typeof renderMeine === 'function' && document.getElementById('meine-body')) renderMeine();
     if (document.getElementById('page-history') && document.getElementById('page-history').classList.contains('active')) {
       renderHistory();
     }
@@ -310,12 +317,14 @@ function titleTap() {
 // The person's own Lohn from the Stammdaten (role_rates / hourly_rate_conni, js/formulas.js personPayRate); null = none
 function ownPayRate(dept) {
   var u = typeof currentUser !== 'undefined' ? currentUser : null;
-  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '') : null;
+  var r = u && typeof personPayRate === 'function' ? personPayRate(u, dept || '', typeof localDateStr === 'function' ? localDateStr() : null) : null;
   return r > 0 ? r : null;
 }
 
 // Stammdaten first; the wage typed in on this device only when the office has none on file
 function getDeptWage(dept) {
+  var u = typeof currentUser !== 'undefined' ? currentUser : null;
+  if (u && typeof isUnpaid === 'function' && isUnpaid(u, dept || '')) return 0; // Fest / Praktikum: hours only
   var own = ownPayRate(dept);
   if (own) return own;
   if (dept && deptWages[dept] > 0) return deptWages[dept];
@@ -340,6 +349,12 @@ function formatEuros(euros) {
     return '≈ ' + cans + ' <img src="icons/monsta_can.png" class="monster-icon" alt="Monster Can">';
   }
   return '≈ ' + euros.toFixed(2).replace('.', ',') + ' €';
+}
+
+// Rounded pay for Heute / Meine Stunden: "≈ 412 €", in Monster Mode the cans
+function payLabel(euros) {
+  if (monsterMode && euros > 0) return formatEuros(euros);
+  return '≈ ' + Math.round(euros || 0).toLocaleString('de-DE') + ' €';
 }
 
 // Init
@@ -619,12 +634,6 @@ function settingsApply() {
   }
 }
 
-// Kept for callers of the old "Schließen" button
-function saveSettingsModal() {
-  settingsApply();
-  closeSettingsModal(); 
-  showToast('Einstellungen gespeichert');
-}
 
 function renderSettingsDepts() {
   var l = document.getElementById('settings-dept-list'); if (!l) return;

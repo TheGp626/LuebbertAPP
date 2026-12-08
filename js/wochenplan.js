@@ -10,6 +10,7 @@ var WP_UPLOAD_ROLES = ['Admin', 'PL'];
 var WP_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 var WP_WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 var WP_AGENCY = ['Zenjob', 'ROCKiT'];
+var wpBadges = {};       // user id → plan_badges row { pay_levels, shifts }: Stufe + „Neu“ (empty before the migration)
 var wpUsers = [];        // app_users (also inactive, for names of old assignments)
 var wpAliases = {};      // alias (lowercase) → user id
 var wpWeeks = [];        // plan_weeks, newest first
@@ -64,10 +65,12 @@ function wpMyAssignment(s) {
   return me ? (s.plan_assignments || []).find(function(a) { return a.user_id === me; }) || null : null;
 }
 
-// Time column: real start time, else a word from the plan ("tagsüber"), else a dash
+// Time column: own start time from my plan note ("ab 17 Uhr"), else the shift's start time, else a word from the plan
+// ("tagsüber"), else a dash
 function wpTimeCol(s) {
   var lines = s.wann ? String(s.wann).split('\n') : [];
-  var w = planWhen(lines);
+  var w = planWhen(lines), mine = wpMyAssignment(s), own = mine && mine.note ? planWhen([mine.note]) : null;
+  if (own && own.time && own.prefix !== 'bis') return { big: own.time, small: own.end ? 'bis ' + own.end : (w.label || '') };
   if (w.time) return { big: (w.prefix === 'bis' ? 'bis ' : w.prefix === 'ab' ? 'ab ' : '') + w.time, small: w.label || (w.end ? 'bis ' + w.end : '') };
   var word = (lines[0] || '').split(':').slice(1).join(':').trim() || (lines[0] || '');
   return { big: word && word.length <= 11 ? word : '—', small: w.label || '', fuzzy: true };
@@ -134,18 +137,44 @@ function wpTeamLine(s) {
 }
 
 // Full details shown when a row is expanded
+// Stufe + „Neu“ of the people asked about into wpBadges (Jenni 03.12.2026); a failure just leaves the colours out
+async function wpLoadBadges(ids) {
+  ids = (ids || []).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    var r = await supabaseClient.rpc('plan_badges', { p_ids: ids });
+    ((r && !r.error && r.data) || []).forEach(function(b) { wpBadges[b.user_id] = b; });
+  } catch (e) { /* offline or before the migration */ }
+}
+
+// Team chip: dot in the Stufe colour and „Neu“; the legend below names the colours
+function wpChipBadge(uid, date) {
+  var bd = uid && typeof pnBadge === 'function' ? pnBadge(uid, date) : null;
+  if (!bd) return { pre: '', post: '' };
+  return { level: bd.level, pre: bd.level ? '<i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(bd.level) + '" title="' + escapeHtml(bd.level) + '" aria-hidden="true"></i>' : '',
+    post: (bd.level ? '<span class="sr-only"> (' + escapeHtml(bd.level) + ')</span>' : '') + (bd.neu ? '<span class="ord-pill ord-pill-new">Neu</span>' : '') };
+}
+function wpLegendHtml(levels) {
+  var shown = PAY_LEVELS.filter(function(l) { return levels.indexOf(l) !== -1; });
+  return shown.length ? '<div class="wp-legend" aria-hidden="true">' + shown.map(function(l) {
+    return '<span><i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(l) + '"></i>' + escapeHtml(l) + '</span>'; }).join('') + '</div>' : '';
+}
+
 function wpDetails(s) {
   var t = wpPeopleSummary(s), lines = function(x) { return x ? escapeHtml(x).replace(/\n/g, '<br>') : ''; };
+  var levels = [];
   var people = (s.plan_assignments || []).map(function(a) {
     var label = a.user_id ? (wpUserName(a.user_id) || a.name) : a.name, isMe = a.user_id && a.user_id === wpMe();
-    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + escapeHtml(label) +
+    var bd = wpChipBadge(a.user_id, s.date);
+    if (bd.level) levels.push(bd.level);
+    return '<span class="wp-chip' + (isMe ? ' wp-chip-me' : '') + '">' + bd.pre + escapeHtml(label) + bd.post +
       (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + escapeHtml(a.role) + '</span>' : '') +
       (a.note ? ' <span class="wp-chip-role">· ' + escapeHtml(a.note) + '</span>' : '') + '</span>';
   }).join('');
   var rest = wpWannRest(s), mat = planMaterialLines(s);
   return '<div class="wp-details">' +
     (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(escapeHtml).join('<br>') + '</div>' : '') +
-    (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + '</div>' : '') +
+    (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + wpLegendHtml(levels) + '</div>' : '') +
     (s.notes ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.truck + ' Fahrzeuge & Infos</div>' + lines(s.notes) + '</div>' : '') +
     (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + escapeHtml(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
     (mat.length ? '<div class="wp-d-block"><div class="wp-d-label">Material</div>' + mat.map(escapeHtml).join('<br>') + '</div>' : '') +
@@ -162,13 +191,14 @@ function wpProtButton(s, cls) {
 // Fahrer slot only with the "Kann Fahrer" switch, MA/Zenjob/ROCKiT/other slots for everyone
 function wpSlotFits(role, who) {
   who = who || {};
-  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(who.role) !== -1;
+  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(who.role) !== -1 || (who.functions || []).indexOf('AL') !== -1; // or the function AL
   if (role === 'Fahrer') return !!who.canDrive;
   return true;
 }
 
 function wpWho() {
-  return { role: typeof userRole !== 'undefined' ? userRole : null, canDrive: !!window.currentUserCanDrive };
+  return { role: typeof userRole !== 'undefined' ? userRole : null, canDrive: !!window.currentUserCanDrive,
+    functions: typeof personFunctions === 'function' && typeof currentUser !== 'undefined' && currentUser ? personFunctions({ id: currentUser.id }) : [] };
 }
 
 function wpCanApply(s, me, today, who) {
@@ -536,9 +566,10 @@ function wpHero(s) {
       (addr ? '<div class="wp-sub">' + WP_ICON.pin + ' ' + escapeHtml(addr) + '</div>' : '') +
       wpTeamLine(s) +
       (s.ap ? '<div class="wp-sub">PL ' + escapeHtml(s.ap) + '</div>' : '') +
+      (typeof voBlockHtml === 'function' ? voBlockHtml(s) : (typeof mcButtonHtml === 'function' ? mcButtonHtml(s, 'wp-prot-wide') : '')) +
       '<div class="wp-more">Details ' + WP_ICON.chevron + '</div>' +
       wpDetails(s) +
-      wpProtButton(s, 'primary wp-prot-wide') + (typeof mcButtonHtml === 'function' ? mcButtonHtml(s, 'wp-prot-wide') : '') +
+      wpProtButton(s, 'primary wp-prot-wide') +
       wpCancelBlock(s) +
     '</div>';
 }
@@ -563,6 +594,7 @@ async function initWochenplan() {
     return;
   }
   wpUsers = (u.data || []).slice().sort(function(x, y) { return (x.full_name || '').localeCompare(y.full_name || ''); });
+  await wpLoadBadges(wpUsers.filter(function(x) { return x.is_active !== false; }).map(function(x) { return x.id; }));
   wpAliases = {};
   // Same normalisation as planMatchPerson (older entries were saved with a trailing dot)
   (a.data || []).forEach(function(r) { wpAliases[planAliasKey(r.alias)] = r.user_id; });
@@ -622,10 +654,12 @@ function wpSetView(v) {
   var mode = wpAvailMode(), availTab = document.getElementById('wp-tab-avail');
   if (availTab) availTab.hidden = !(mode.own || mode.grid);
   if (v === 'avail' && !(mode.own || mode.grid)) v = 'mine';
-  // The Besetzungsplaner moved to its own tab PLANEN (planen.js)
-  if (v === 'plan') v = 'mine'; // a view remembered from before the move
+  // Besetzungsplaner (planer.js): planners and PLs only, and only once its tables exist
+  var planOk = typeof plTabVisible === 'function' && plTabVisible(), planTab = document.getElementById('wp-tab-plan');
+  if (planTab) planTab.hidden = !planOk;
+  if (v === 'plan' && !planOk) v = 'mine';
   wpView = v;
-  ['mine', 'all', 'avail'].forEach(function(t) {
+  ['mine', 'all', 'avail', 'plan'].forEach(function(t) {
     var b = document.getElementById('wp-tab-' + t);
     if (!b) return;
     b.classList.toggle('active', v === t);
@@ -633,7 +667,7 @@ function wpSetView(v) {
   });
   document.getElementById('wp-week-nav').style.display = v === 'all' ? 'flex' : 'none';
   document.getElementById('wp-days').style.display = v === 'all' ? 'flex' : 'none';
-  if (v === 'mine') wpRenderMine(); else if (v === 'avail') wpRenderAvail(); else wpRenderWeek();
+  if (v === 'mine') wpRenderMine(); else if (v === 'avail') wpRenderAvail(); else if (v === 'plan') initPlanen(); else wpRenderWeek();
 }
 
 // Verfügbarkeit tab: own calendar (unlocked people) and/or the planner grid
@@ -919,7 +953,7 @@ function wpStartProtokoll(shiftId) {
   });
 }
 
-// Aufträge (order_slots): "Ich kann" on phases from the Auftragsbestätigungen; PL accepts in auftraege.js
+// Aufträge (order_slots): "Ich kann" on phases from the Auftragsbestätigungen; the planner decides in "Planen" (planer.js)
 var _wpSlots = null; // last order_slots() result; null = not loaded / failed
 
 async function wpLoadSlots() {
@@ -1047,6 +1081,28 @@ async function wpInboxMark(id, status) {
 async function wpInboxDiscard(id) {
   if (!confirm('Diesen Plan aus dem Postfach verwerfen?')) return;
   if (await wpInboxMark(id, 'verworfen')) await wpRenderInbox(); else showToast('Nicht verworfen. Prüf deine Verbindung.', 'danger');
+}
+
+// One upload button for both ways a week gets filled: an Auftragsbestätigung (its Aufbau/Abbau land in "Planen" with
+// the MA number) or a finished plan PDF (Daniel's Excel export). Both end up as the same plan entries.
+function wpUploadMenu() {
+  if (!wpCanUpload()) { showToast('Nur PL und Admin können hochladen.', 'danger'); return; }
+  openUiMenu([
+    { label: 'Auftragsbestätigung – neuer Auftrag', action: 'wpUploadAb' },
+    { label: 'Fertiger Wochenplan (PDF)', action: 'wpPickFile' }
+  ]);
+}
+
+// The Auftrag gets its project folder like before (the PDF is kept there, AL and MA come out of it);
+// after saving, the Wochenplan reloads so its phases show up in "Planen" and for the crew's "Ich kann"
+async function wpUploadAb() {
+  if (typeof openOrdnerForm !== 'function') return;
+  window.ordnerFormFromPlan = true;
+  await openOrdnerForm();
+  var title = document.getElementById('ordner-form-title');
+  if (title) title.textContent = 'Neuer Auftrag';
+  var form = document.getElementById('ordner-form');
+  if (form) form.classList.add('ordner-from-plan'); // PDF first: it fills name, Einsätze, AL and MA
 }
 
 function wpPickFile() {

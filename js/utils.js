@@ -68,6 +68,23 @@ function weekLabelFromVal(val) {
   return 'KW ' + parseInt(parts[1]) + '  ·  ' + fmtDateFull(mon) + ' – ' + fmtDateFull(sun);
 }
 
+// Check-in time („Ich bin da / Ich gehe“) as the protocol takes it: device clock, rounded to 15 minutes
+// (nearest, or down with down = true)
+function quarterTime(iso, down) {
+  var d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return '';
+  var m = (down ? Math.floor : Math.round)((d.getHours() * 60 + d.getMinutes()) / 15) * 15 % 1440;
+  return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
+}
+
+// „Ich bin da“ → start for the protocol: rounded down to 15 min, never before the planned start 'HH:MM'
+// (start 21:00: 21:08 → 21:00, 20:59 → 21:00, 21:20 → 21:15). Over midnight: up to 12 h early counts as early.
+function checkinStart(iso, planStart) {
+  var t = quarterTime(iso, true), p = timeToMins(planStart);
+  if (!t || p === null) return t;
+  return (timeToMins(t) - p + 1440) % 1440 > 720 ? ('0' + Math.floor(p / 60)).slice(-2) + ':' + ('0' + p % 60).slice(-2) : t;
+}
+
 function timeToMins(t) {
   if (!t) return null;
   var p = t.split(':'); 
@@ -139,7 +156,15 @@ function parseDayDate(dd) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-// Net hours of one shift entry incl. the 3h minimum billing floor
+// Paid minutes of each shift of one day ([{ von, bis, pause }]) with the 3 h day logic (formulas.js dayPaidMins), same order
+function dayShiftMins(shifts) {
+  return dayPaidMins((shifts || []).map(function(sh) { return { start: sh.von, end: sh.bis, pause: sh.pause }; }), dayMinOpts()).paid;
+}
+function sumMins(arr) {
+  return arr.reduce(function(a, m) { return a + m; }, 0);
+}
+
+// Net hours of one shift entry incl. the 3h minimum billing floor (one shift alone; a whole day: dayShiftMins)
 function shiftNetHours(sh) {
   var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
   if (v === null || b === null) return 0;
@@ -183,6 +208,11 @@ function showToast(msg, type, onTap) {
   t.classList.add('show');
   if (t._toastTimer) clearTimeout(t._toastTimer);
   t._toastTimer = setTimeout(hide, onTap ? 6000 : 2200);
+}
+
+// 1234.5 → "1.234,50 €"
+function fmtEuro(n) {
+  return (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 }
 
 function escapeHtml(str) {
@@ -404,5 +434,5 @@ function pdfPatch(doc) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { escapeHtml: escapeHtml };
+  module.exports = { escapeHtml: escapeHtml, fmtEuro: fmtEuro };
 }

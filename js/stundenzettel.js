@@ -451,15 +451,7 @@ async function fetchShiftsNow() {
       mergeLocalShiftExtras(weekObj, oldEntries);
 
       var wTotal = 0;
-      weekObj.days.forEach(function(dd) {
-        dd.shifts.forEach(function(sh) {
-          var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause)||0;
-          var effB = (b<v) ? b+1440 : b;
-          if (v!==null && b!==null && effB>v) {
-            wTotal += Math.max(180, effB - v - p) / 60;
-          }
-        });
-      });
+      weekObj.days.forEach(function(dd) { wTotal += sumMins(dayShiftMins(dd.shifts)) / 60; });
       weekObj.total = wTotal % 1 === 0 ? wTotal.toFixed(0) : wTotal.toFixed(2);
 
       // Split by dept and save separate cards (same as saveWeek())
@@ -650,6 +642,39 @@ function renderWeekStrip() {
       strip.appendChild(tile);
     })(i);
   }
+  _stundenPlanned = [];
+  _stundenMonIso = localDateStr(mon);
+  stundenMarkTiles();
+  stundenLoadPlanned(_stundenMonIso);
+}
+
+// Werkstatt: today and the days with an own plan shift are marked in the strip, so a missing day stands out
+var _stundenPlanned = [], _stundenMonIso = null;
+function stundenTileExtra(i) {
+  var today = localDateStr(), d = _stundenMonIso && typeof heuteAddDays === 'function' ? heuteAddDays(_stundenMonIso, i) : null;
+  return (d === today ? ' w-today' : '') + (_stundenPlanned[i] ? ' w-planned' : '');
+}
+function stundenMarkTiles() {
+  for (var i = 0; i < 7; i++) {
+    var t = document.getElementById('dayw-' + i);
+    if (!t) continue;
+    t.classList.remove('w-today', 'w-planned');
+    stundenTileExtra(i).trim().split(' ').filter(Boolean).forEach(function(c) { t.classList.add(c); });
+    if (_stundenPlanned[i]) t.setAttribute('title', 'Laut Plan im Einsatz'); else t.removeAttribute('title');
+  }
+}
+// Offline or failed: no plan marks, never an error
+async function stundenLoadPlanned(monIso) {
+  var me = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+  if (!me || typeof supabaseClient === 'undefined' || typeof heuteWeekStrip !== 'function') return;
+  var res;
+  try {
+    res = await supabaseClient.from('plan_assignments').select('shift:plan_shifts!inner(date)').eq('user_id', me)
+      .gte('shift.date', monIso).lte('shift.date', heuteAddDays(monIso, 6));
+  } catch (e) { return; }
+  if (res.error || monIso !== _stundenMonIso || !currentUser || currentUser.id !== me) return;
+  _stundenPlanned = heuteWeekStrip(monIso, (res.data || []).map(function(r) { return r.shift && r.shift.date; })).map(function(x) { return x.has; });
+  stundenMarkTiles();
 }
 
 function selectDay(i) {
@@ -670,19 +695,15 @@ function selectDay(i) {
 function updateBubble(dayIdx) {
   var bubble = document.getElementById('bubble-' + dayIdx);
   if (!bubble) return;
-  var totalMins = 0, shifts = [], signed = 0;
+  var shifts = [], signed = 0;
   for (var s = 0; s < (shiftCounts[dayIdx] || 1); s++) {
-    var data = getShiftData(dayIdx, s);
-    shifts.push(data);
+    shifts.push(getShiftData(dayIdx, s));
     if (shownSig(dayIdx + '-' + s)) signed++;
-    var von = timeToMins(data.von), bis = timeToMins(data.bis);
-    var pause = parseInt(data.pause) || 0;
-    var effB = (bis < von) ? bis + 1440 : bis;
-    if (von !== null && bis !== null && effB > von) totalMins += Math.max(180, effB - von - pause);
   }
+  var totalMins = sumMins(dayShiftMins(shifts));
   var status = dayStatus(shifts, signed);
   var tile = document.getElementById('dayw-' + dayIdx);
-  if (tile) tile.className = 'ui-day' + (activeDayIdx === dayIdx ? ' ui-day-active' : '') + (status !== 'empty' ? ' ui-dot-' + status : '');
+  if (tile) tile.className = 'ui-day' + (activeDayIdx === dayIdx ? ' ui-day-active' : '') + (status !== 'empty' ? ' ui-dot-' + status : '') + stundenTileExtra(dayIdx);
   if (totalMins > 0) {
     var h = totalMins / 60;
     bubble.textContent = h % 1 === 0 ? h.toFixed(0) : h.toFixed(1).replace('.', ',');
@@ -792,18 +813,19 @@ function removeShift(dayIdx, shiftIdx) {
 }
 
 // Calc
-// "7,5 h netto · 30 min Pause"; same rules as the day tiles (minimum 3 h, over midnight). '' while Von/Bis is missing
-function shiftSummaryLine(von, bis, pauseMins) {
+// "7,5 h netto · 30 min Pause"; same rules as the day tiles (minimum 3 h, over midnight). '' while Von/Bis is missing.
+// paidMins: the shift's share of the day (dayShiftMins); without it the shift counts alone
+function shiftSummaryLine(von, bis, pauseMins, paidMins) {
   var v = timeToMins(von), b = timeToMins(bis);
   if (v === null || b === null) return '';
   var effB = b < v ? b + 1440 : b;
   if (effB <= v) return '';
-  var pause = parseInt(pauseMins) || 0, h = Math.max(180, effB - v - pause) / 60;
+  var pause = parseInt(pauseMins) || 0, h = (paidMins != null ? paidMins : Math.max(180, effB - v - pause)) / 60;
   return (h % 1 === 0 ? h.toFixed(0) : h.toFixed(1).replace('.', ',')) + ' h netto' + (pause > 0 ? ' · ' + pause + ' min Pause' : '');
 }
 
 function calcDay(dayIdx) {
-  var totalMins = 0;
+  var rows = [];
   for (var s = 0; s < (shiftCounts[dayIdx] || 1); s++) {
     var vonEl = document.getElementById('von-' + dayIdx + '-' + s), bisEl = document.getElementById('bis-' + dayIdx + '-' + s);
     var badge = document.getElementById('pbadge-' + dayIdx + '-' + s), pauseEl = document.getElementById('pause-' + dayIdx + '-' + s);
@@ -811,15 +833,17 @@ function calcDay(dayIdx) {
     var von = timeToMins(vonEl.value), bis = timeToMins(bisEl.value);
     var effB = (bis < von) ? bis + 1440 : bis;
     if (von !== null && bis !== null && effB > von) {
-      var raw = effB - von, pause = autoPause(raw, ownIsMinor()), net = Math.max(180, raw - pause);
+      var pause = autoPause(effB - von, ownIsMinor());
       if (pauseEl) pauseEl.value = pause;
-      if (badge) badge.textContent = shiftSummaryLine(vonEl.value, bisEl.value, pause);
-      totalMins += net;
+      rows.push({ von: vonEl.value, bis: bisEl.value, pause: pause, badge: badge });
     } else {
       if (pauseEl) pauseEl.value = 0;
       if (badge) badge.textContent = 'Von und Bis eintragen – die Pause wird automatisch berechnet';
     }
   }
+  // Badges only once the whole day is known: a second short shift shares the day's 3 h minimum
+  var paid = dayShiftMins(rows);
+  rows.forEach(function(r, i) { if (r.badge) r.badge.textContent = shiftSummaryLine(r.von, r.bis, r.pause, paid[i]); });
   updateBubble(dayIdx);
   calcTotal();
 }
@@ -828,17 +852,15 @@ function calcTotal() {
   var total = 0;
   var byDept = {};
   for (var i = 0; i < DAYS.length; i++) {
-    for (var s = 0; s < (shiftCounts[i] || 1); s++) {
-      var data = getShiftData(i, s);
-      var von = timeToMins(data.von), bis = timeToMins(data.bis), pause = parseInt(data.pause) || 0;
-      var effB = (bis < von) ? bis + 1440 : bis;
-      if (von !== null && bis !== null && effB > von) {
-        var hrs = Math.max(180, effB - von - pause) / 60;
-        total += hrs;
-        var d = data.dept || selectedAbt;
-        byDept[d] = (byDept[d] || 0) + hrs;
-      }
-    }
+    var dayData = [];
+    for (var s = 0; s < (shiftCounts[i] || 1); s++) dayData.push(getShiftData(i, s));
+    var paid = dayShiftMins(dayData);
+    dayData.forEach(function(data, k) {
+      if (!paid[k]) return;
+      var hrs = paid[k] / 60, d = data.dept || selectedAbt;
+      total += hrs;
+      byDept[d] = (byDept[d] || 0) + hrs;
+    });
   }
   var t = document.getElementById('total-hours');
   if (t) t.textContent = total % 1 === 0 ? total.toFixed(0) : total.toFixed(2);
@@ -975,15 +997,6 @@ function updateShiftLockState(key) {
   if (!isNaN(dayIdx)) updateBubble(dayIdx);
 }
 
-function redrawSigModalFromState() {
-  var key = sigModalState.key; if (!key) return;
-  var pad = initSigModalCanvas();
-  var data = (key === 'prot') ? (typeof protState !== 'undefined' ? protState.signature : null) : shiftSigData[key];
-  if (data) {
-    var img = new Image(); img.onload = function () { pad.ctx.drawImage(img, 0, 0, pad.w, pad.h); };
-    img.src = data;
-  }
-}
 function clearShiftSig(d, s) {
   if (isShiftLocked(d, s)) { showToast('🔒 Bereits abgezeichnet – nur AL/PL können das ändern.'); return; }
   var key = d + '-' + s; shiftSigData[key] = null; redrawShiftSig(key);
@@ -999,9 +1012,9 @@ function weekBillingSplit(w) {
     var d = parseDayDate(dd);
     if (!d) return;
     var shifts = dd.shifts || [dd]; // legacy single-shift day format
-    var hrs = 0, eur = 0;
-    shifts.forEach(function (sh) {
-      var h = shiftNetHours(sh);
+    var hrs = 0, eur = 0, paid = dayShiftMins(shifts);
+    shifts.forEach(function (sh, k) {
+      var h = paid[k] / 60;
       hrs += h;
       eur += h * (getDeptWage(editorDept(sh.dept || w.abt)) || 0); // pay at the device's wage per department
     });
@@ -1098,7 +1111,7 @@ function renderHistoryChart() {
   if (historyChart) historyChart.destroy();
   // Colours from the theme tokens so the chart follows light/dark
   var css = getComputedStyle(document.documentElement);
-  var accent = (css.getPropertyValue('--accent') || '#185FA5').trim(), muted = (css.getPropertyValue('--text2') || '#888').trim();
+  var accent = (css.getPropertyValue('--accent') || '#5bb4ca').trim(), muted = (css.getPropertyValue('--text2') || '#888').trim();
   historyChart = new Chart(ctx, {
     type: 'bar', data: { labels: labels, datasets: [{ label: 'Wochenstunden', data: data, backgroundColor: accent, borderRadius: 6, maxBarThickness: 28 }] },
     options: { responsive: true, maintainAspectRatio: false,
@@ -1253,14 +1266,15 @@ function collectData() {
   return { name: document.getElementById('inp-name').value || '', abt: used.length === 1 ? used[0] : selectedAbt, weekStart: v, weekLabel: weekLabelFromVal(v), days: days, total: document.getElementById('total-hours').textContent, saved: new Date().toISOString(), depts: used };
 }
 
-// Days (index 0 = Monday) with a filled shift dated after tomorrow. Hours are entered once worked: a shift typed into a
-// future week by mistake was never replaced by the AL's protocol (other day) and counted twice.
-function szFutureDayIdx(mon, days, today) {
-  var limit = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+// Days (index 0 = Monday) with a filled own shift after today. Hours are entered up to today, never ahead. The server enforces the same (shifts_self_entry_guard); Admin, PL and Buchhaltung are exempt there and
+// here. Protocol shifts are not own entries.
+var SZ_LOCK_FREE_ROLES = ['Admin', 'PL', 'Buchhaltung'];
+function szFutureDayIdx(mon, days, now) {
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   return (days || []).map(function(dd, i) {
     var day = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i).getTime();
-    var filled = (dd.shifts || []).some(function(sh) { return sh.von && sh.bis; });
-    return filled && day > limit ? i : -1;
+    var filled = (dd.shifts || []).some(function(sh) { return sh.von && sh.bis && !sh.isProtocol; });
+    return filled && day > today ? i : -1;
   }).filter(function(i) { return i >= 0; });
 }
 
@@ -1268,9 +1282,10 @@ async function saveWeek() {
   if (typeof breadcrumb === 'function') breadcrumb('save:stundenzettel');
   if (!szStoreKey()) { showToast('Bitte zuerst anmelden'); return; }
   var d = collectData(); if (!d.name) { showToast('Bitte Namen eingeben'); return; }
-  var future = szFutureDayIdx(getMondayFromWeekVal(d.weekStart), d.days, new Date());
+  var lockFree = typeof userRole !== 'undefined' && SZ_LOCK_FREE_ROLES.indexOf(userRole) !== -1;
+  var future = lockFree ? [] : szFutureDayIdx(getMondayFromWeekVal(d.weekStart), d.days, new Date());
   if (future.length) {
-    showToast('Schichten erst eintragen, wenn sie gearbeitet sind (' + future.map(function(i) { return d.days[i].day + ' ' + d.days[i].date; }).join(', ') + '). Falsche Woche?', 'danger');
+    showToast('Nur bis heute nachtragen, zukünftige Zeiten trägt die AL im Protokoll ein (' + future.map(function(i) { return d.days[i].day + ' ' + d.days[i].date; }).join(', ') + ').', 'danger');
     return;
   }
 
@@ -1435,7 +1450,8 @@ async function syncWeekNow(data, quiet) {
   } catch(e) {
     // The local week keeps its 'unsynced' flag → the history sync won't overwrite it; it is retried in the background
     console.error("Week Sync Error:", e);
-    if (!quiet) showToast('Server-Sync fehlgeschlagen – Woche ist nur lokal gespeichert und wird später erneut übertragen.');
+    // The server's lock (shifts_self_entry_guard) answers 23514 with a sentence meant for the person
+    if (!quiet) showToast(e && e.code === '23514' && e.message ? e.message : 'Server-Sync fehlgeschlagen – Woche ist nur lokal gespeichert und wird später erneut übertragen.', e && e.code === '23514' ? 'danger' : undefined);
   }
 }
 
@@ -1551,14 +1567,9 @@ function splitWeekByDepts(w) {
       return { day: dd.day, date: dd.date, isoDate: dd.isoDate,
         shifts: (dd.shifts || []).filter(function(sh) { return editorDept(sh.dept || w.abt) === dept && sh.von && sh.bis; }) };
     });
+    // Each department card is its own Stundenzettel: the day logic runs on the card's shifts (same as its PDF rows)
     var deptMins = 0;
-    filteredDays.forEach(function(dd) {
-      dd.shifts.forEach(function(sh) {
-        var v = timeToMins(sh.von), b = timeToMins(sh.bis), p = parseInt(sh.pause) || 0;
-        var effB = (b < v) ? b + 1440 : b;
-        if (v !== null && b !== null && effB > v) deptMins += Math.max(180, effB - v - p);
-      });
-    });
+    filteredDays.forEach(function(dd) { deptMins += sumMins(dayShiftMins(dd.shifts)); });
     var deptTotal = deptMins / 60;
     return Object.assign({}, w, { abt: dept, days: filteredDays, total: deptTotal % 1 === 0 ? deptTotal.toFixed(0) : deptTotal.toFixed(2) });
   });
@@ -1620,7 +1631,7 @@ async function exportMonthlyPDF(mKey) {
       return;
     }
     var hours = 0;
-    fDays.forEach(function (dd) { dd.shifts.forEach(function (sh) { hours += shiftNetHours(sh); }); });
+    fDays.forEach(function (dd) { hours += sumMins(dayShiftMins(dd.shifts)) / 60; });
     if (hours <= 0) return;
     monthW.push(Object.assign({}, w, { days: fDays, total: hours % 1 === 0 ? hours.toFixed(0) : hours.toFixed(2) }));
     mTot += hours;
@@ -1655,7 +1666,7 @@ async function exportMonthlyPDF(mKey) {
       if (pi === 0) doc.text('KW ' + parseInt(w.weekStart.split('-W')[1]), colKW + 3, y + 6.5);
       doc.setFont('helvetica', 'normal');
       if (pi === 0) { var rangeLabel = (w.weekLabel || '').split('·'); doc.text((rangeLabel[1] || rangeLabel[0] || '').trim(), colZR, y + 6.5); }
-      doc.text(pw.abt || '—', colAbt, y + 6.5);
+      doc.text(editorDept(pw.abt) || '—', colAbt, y + 6.5); // "AL Midijob" → "AL", as in split weeks
       doc.setFont('helvetica', 'bold'); doc.text(pw.total + ' h', colSt, y + 6.5);
       doc.setDrawColor(220); doc.line(ml, y + 10, ml + cw, y + 10);
       y += 10; rowIdx++;
@@ -1681,6 +1692,14 @@ async function exportMonthlyPDF(mKey) {
   doc.save(fN); showToast('📄 Monats-PDF gespeichert!');
 }
 
+// A page is one department: the person's pay for that function (MA / AL can differ), else the general rate; 0 = hours only
+function pdfPageRate(data) {
+  var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+  var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
+  var rDay = ((data.days || []).filter(function(dd) { return dd.isoDate; }).pop() || {}).isoDate || null; // the week's level (from 2027)
+  return rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos, rDay)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
+}
+
 function drawPDFContent(doc, data, ml, cw) {
   if (typeof LOGO_BASE64 !== 'undefined') {
     try {
@@ -1691,7 +1710,7 @@ function drawPDFContent(doc, data, ml, cw) {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Stundennachweis', ml, 20);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(120); doc.text('Lübbert Event Interiors', ml, 26); doc.setTextColor(0);
   doc.setFontSize(10); doc.text('Name:', ml, 38); doc.setFont('helvetica', 'bold'); doc.text(data.name || '—', ml + 18, 38);
-  doc.setFont('helvetica', 'normal'); doc.text('Abteilung:', ml + 80, 38); doc.setFont('helvetica', 'bold'); doc.text(data.abt, ml + 103, 38);
+  doc.setFont('helvetica', 'normal'); doc.text('Abteilung:', ml + 80, 38); doc.setFont('helvetica', 'bold'); doc.text(editorDept(data.abt) || '—', ml + 103, 38);
   doc.setFont('helvetica', 'normal'); doc.text('Woche:', ml, 46); doc.setFont('helvetica', 'bold'); doc.text(data.weekLabel, ml + 18, 46);
   // cols: Tag/Datum | Einsatzort | Abteilung | Von–Bis | Pause | Std | Name AL | Unterschrift AL
   var y = 56, cols = [32, 28, 18, 22, 11, 9, 14, 36], hd = ['Tag / Datum', 'Einsatzort', 'Abteilung', 'Von–Bis', 'Pause', 'Std', 'Name AL', 'Unterschrift AL'];
@@ -1702,7 +1721,7 @@ function drawPDFContent(doc, data, ml, cw) {
   data.days.forEach(function (dd, idx) {
     // legacy entries stored the shift inline on the day object instead of a shifts array
     var actS = (dd.shifts || [dd]).filter(function (sh) { return sh.von && sh.bis; }); if (!actS.length) return;
-    var dRows = actS.length;
+    var dRows = actS.length, dPaid = dayShiftMins(actS);
     if (y + dRows * 10 > 268) { doc.addPage(); y = 20; doc.setFillColor(30, 30, 28); doc.rect(ml, y, cw, 8, 'F'); doc.setTextColor(255); doc.setFontSize(8); doc.setFont('helvetica', 'bold'); var hcx = ml + 2; hd.forEach(function (h, i) { doc.text(h, hcx, y + 5.5); hcx += cols[i]; }); doc.setTextColor(0); y += 8; }
     for (var r = 0; r < dRows; r++) {
       if (idx % 2 === 0) { doc.setFillColor(248, 248, 246); doc.rect(ml, y, cw, 10, 'F'); }
@@ -1715,9 +1734,7 @@ function drawPDFContent(doc, data, ml, cw) {
       doc.text(truncatePdf(doc, deptDisp, cols[2] - 2), cx, y + 5.5); cx += cols[2];
       doc.text(actS[r].von + '–' + actS[r].bis, cx, y + 5.5); cx += cols[3];
       doc.text(parseInt(actS[r].pause) > 0 ? actS[r].pause + 'm' : '—', cx, y + 5.5); cx += cols[4];
-      var sv = timeToMins(actS[r].von), sb = timeToMins(actS[r].bis), sp = parseInt(actS[r].pause) || 0;
-      var seffB = (sb < sv) ? sb + 1440 : sb;
-      var shNet = (sv !== null && sb !== null && seffB > sv) ? Math.max(3, (seffB - sv - sp) / 60) : 0;
+      var shNet = dPaid[r] / 60;
       var shStr = shNet % 1 === 0 ? shNet.toFixed(0) : shNet.toFixed(2);
       doc.setFont('helvetica', 'bold'); doc.text(shNet > 0 ? shStr + 'h' : '—', cx, y + 5.5);
       cx += cols[5]; doc.setFont('helvetica', 'normal');
@@ -1728,9 +1745,7 @@ function drawPDFContent(doc, data, ml, cw) {
   });
   y += 8; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Gesamtstunden:', ml, y); doc.setTextColor(24, 95, 165); doc.text(data.total + ' h', ml + 38, y);
   doc.setTextColor(0);
-  // A page is one department: the person's pay for that function (MA / AL can differ), else the general rate
-  var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
-  var rateC = (rUser && data.abt && personPayRate(rUser, shiftSyncRole(data.abt, rUser.employment_type))) || window.currentUserRateConni || 0;
+  var rateC = pdfPageRate(data);
   if (rateC > 0 && parseFloat(data.total) > 0) {
     var earnings = (parseFloat(data.total) * rateC).toFixed(2).replace('.', ',');
     y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(10);

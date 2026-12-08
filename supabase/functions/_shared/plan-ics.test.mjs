@@ -15,6 +15,8 @@ const shift = (o) => ({
 });
 const fixtures = {
   'normal time': [shift({})],
+  'own time from my note': [shift({ wann: ['Vorbau: 14 Uhr', 'Schnellumbau Team: 17:00 Uhr'], plan_assignments: [{ user_id: ME, role: 'MA', note: 'BAR PL 1, ab 17 Uhr' }] })],
+  'own end from my note': [shift({ wann: ['Aufbau: 9 Uhr'], plan_assignments: [{ user_id: ME, role: 'MA', note: 'bis 13 Uhr' }] })],
   'single time': [shift({ wann: ['Abbau: 17 Uhr'] })],
   'end time past midnight': [shift({ wann: ['Abbau: 22 - 2 Uhr'] })],
   'night before 04:00': [shift({ wann: ['Abbau: 0.30 Uhr'] })],
@@ -43,7 +45,7 @@ test('planIcs matches the browser parser', () => {
 
 test('planIcs: subscribers get a refresh hint', () => {
   const ics = planIcs([shift({})], ME, STAMP);
-  assert.match(ics, /X-WR-CALNAME:Lübbert Schichten\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\nX-PUBLISHED-TTL:PT1H\r\n/);
+  assert.match(ics, /X-WR-CALNAME:Lübbert Schichten\r\nX-WR-TIMEZONE:Europe\/Berlin\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\nX-PUBLISHED-TTL:PT1H\r\n/);
 });
 
 test('planIcs: long lines are folded to 75 bytes', () => {

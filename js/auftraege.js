@@ -47,7 +47,9 @@ function ordJobs(files, parsedByFileId) {
     var p = parsedByFileId[f.id];
     if (!p) return;
     (p.jobs || []).forEach(function(j) {
-      best[j.jobNo] = { job: j, file: f, folderName: (f.project_folders && f.project_folders.name) || '', project: p.project || '', title: p.title || '' };
+      // An Auftragsbestätigung knows more (AL, contacts): a Lieferschein of the same job never replaces it
+      if (p.kind === 'lieferschein' && best[j.jobNo] && best[j.jobNo].kind !== 'lieferschein') return;
+      best[j.jobNo] = { kind: p.kind || 'ab', job: j, file: f, folderName: (f.project_folders && f.project_folders.name) || '', project: p.project || '', title: p.title || '' };
     });
   });
   return Object.keys(best).map(function(k) { return best[k]; })
@@ -273,7 +275,7 @@ function ordSlotHtml(x, phase) {
     (requests ? '<div class="ord-label">Meldungen' + (open.length ? ' · ' + open.length + ' neu' : '') + '</div><ul class="ord-reqs">' + requests + '</ul>'
       : needed > taken.length && ordCanDecide() ? '<div class="ord-slot-sub">Noch keine Meldungen.</div>' : '') +
     (needed > taken.length && ordCanDecide() && date >= localDateStr() ? '<button type="button" class="ord-textbtn" onclick="ordAskPick(\'order\', \'' + jobArg + '\', \'' + phase + '\', \'' +
-      jsAttrArg([ordDay(date) + (x.job[phase].start ? ' ' + x.job[phase].start.slice(11, 16) : ''), ordVenueLabel(x.title), ORD_PHASE[phase]].filter(Boolean).join(' · ')) + '\')">Jemanden fragen</button>' : '') +
+      jsAttrArg([ordDay(date) + (x.job[phase].start ? ' ' + x.job[phase].start.slice(11, 16) : ''), ordVenueLabel(x.title), ORD_PHASE[phase]].filter(Boolean).join(' · ')) + '\', ' + !!ordPhaseNight(x.job[phase]) + ')">Jemanden fragen</button>' : '') +
     (extra.length ? '<div class="ord-slot-sub">Angenommen über Auftrag: ' + extra.map(function(a) { return escapeHtml(ordName(a.user_id)); }).join(', ') + ' – Daniel Bescheid geben, damit er sie einplant.</div>' : '') +
   '</section>';
 }
@@ -425,7 +427,7 @@ async function ordLoadCtx() {
     supabaseClient.from('order_plan_links').select('job_no, phase, plan_date, plan_key'),
     supabaseClient.from('plan_shifts').select('id, week_id, date, key, venue, location, title, wann, open_slots, plan_assignments(user_id, name, role)').gte('date', ordPlanFrom),
     supabaseClient.from('availability').select('user_id, day, level').gte('day', today),
-    supabaseClient.from('app_users').select('id, full_name, role, is_active, availability_enabled, can_drive'),
+    supabaseClient.from('app_users').select('id, full_name, role, is_active, availability_enabled, can_drive, paused_until'),
     supabaseClient.from('plan_shift_interest').select('*'),
     supabaseClient.rpc('order_slots'), // accepted ids for everyone (security definer)
     typeof mitLoadPhotos === 'function' ? mitLoadPhotos() : null // Profilbilder (never throws)
@@ -475,7 +477,7 @@ function ordInbox(jobs, today) {
   (_ordCtx.interest || []).forEach(function(r) {
     var p = _ordCtx.plan.find(function(s) { return s.week_id === r.week_id && s.key === r.shift_key; });
     if (!p) return;
-    push({ kind: 'shift', night: (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann), date: p.date, time: '', title: [p.venue, p.title].filter(Boolean).join(' – '),
+    push({ kind: 'shift', night: (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann), date: p.date, time: '', title: planShiftName(p),
       phase: String(p.wann || '').split('\n')[0], user_id: r.user_id, vorbehalt: r.vorbehalt || '', week_id: r.week_id, shift_key: r.shift_key, ps: p,
       full: (p.open_slots || []).map(function(o) { return o.count + ' ' + (o.role || 'MA') + (o.count === 1 ? ' fehlt' : ' fehlen'); }).join(', ') }, r.status || 'offen');
   });
@@ -526,9 +528,9 @@ function ordInboxHtml(box, avail) {
   '</section>';
 }
 
-// Same rule as wpSlotFits / public.fits_plan_slot: AL places for AL/PL/Admin, Fahrer places only with „Kann Fahrer“
+// Same rule as wpSlotFits / public.fits_plan_slot: AL places for AL/PL/Admin or the function AL, Fahrer places only with „Kann Fahrer“
 function ordFitsSlot(role, u) {
-  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(u.role) !== -1;
+  if (role === 'AL') return ['AL', 'PL', 'Admin'].indexOf(u.role) !== -1 || (typeof hasFunction === 'function' && hasFunction(u, 'AL'));
   if (role === 'Fahrer') return !!u.can_drive;
   return true;
 }
@@ -542,7 +544,7 @@ function ordAvailable(jobs, today) {
   var low = (typeof mitLowFirst === 'function' && mitLowFirst()), share = function(p) { return low ? mitShareSort((_ordCtx.shares || {})[p.user_id]) : 0; };
   var people = function(date, fits, applied, night) {
     return (_ordCtx.users || []).filter(function(u) {
-      return u.availability_enabled && u.is_active !== false && u.role !== 'Gast' && _ordCtx.avail[u.id + '|' + date] !== 'nein' &&
+      return u.availability_enabled && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u) && _ordCtx.avail[u.id + '|' + date] !== 'nein' &&
         applied.indexOf(u.id) === -1 && !busy(u.id, date) && fits(u) && !ordMinorLocked(u.id, night);
     }).map(function(u) { return { user_id: u.id, notfall: _ordCtx.avail[u.id + '|' + date] === 'notfall' }; })
       .sort(function(a, b) { return (a.notfall - b.notfall) || share(a) - share(b) || ordName(a.user_id).localeCompare(ordName(b.user_id)); });
@@ -563,7 +565,7 @@ function ordAvailable(jobs, today) {
     if (withOrder[p.id] || p.date < today || !(p.open_slots || []).length) return;
     var applied = (_ordCtx.interest || []).filter(function(r) { return r.week_id === p.week_id && r.shift_key === p.key; }).map(function(r) { return r.user_id; });
     var list = people(p.date, function(u) { return p.open_slots.some(function(o) { return ordFitsSlot(o && o.role, u); }); }, applied, (typeof mitNightForMinor === 'function') && mitNightForMinor(null, null, p.wann));
-    if (list.length) groups.push({ kind: 'shift', date: p.date, time: '', title: [p.venue, p.title].filter(Boolean).join(' – '), phase: String(p.wann || '').split('\n')[0],
+    if (list.length) groups.push({ kind: 'shift', date: p.date, time: '', title: planShiftName(p), phase: String(p.wann || '').split('\n')[0],
       full: p.open_slots.map(function(o) { return o.count + ' ' + (o.role || 'MA') + (o.count === 1 ? ' fehlt' : ' fehlen'); }).join(', '),
       week_id: p.week_id, shift_key: p.key, people: list });
   });
@@ -579,17 +581,21 @@ async function ordAsk(kind, a, b, userId, label, name) {
   var d = r && r.data;
   if (r.error || !d) { console.error('Fragen:', r && r.error); showToast('Nicht gesendet. Prüf deine Verbindung.', 'danger'); return; }
   if ((d.sent || d.skipped === 'already_asked') && typeof pnAsked === 'function') pnAsked(kind, a, b, userId);
-  if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
+  if (d.sent && d.queued) showToast('Gefragt. Wegen der Ruhezeit (20–8 Uhr) bekommt ' + name + ' die Push-Nachricht morgens.', 'success');
+  else if (d.sent) showToast('Gefragt. ' + name + ' bekommt eine Push-Nachricht.', 'success');
   else if (d.skipped === 'already_asked') showToast(name + ' wurde dazu schon gefragt.');
   else if (d.reason === 'no_device') showToast(name + ' hat keine Push-Benachrichtigungen an. Lieber anrufen.', 'danger');
   else showToast('Nicht gesendet. Versuch es später noch einmal.', 'danger');
 }
 
 // Pick anyone (not only who marked themselves free) for an Auftrag phase, then ask
+// „pausiert“ people are never asked: same rule as ask-shift mayBeAsked (paused up to and including paused_until, from today)
+function ordPaused(u) { return !!(u && u.paused_until && u.paused_until >= localDateStr()); }
 var _ordAskFor = null;
-function ordAskPick(kind, a, b, label) {
+function ordAskPick(kind, a, b, label, night) {
   _ordAskFor = { kind: kind, a: a, b: b, label: label };
-  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return u.is_active !== false && u.role !== 'Gast'; });
+  var forAll = typeof appSetting === 'function' && appSetting('availability_for_all') === true; // same rule as ask-shift mayBeAsked
+  window._ordAskUsers = (_ordCtx.users || []).filter(function(u) { return (u.availability_enabled || forAll) && u.is_active !== false && u.role !== 'Gast' && !ordPaused(u) && !ordMinorLocked(u.id, night); });
   pinSheetOpen({ title: 'Hast du Zeit?', body: '<p class="ui-sub" style="margin:0 0 10px;">' + escapeHtml(label) + '</p>' +
     '<div class="ui-field"><span>Wen fragen?</span>' + uiComboHtml('ord-ask-name', '', 'Name tippen…', 'ordAskPicked', '', '_ordAskUsers') + '</div>' +
     '<p class="ui-sub">Die Person bekommt eine Push-Nachricht und meldet sich mit „Ich kann“ im Wochenplan.</p>' });
@@ -642,7 +648,7 @@ async function ordDecideShift(weekId, key, userId, status) {
 async function ordParseNew() {
   try {
     var res = await Promise.all([
-      supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').ilike('name', '%auftragsbest%'),
+      supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').or('name.ilike.%auftragsbest%,name.ilike.%lieferschein%'),
       supabaseClient.from('order_parsed').select('file_id, parser_version, result')
     ]);
     if (res[0].error || res[1].error) throw res[0].error || res[1].error;
@@ -661,7 +667,7 @@ async function initAuftraege() {
   if (!content) return;
   content.innerHTML = '<div class="wp-empty">Lädt…</div>';
   var res = await Promise.all([
-    supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').ilike('name', '%auftragsbest%'),
+    supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').or('name.ilike.%auftragsbest%,name.ilike.%lieferschein%'),
     supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown'),
     supabaseClient.from('order_parsed').select('file_id, parser_version, result'),
     // Einsätze tagged with an Auftrag override its day and AL (folder form)

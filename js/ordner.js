@@ -9,6 +9,11 @@ var editingOrdnerId = null;
 
 var canManageOrdner = false; // PL / Admin only
 
+// 'ordner' = folder list, 'plaene' = every plan of every project folder in one list (nav entry "Pläne")
+var ordnerView = 'ordner';
+var ordnerPlaene = null; // files of all folders, loaded on first switch to "Pläne"
+var _ordnerFoldersLoaded = false;
+
 // project_folders.ends_on is the deletion date: a top-level folder is removed (with subfolders and files)
 // by the Edge Function cleanup-folders once this date has passed.
 var ORDNER_DELETE_DAYS = 7;
@@ -63,10 +68,14 @@ async function initOrdner() {
   var addBtn = document.getElementById('btn-add-ordner');
   if (addBtn) addBtn.style.display = canManageOrdner ? 'inline-flex' : 'none';
   closeOrdnerDetail();
+  var start = window.ordnerStartView || 'ordner';
+  window.ordnerStartView = null;
+  ordnerPlaene = null; // fresh list on every visit
+  setOrdnerView(start, true);
   await fetchOrdner();
 }
 
-// Fetch ordner
+// Fetch Ordner
 async function fetchOrdner() {
   showOrdnerLoading(true);
   if (typeof supabaseClient === 'undefined') { showOrdnerLoading(false); return; }
@@ -79,6 +88,7 @@ async function fetchOrdner() {
   showOrdnerLoading(false);
   if (error) { console.error('Ordner fetch:', error); showToast('Fehler beim Laden der Ordner.', 'danger'); return; }
   alleOrdner = data || [];
+  _ordnerFoldersLoaded = true;
   filterOrdner(); // keeps an active search text applied (renders everything when empty)
 }
 
@@ -112,16 +122,19 @@ function ordnerFolderRowHtml(o, showDate) {
   var sub = [o.description || '', date, info ? 'Löschung am ' + shortDateDE(info.date) : ''].filter(Boolean).join(' · ');
   var badge = ordnerDeleteBadge(info);
   var menuBtn = canManageOrdner ? '<button type="button" class="ui-icon-btn" aria-label="Ordner-Aktionen" onclick="event.stopPropagation();ordnerFolderMenu(\'' + o.id + '\')">' + uiIcon('dots') + '</button>' : '';
-  var end = (badge ? '<span class="ui-pill ui-pill-warn">' + escapeHtml(badge) + '</span>' : '') + menuBtn;
+  // The deletion warning sits under the name (on the right it squeezed long folder names into one word per line)
+  var end = menuBtn;
   return '<div class="ui-row ordner-row" onclick="openOrdnerDetail(\'' + o.id + '\')">' +
     '<span class="ui-tile-ico ordner-ico">' + uiIcon('folder') + '</span>' +
-    '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(o.name) + '</div>' + (sub ? '<div class="ui-sub">' + escapeHtml(sub) + '</div>' : '') + '</div>' +
+    '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(o.name) + '</div>' + (sub ? '<div class="ui-sub">' + escapeHtml(sub) + '</div>' : '') +
+      (badge ? '<span class="ui-pill ui-pill-warn ordner-row-pill">' + escapeHtml(badge) + '</span>' : '') + '</div>' +
     (end ? '<div class="ui-row-end">' + end + '</div>' : '') +
   '</div>';
 }
 
 function filterOrdner() {
   var q = ((document.getElementById('ordner-search') || {}).value || '').toLowerCase().trim();
+  if (ordnerView === 'plaene') { renderOrdnerPlaene(q); return; }
   if (!q) { renderOrdner(alleOrdner); return; }
   // Match any folder (incl. subfolders), then surface the root folder that
   // contains the match — the list view only shows roots.
@@ -135,6 +148,121 @@ function filterOrdner() {
     if (cur) rootIds[cur.id] = true;
   });
   renderOrdner(alleOrdner.filter(function(o) { return rootIds[o.id]; }));
+}
+
+// PLÄNE: all plans of all project folders in one list
+// A plan = a PDF or picture that is not an internal document (Auftragsbestätigung, Angebot, Rechnung …).
+// Plan files are named freely ("Setup", "TVA", "Overview"), so the rule excludes instead of looking for "Aufbau".
+var ORDNER_INTERNAL_RE = /(auftrags?best|angebot|rechnung|kalkulation|kostenvoranschlag|lieferschein)/i;
+
+function ordnerIsPlan(f) {
+  if (!f || ORDNER_INTERNAL_RE.test(f.name || '')) return false;
+  var kind = ordnerViewerKind(f.file_type, f.name);
+  return kind === 'pdf' || kind === 'image';
+}
+
+// Group plans by top-level project folder; newest project (latest upload) first, files by name inside.
+function ordnerPlanGroups(files, folders, q) {
+  var byId = {};
+  (folders || []).forEach(function(o) { byId[o.id] = o; });
+  var rootOf = function(id) {
+    var cur = byId[id], guard = 0;
+    while (cur && cur.parent_id && byId[cur.parent_id] && guard++ < 10) cur = byId[cur.parent_id];
+    return cur || null;
+  };
+  var pathOf = function(id) {
+    var names = [], cur = byId[id], guard = 0;
+    while (cur && guard++ < 10) { names.unshift(cur.name); cur = cur.parent_id ? byId[cur.parent_id] : null; }
+    return names;
+  };
+  var groups = {}, order = [];
+  (files || []).forEach(function(f) {
+    if (!ordnerIsPlan(f)) return;
+    var root = rootOf(f.folder_id);
+    if (!root) return; // folder not visible / deleted
+    var path = pathOf(f.folder_id);
+    if (q && (f.name || '').toLowerCase().indexOf(q) < 0 && path.join(' ').toLowerCase().indexOf(q) < 0) return;
+    if (!groups[root.id]) { groups[root.id] = { folder: root, files: [], latest: '' }; order.push(root.id); }
+    var g = groups[root.id];
+    g.files.push(Object.assign({}, f, { sub: path.slice(1).join(' / ') }));
+    if ((f.created_at || '') > g.latest) g.latest = f.created_at || '';
+  });
+  return order.map(function(id) { return groups[id]; })
+    .sort(function(a, b) { return a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : a.folder.name.localeCompare(b.folder.name, 'de'); })
+    .map(function(g) {
+      g.files.sort(function(a, b) { return (a.sub || '').localeCompare(b.sub || '', 'de') || a.name.localeCompare(b.name, 'de'); });
+      return g;
+    });
+}
+
+function setOrdnerView(v, quiet) {
+  ordnerView = v === 'plaene' ? 'plaene' : 'ordner';
+  var seg = document.getElementById('ordner-seg');
+  if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function(b) {
+    var on = b.getAttribute('data-view') === ordnerView;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var search = document.getElementById('ordner-search');
+  if (search) search.placeholder = ordnerView === 'plaene' ? 'Plan oder Projekt suchen' : 'Ordner suchen';
+  var grid = document.getElementById('ordner-grid'), plans = document.getElementById('ordner-plaene');
+  if (grid) grid.style.display = ordnerView === 'plaene' ? 'none' : '';
+  if (plans) plans.style.display = ordnerView === 'plaene' ? '' : 'none';
+  var empty = document.getElementById('ordner-empty');
+  if (empty && ordnerView === 'plaene') empty.style.display = 'none';
+  if (typeof navPaint === 'function') navPaint();
+  if (ordnerView === 'plaene' && !ordnerPlaene) fetchOrdnerPlaene();
+  else if (!quiet) filterOrdner();
+}
+
+async function fetchOrdnerPlaene() {
+  var box = document.getElementById('ordner-plaene');
+  if (box) box.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Pläne werden geladen…</div>';
+  if (typeof supabaseClient === 'undefined') return;
+  var { data, error } = await supabaseClient
+    .from('folder_files')
+    .select('id, name, file_url, file_type, file_size_bytes, created_at, note, folder_id')
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  if (error) { console.error('Pläne fetch:', error); if (box) box.innerHTML = uiEmptyHtml('Pläne konnten nicht geladen werden', 'Bitte später nochmal versuchen.'); return; }
+  ordnerPlaene = data || [];
+  if (ordnerView === 'plaene') filterOrdner();
+}
+
+function renderOrdnerPlaene(q) {
+  var box = document.getElementById('ordner-plaene');
+  if (!box || !ordnerPlaene || !_ordnerFoldersLoaded) return; // both lists are needed (folder names)
+  var groups = ordnerPlanGroups(ordnerPlaene, alleOrdner, q);
+  if (!groups.length) {
+    box.innerHTML = q ? uiEmptyHtml('Nichts gefunden', 'Kein Plan passt zu „' + escapeHtml(q) + '“.')
+      : uiEmptyHtml('Noch keine Pläne', 'Pläne aus den Projektordnern erscheinen hier gesammelt.');
+    return;
+  }
+  box.innerHTML = groups.map(function(g) {
+    var info = ordnerDeleteInfo(g.folder, localDateStr());
+    return '<div class="ordner-plan-group">' +
+      '<button type="button" class="ui-label ordner-plan-head" onclick="setOrdnerView(\'ordner\', true);openOrdnerDetail(\'' + g.folder.id + '\')" aria-label="Ordner ' + escapeHtml(g.folder.name) + ' öffnen">' +
+        uiIcon('folder') + '<span>' + escapeHtml(g.folder.name) + '</span>' + (info ? '<em>bis ' + escapeHtml(shortDateDE(info.date)) + '</em>' : '') + '</button>' +
+      g.files.map(function(f) {
+        var sub = [f.sub, f.created_at ? new Date(f.created_at).toLocaleDateString('de-DE') : ''].filter(Boolean).join(' · ');
+        return '<div class="ui-row ordner-row" onclick="openPlanFileById(\'' + f.id + '\')">' +
+          '<span class="ui-tile-ico ordner-ico">' + uiIcon(ordnerFileKind(f.file_type, f.name)) + '</span>' +
+          '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(f.name) + '</div>' +
+            (sub ? '<div class="ui-sub">' + escapeHtml(sub) + '</div>' : '') +
+            (f.note ? '<div class="ui-sub" style="color:var(--text);">' + escapeHtml(f.note) + '</div>' : '') + '</div></div>';
+      }).join('') + '</div>';
+  }).join('');
+}
+
+async function openPlanFileById(id) {
+  var f = (ordnerPlaene || []).find(function(x) { return x.id === id; });
+  if (!f || _ordnerOpening) return;
+  _ordnerOpening = true;
+  try {
+    var url = await signedProjectFileUrl(f.file_url);
+    if (!url) { showToast('Datei konnte nicht geöffnet werden'); return; }
+    openFileViewer(url, f.name, f.file_type || '', null);
+  } finally { _ordnerOpening = false; }
 }
 
 // Ordner detail (file list + subfolders)
@@ -216,7 +344,7 @@ function closeOrdnerDetail() {
   var detailView = document.getElementById('ordner-detail-view');
   if (listView) listView.style.display = 'block';
   if (detailView) detailView.style.display = 'none';
-  ordnerSetTitle('Projektordner');
+  ordnerSetTitle('Unterlagen'); // the tab's name (js/nav.js); a folder shows its own name
   filterOrdner(); // keeps an active search text applied (renders everything when empty)
 }
 
@@ -247,11 +375,10 @@ async function fetchOrdnerFiles(folderId) {
   var container = document.getElementById('ordner-files-list');
   if (container && aktuellerOrdner && aktuellerOrdner.id === folderId) container.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Dateien werden geladen…</div>';
 
-  var { data, error } = await supabaseClient
-    .from('folder_files')
-    .select('id, name, file_url, file_type, file_size_bytes, created_at, note')
-    .eq('folder_id', folderId)
-    .order('name', { ascending: true });
+  // for_guests: tick „Für Gäste freigeben“ (migration gast_freigabe); without the column the list loads without it
+  var load = function(cols) { return supabaseClient.from('folder_files').select(cols).eq('folder_id', folderId).order('name', { ascending: true }); };
+  var { data, error } = await load('id, name, file_url, file_type, file_size_bytes, created_at, note, for_guests');
+  if (error && /for_guests/.test(error.message || '')) ({ data, error } = await load('id, name, file_url, file_type, file_size_bytes, created_at, note'));
 
   // Stale answer: the user navigated to another folder (or left) while this was loading
   if (!aktuellerOrdner || aktuellerOrdner.id !== folderId) return;
@@ -308,7 +435,7 @@ async function ordnerWarmOne(f, draw) {
     var buf = await res.arrayBuffer();
     if (!draw) return { url: url, buf: buf, preview: null };
     var pdfjs = await loadPdfJs();
-    var pdf = await pdfjs.getDocument({ data: buf.slice(0) }).promise; // the worker takes over the copy it gets
+    var pdf = await pdfjs.getDocument({ data: buf.slice(0), isEvalSupported: false }).promise; // the worker takes over the copy it gets
     var page = await pdf.getPage(1);
     var fitW = Math.max(200, Math.min(window.innerWidth || 390, 1000) - 16);
     var w = Math.min(ordnerPdfRenderWidth(fitW, 1, window.devicePixelRatio).draw, 2000); // up to 3 kept in memory: phone size is enough, a wide screen redraws once
@@ -336,7 +463,7 @@ function renderOrdnerFiles(list) {
     return '<div class="ui-row ordner-row" onclick="openOrdnerFileById(\'' + f.id + '\')">' +
       '<span class="ui-tile-ico ordner-ico">' + uiIcon(ordnerFileKind(f.file_type, f.name)) + '</span>' +
       '<div class="ui-row-main"><div class="ui-row-title">' + escapeHtml(f.name) + '</div>' +
-        '<div class="ui-sub">' + [size, date].filter(Boolean).join(' · ') + '</div>' +
+        '<div class="ui-sub">' + [size, date, canManageOrdner && f.for_guests ? 'für Gäste sichtbar' : ''].filter(Boolean).join(' · ') + '</div>' +
         (f.note ? '<div class="ui-sub" style="color:var(--text);">' + escapeHtml(f.note) + '</div>' : '') + '</div>' +
       (canManageOrdner ? '<div class="ui-row-end"><button type="button" class="ui-icon-btn" aria-label="Datei-Aktionen" onclick="event.stopPropagation();ordnerFileMenu(\'' + f.id + '\')">' + uiIcon('dots') + '</button></div>' : '') +
     '</div>';
@@ -452,6 +579,16 @@ async function editOrdnerFileNote(id) {
   var { data, error } = await supabaseClient.from('folder_files').update({ note: text }).eq('id', id).select('id');
   if (error || !data || !data.length) { console.error('Anmerkung speichern:', error); showToast('Fehler beim Speichern.', 'danger'); return; }
   showToast(text ? 'Anmerkung gespeichert.' : 'Anmerkung entfernt.');
+  if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
+}
+
+// Gast (Login ohne PIN, öffentliche Adresse) sees only released files; new uploads start hidden (migration gast_freigabe)
+async function toggleOrdnerFileGuests(id) {
+  var f = (ordnerFiles || []).find(function(x) { return x.id === id; });
+  if (!f) return;
+  var { data, error } = await supabaseClient.from('folder_files').update({ for_guests: !f.for_guests }).eq('id', id).select('id');
+  if (error || !data || !data.length) { console.error('Gast-Freigabe speichern:', error); showToast('Fehler beim Speichern.', 'danger'); return; }
+  showToast(!f.for_guests ? 'Für Gäste freigegeben.' : 'Vor Gästen verborgen.');
   if (aktuellerOrdner) await fetchOrdnerFiles(aktuellerOrdner.id);
 }
 
@@ -707,6 +844,9 @@ async function ordnerReadAb(input) {
 }
 
 function closeOrdnerForm() {
+  window.ordnerFormFromPlan = false; // saveOrdnerRun reads it before closing
+  var ff = document.getElementById('ordner-form');
+  if (ff) ff.classList.remove('ordner-from-plan');
   editingOrdnerId = null;
   var fm = document.getElementById('ordner-form-modal');
   if (fm) fm.classList.remove('open');
@@ -822,9 +962,15 @@ async function saveOrdnerRun() {
         .catch(function(e) { console.error('Ordner-Push:', e); });
     } catch (e) { console.error('Ordner-Push:', e); }
   }
-  var returnId = _ordnerFormReturnId;
+  var returnId = _ordnerFormReturnId, fromPlan = !!window.ordnerFormFromPlan;
   _ordnerFormReturnId = null;
   closeOrdnerForm();
+  // Started from the Wochenplan ("Hochladen → Auftragsbestätigung"): back to the plan, which now shows the new Auftrag
+  if (fromPlan) {
+    showToast('Auftrag gespeichert – er steht jetzt im Wochenplan.');
+    if (typeof plState !== 'undefined') plState = null;
+    if (typeof activeModule !== 'undefined' && activeModule === 'wochenplan' && typeof initWochenplan === 'function') { initWochenplan(); return; }
+  }
   await fetchOrdner();
   if (returnId) await openOrdnerDetail(returnId);
 }
@@ -1151,7 +1297,7 @@ function mountZoomViewer(body, opts) {
     status.style.display = 'none';
   }
   loadPdfJs().then(function(pdfjs) {
-    return pdfjs.getDocument(opts.data ? { data: opts.data } : { url: opts.url }).promise;
+    return pdfjs.getDocument(opts.data ? { data: opts.data, isEvalSupported: false } : { url: opts.url, isEvalSupported: false }).promise;
   }).then(function(pdf) {
     if (!alive()) return;
     status.style.display = 'none';
@@ -1262,6 +1408,7 @@ function ordnerFileMenu(id) {
   openUiMenu([
     { label: 'Öffnen', action: 'openOrdnerFileById', args: [id] },
     { label: f.note ? 'Anmerkung bearbeiten' : 'Anmerkung hinzufügen', action: 'editOrdnerFileNote', args: [id] },
+    ...(f.for_guests === undefined ? [] : [{ label: f.for_guests ? 'Vor Gästen verbergen' : 'Für Gäste freigeben', action: 'toggleOrdnerFileGuests', args: [id] }]),
     { label: 'Datei löschen', action: 'deleteOrdnerFile', args: [id, f.file_url], danger: true }
   ]);
 }

@@ -116,3 +116,11 @@ test('Monster Energy: only Patryk, 1 can per 5 h of his own shifts (rounded down
   assert.deepEqual(plain(A.adminMonsterCans(shifts, 'p')), { cans: 2, hours: 11 });
   assert.deepEqual(plain(A.adminMonsterCans(shifts, null)), { cans: 0, hours: 0 });
 });
+
+test('adminShiftHours with the day map: a second short shift of the same day shares the 3 h minimum', () => {
+  const sh = [{ user_id: 'a', shift_date: '2026-11-03', start_time: '08:00', end_time: '09:00', pause_mins: 0 },
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '09:30', end_time: '10:30', pause_mins: 0 }];
+  const paid = new Map([[sh[0], 120], [sh[1], 60]]);
+  assert.equal(A.adminShiftHours(sh[0], paid) + A.adminShiftHours(sh[1], paid), 3);
+  assert.equal(A.adminShiftHours(sh[1]), 3); // alone
+});

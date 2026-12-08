@@ -26,11 +26,14 @@ function _adminMins(t) {
   return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
 }
 
-// Billed hours of one shift: end − start − pause, over midnight allowed, 3 h minimum (as in the Stundenzettel)
-function adminShiftHours(s) {
+// Billed hours of one shift: end − start − pause, over midnight allowed, 3 h minimum (as in the Stundenzettel).
+// paid (shiftsDayPaid of all loaded shifts): the shift's share under the 3 h day logic; without it the shift counts alone
+function adminShiftHours(s, paid) {
+  if (paid && paid.has(s)) return paid.get(s) / 60;
   var v = _adminMins(s && s.start_time), b = _adminMins(s && s.end_time);
   if (v === null || b === null) return 0;
-  if (b <= v) b += 1440;
+  if (b === v) return 0; // no duration: no 3 h floor either (same as dashShiftNetMins)
+  if (b < v) b += 1440;
   return Math.max(180, b - v - (parseInt(s.pause_mins, 10) || 0)) / 60;
 }
 
@@ -78,9 +81,10 @@ function adminStats(shifts, protocols, users, now) {
     hoursTotal: 0, peopleThis: 0, peopleLast: 0, agencyThis: 0, protTotal: protocols.length, protThis: 0, protLast: 0,
     thisKey: thisKey, lastKey: lastKey, day: day, months: months, topPeople: [], byRole: [], weekdays: [0, 0, 0, 0, 0, 0, 0] };
   var peopleThis = {}, peopleLast = {}, perPerson = {}, perRole = {};
+  var paid = typeof shiftsDayPaid === 'function' ? shiftsDayPaid(shifts, adminShiftDate) : null;
 
   shifts.forEach(function(s) {
-    var d = adminShiftDate(s), key = d.slice(0, 7), h = adminShiftHours(s);
+    var d = adminShiftDate(s), key = d.slice(0, 7), h = adminShiftHours(s, paid);
     out.hoursTotal += h;
     if (byMonth[key]) { byMonth[key].count++; byMonth[key].hours += h; }
     if (key === thisKey) {
@@ -125,7 +129,9 @@ var ADMIN_MONSTER_HOURS = 5;
 function adminIsPatryk(user) { return /^patryk(\s|$)/i.test(String((user && user.full_name) || '').trim()); }
 function adminMonsterCans(shifts, userId) {
   if (!userId) return { cans: 0, hours: 0 };
-  var h = (shifts || []).reduce(function(n, s) { return s.user_id === userId ? n + adminShiftHours(s) : n; }, 0);
+  var own = (shifts || []).filter(function(s) { return s.user_id === userId; });
+  var paid = typeof shiftsDayPaid === 'function' ? shiftsDayPaid(own, adminShiftDate) : null;
+  var h = own.reduce(function(n, s) { return n + adminShiftHours(s, paid); }, 0);
   return { cans: Math.floor(h / ADMIN_MONSTER_HOURS), hours: h };
 }
 

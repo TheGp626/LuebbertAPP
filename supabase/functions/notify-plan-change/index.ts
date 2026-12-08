@@ -4,19 +4,11 @@
 // Sends at most once per plan version (plan_weeks.notified_version is claimed atomically).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { pushTo, vapidReady } from '../_shared/push.ts';
+import { mapChunked } from '../_shared/chunked.mjs';
 import { buildPlanPushes } from './notify.mjs';
 import { loadSettings } from '../_shared/settings.ts';
 import { callerRole, isAdminRole } from '../_shared/caller.ts';
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
+import { CORS, json } from '../_shared/http.ts';
 
 function berlinToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
@@ -61,9 +53,8 @@ Deno.serve(async (req) => {
   if (!claimed || !claimed.length) return json({ skipped: 'already_notified' });
 
   let pushed = 0, removed = 0;
-  for (const p of pushes) {
-    const r = await pushTo(db, p.user_id, { title: p.title, body: p.body, url: './index.html?open=wochenplan' });
-    pushed += r.ok; removed += r.removed;
-  }
+  const results = await mapChunked(pushes, 10, (p: typeof pushes[number]) =>
+    pushTo(db, p.user_id, { title: p.title, body: p.body, url: './index.html?open=wochenplan' }, { now: p.urgent }));
+  for (const r of results) { pushed += r.ok; removed += r.removed; }
   return json({ users: pushes.length, pushed, removed_subscriptions: removed });
 });

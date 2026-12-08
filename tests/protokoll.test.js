@@ -41,7 +41,8 @@ function fakeSupabase() {
     };
     return b;
   };
-  fb.functions = { invoke: async () => ({ data: { sent: true }, error: null }) };
+  fb.functions = { invoke: async (name, opts) => { fb.calls.push({ fn: name, body: opts && opts.body }); return { data: { sent: true }, error: null }; } };
+  fb.rpc = async (name, args) => { fb.calls.push({ rpc: name, args }); return { data: 0, error: fb.fail['rpc.' + name] || null }; };
   return fb;
 }
 
@@ -333,16 +334,16 @@ test('calcProtCosts total is pinned (characterization before extracting protCost
   dom['prot-isholiday'] = { checked: false };
   dom['prot-total-cost'] = { textContent: '' };
   run('protState = ' + JSON.stringify(COST_FIXTURE) + '; calcProtCosts();');
-  assert.equal(dom['prot-total-cost'].textContent, '529,52');
+  assert.equal(dom['prot-total-cost'].textContent, '532,20');
 });
 
 test('protCostLines: same total as calcProtCosts, one line per transport and person', () => {
   const r = plain(ctx.protCostLines(JSON.parse(JSON.stringify(COST_FIXTURE)), '2026-10-28', false));
-  assert.equal(r.total.toFixed(2), '529.52');
+  assert.equal(r.total.toFixed(2), '532.20');
   assert.equal(r.lines.length, 4);
   assert.equal(r.lines[0].label, 'Sprinter');
   assert.equal(r.lines[1].label, 'Anna (AL)');
-  assert.equal(r.lines.reduce((s, l) => s + l.amount, 0).toFixed(2), '529.52');
+  assert.equal(r.lines.reduce((s, l) => s + l.amount, 0).toFixed(2), '532.20');
   // a person without end time costs nothing and gets no line
   const r2 = plain(ctx.protCostLines({ transports: [], personnel: [{ pos: 'MA', isTemp: true, name: 'X', start: '08:00', end: '' }] }, '2026-10-28', false));
   assert.deepEqual(r2, { lines: [], total: 0 });
@@ -355,7 +356,7 @@ test('protCostLines: driver with hours adds a line, unregistered driver is bille
   const r = plain(ctx.protCostLines(withDriver({ hours: 5 }), '2026-10-28', false));
   assert.equal(r.lines.length, 5);
   assert.deepEqual(r.lines[1], { label: 'Fahrer Tom', amount: 150 });
-  assert.equal(r.total.toFixed(2), (529.52 + 150).toFixed(2));
+  assert.equal(r.total.toFixed(2), (532.20 + 150).toFixed(2));
   // hours typed into the field arrive as strings
   assert.equal(plain(ctx.protCostLines(withDriver({ hours: '2.5' }), '2026-10-28', false)).lines[1].amount, 75);
 });
@@ -364,7 +365,7 @@ test('protCostLines: no hours (old draft / row), zero hours or no driver → no 
   [{}, { hours: 0 }, { hours: null }, { hours: '' }, { hours: 5, driver: '' }].forEach(t => {
     const r = plain(ctx.protCostLines(withDriver(t), '2026-10-28', false));
     assert.equal(r.lines.length, 4);
-    assert.equal(r.total.toFixed(2), '529.52');
+    assert.equal(r.total.toFixed(2), '532.20');
   });
 });
 
@@ -539,6 +540,7 @@ test('protShortBreaks: under the legal minimum (over 6 h 30 min, over 9 h 45 min
   assert.deepEqual(plain(run('protShortBreaks')(rows)), ['Paul 0 min (mind. 30)', 'Peer 30 min (mind. 45)', 'Zoe 15 min (mind. 30)']);
   assert.equal(run('protPauseMin')({ start: '10:00', end: '18:00' }), 30);
   assert.equal(run('protPauseMin')({ start: '10:00', end: '' }), 0);
+  assert.equal(run('protPauseMin')({ start: '08:00', end: '08:00' }), 0); // typo, not 24 h
 });
 
 test('protClampPause: below the legal minimum goes back to it, longer stays', () => {
@@ -634,24 +636,6 @@ test('sync: INSERT sets created_by to the current user, UPDATE never touches it'
   await run('syncProtokollToSupabase(__data, "prot-9")');
   const up = sb.calls.find(c => c.table === 'protocols' && c.op === 'update');
   assert.ok(!('created_by' in up.payload));
-});
-
-test('sync: before the migration (no created_by column) the insert is retried without it', async () => {
-  sb.rows.projects = { id: 'proj-1' };
-  let n = 0;
-  const orig = sb.from;
-  sb.from = t => {
-    const b = orig(t);
-    if (t !== 'protocols') return b;
-    const ins = b.insert;
-    b.insert = p => { n++; if (n === 1) sb.fail['protocols.insert'] = { message: 'column "created_by" of relation "protocols" does not exist' }; else delete sb.fail['protocols.insert']; return ins(p); };
-    return b;
-  };
-  ctx.__data = protData();
-  assert.ok(await run('syncProtokollToSupabase(__data, null)'));
-  const inserts = sb.calls.filter(c => c.table === 'protocols' && c.op === 'insert');
-  assert.equal(inserts.length, 2);
-  assert.ok(!('created_by' in inserts[1].payload));
 });
 
 // Bug round 2026-10-30
@@ -776,6 +760,7 @@ test('saveProtokoll recalculates before it reads the total (stale restored-draft
 test('saveProtokoll resets the driver-hint cache', async () => {
   run('clearProtForm = function() {}; protDayDrivers.key = "2026-10-28|prot-1"');
   dom['prot-total-cost'] = { textContent: '0,00' };
+  dom['prot-event'] = { value: 'Gala' };
   await run('saveProtokoll()');
   assert.equal(run('protDayDrivers.key'), null);
 });
@@ -871,6 +856,23 @@ test('AL time sync: a changed AL end does not hit rows whose START equals the ol
   assert.deepEqual([p[2].start, p[2].end], ['08:00', '17:00']);
 });
 
+test('Pause (Crewcatering): a longer break stays when times change, the AL\'s longer break goes to the same-break rows', () => {
+  assert.equal(run('protExtendedPause')('60', 30, 45), 60);
+  assert.equal(run('protExtendedPause')('30', 30, 45), 45);
+  assert.equal(run('protExtendedPause')('30', 30, 0), 0);
+  assert.equal(run('protExtendedPause')('90', 30, 0), 90);
+  run('_protPauseSync = null; protState.personnel = [{ pos: "AL", start: "08:00", end: "16:00", pause: "30" }, { pos: "MA", start: "08:00", end: "16:00", pause: "30" }, { pos: "MA", start: "08:00", end: "16:00", pause: "45" }]');
+  run('updateProtPersonnel(0, "pause", "6")');
+  run('updateProtPersonnel(0, "pause", "60")');
+  run('protClampPause(0, null)');
+  let p = plain(run('protState.personnel'));
+  assert.deepEqual(p.map(x => String(x.pause)), ['60', '60', '45']);
+  // AL ends later: everyone's longer break stays
+  run('updateProtPersonnel(0, "end", "17:00")');
+  p = plain(run('protState.personnel'));
+  assert.deepEqual(p.map(x => String(x.pause)), ['60', '60', '45']);
+});
+
 test('onProtPersonnelName: unchanged name → no re-render; changed → row updated in place', () => {
   run('appUsers = [{ id: "u1", full_name: "Max Muster", is_fest: false }]');
   run('protState.personnel = [{ pos: "MA", userId: "u1", name: "Max Muster", fest: false, start: "", end: "", pause: "0" }]');
@@ -942,8 +944,8 @@ test('fetchAppUsers: no app_users query for MA/Gast; office roles select without
   assert.equal(sel, 'id, full_name, role, role_rates, hourly_rate_internal, is_fest, employment_type');
 });
 
-// Ledger (Review Focus #3), pins current behaviour: a booked shift gets status:'offen' only on paid changes
-// (user, start, end, pause); non-paid patches (position_role, shift_date) carry NO status.
+// Ledger (Review Focus #3): a booked shift gets status:'offen' on paid changes (user, start, end, pause, role since
+// Jennis Mail 29.11.: another role is another rate); a moved date alone carries NO status.
 const bookedShift = { id: 's1', user_id: 'u1', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'eingetragen' };
 const bookedRow = { pos: 'MA', userId: 'u1', name: 'A', start: '08:00', end: '16:00', pause: '30', shiftId: 's1' };
 
@@ -952,9 +954,9 @@ test('protShiftChanges: booked shift with nothing changed emits no update', () =
   assert.deepEqual(ch.updates, []);
 });
 
-test('protShiftChanges: booked shift with only non-paid change (position / date) is patched WITHOUT status', () => {
+test('protShiftChanges: booked shift with another role goes back to offen, a moved date alone is patched WITHOUT status', () => {
   let ch = plain(run('protShiftChanges')([bookedShift], [Object.assign({}, bookedRow, { pos: 'Fahrer' })], [], '2026-10-28'));
-  assert.deepEqual(ch.updates, [{ id: 's1', patch: { position_role: 'Fahrer Minijob' } }]);
+  assert.deepEqual(ch.updates, [{ id: 's1', patch: { position_role: 'Fahrer Minijob', status: 'offen' } }]);
   ch = plain(run('protShiftChanges')([bookedShift], [bookedRow], [], '2026-10-29'));
   assert.deepEqual(ch.updates, [{ id: 's1', patch: { shift_date: '2026-10-29' } }]);
 });
@@ -1016,6 +1018,16 @@ test('protGuessVehicleType: known type inside the plan text, else the form defau
   assert.equal(g('Sprinter 2 (B-XY 123)', TYPES), 'Sprinter');
   assert.equal(g('BAR PL 550', TYPES), 'Hängerzug');
   assert.equal(g('', ['LKW', 'Sprinter']), 'LKW');
+});
+
+test('protGuessVehicleType: own plates (550 + 770 Hängerzug, 550 and 102 Solo, 50 Sprinter), only when that type exists', () => {
+  const g = run('protGuessVehicleType'), all = ['Hängerzug', 'Solo', 'Sprinter', 'PKW', 'Leih LKW'];
+  assert.equal(g('BAR PL 550 + 770', all), 'Hängerzug');
+  assert.equal(g('BAR PL 550', all), 'Solo');
+  assert.equal(g('BAR PL 50', all), 'Sprinter');
+  assert.equal(g('BAR PL 102', all), 'Solo');
+  assert.equal(g('BAR PL 7', all), 'Hängerzug'); // unknown plate: form default as before
+  assert.equal(g('BAR PL 550', ['Hängerzug', 'Sprinter']), 'Hängerzug'); // no Solo rate → default
 });
 
 test('protPlanTransports: one transport per driver the plan names', () => {
@@ -1124,19 +1136,6 @@ test('Zusatzauftrag: sync writes side_of, and no shifts or transports', async ()
   assert.ok(!sb.calls.some(c => c.table === 'protocol_transports' && c.op === 'insert'), 'no transports');
 });
 
-test('Zusatzauftrag: before the column exists, a normal protocol still saves (side_of dropped)', async () => {
-  sb.fail['protocols.insert'] = { message: 'column "side_of" of relation "protocols" does not exist' };
-  let calls = 0;
-  const orig = sb.from;
-  sb.from = t => { const b = orig(t); if (t === 'protocols') { const ins = b.insert; b.insert = p => { calls++; if (calls > 1) delete sb.fail['protocols.insert']; return ins(p); }; } return b; };
-  ctx.__d = run(`protApplySide(${JSON.stringify(protData())}, null)`);
-  const id = await run('syncProtokollToSupabase(__d, null)');
-  assert.ok(id);
-  const ins = sb.calls.filter(c => c.table === 'protocols' && c.op === 'insert');
-  assert.equal(ins.length, 2);
-  assert.ok(!('side_of' in ins[1].payload));
-});
-
 test('Zusatzauftrag: main protocol candidates are same day, not a Zusatz, not the edited one; label falls back', () => {
   const list = [
     { supabaseId: 'a', date: '2026-11-18', event: 'Breko' },
@@ -1181,9 +1180,257 @@ test('markProtMailed: a correction saved after the mailed version stays pending'
   assert.deepEqual(saved.map(e => e.mailed), [true, false, false]); // the 10:00:10 edit and another protocol stay open
 });
 
+test('protStepState: one section at a time, clamped, unknown step falls back to the first', () => {
+  const ids = ['basis', 'transport', 'equipment', 'personal', 'vorkommnisse', 'unterschrift'];
+  const s = id => plain(ctx.protStepState(ids, id));
+  assert.deepEqual(s('basis'), { index: 0, total: 6, first: true, last: false, prev: null, next: 'transport' });
+  assert.deepEqual(s('unterschrift'), { index: 5, total: 6, first: false, last: true, prev: 'vorkommnisse', next: null });
+  assert.equal(s('transport').index, 1);
+  // Zusatzauftrag hides Transport and Personal: a step that disappeared falls back to the first one
+  assert.deepEqual(plain(ctx.protStepState(['basis', 'equipment', 'vorkommnisse', 'unterschrift'], 'personal')).index, 0);
+  assert.equal(plain(ctx.protStepState(ids, undefined)).index, 0);
+});
+
+test('step flow: a new or loaded protocol always starts at Basis', () => {
+  run('protStep = "unterschrift"');
+  try { ctx.clearProtForm(true); } catch (e) { /* the rest needs the real DOM */ }
+  assert.equal(run('protStep'), 'basis');
+  run('protStep = "unterschrift"');
+  store.luebbert_protokoll_history = JSON.stringify([{ id: 'h1', data: {} }]);
+  run('confirm = function() { return true; }');
+  try { ctx.loadProtFromHistory('h1'); } catch (e) { /* idem */ }
+  assert.equal(run('protStep'), 'basis');
+});
+
+test('step flow: a fast double tap on Weiter never sends; Senden needs its own tap on the last step', () => {
+  run('var sent = 0; saveProtokoll = function() { sent++; }; protStep = "vorkommnisse"');
+  ctx.protNextOrSend();
+  assert.equal(run('protStep'), 'unterschrift');
+  ctx.protNextOrSend(); // second tap of a double tap, same spot, button now says Senden
+  assert.equal(run('sent'), 0);
+  run('_protStepAt = Date.now() - 1000');
+  ctx.protNextOrSend();
+  assert.equal(run('sent'), 1);
+});
+
+test('step flow: Basis errors on Senden open the Basis step', async () => {
+  run('protStep = "unterschrift"; protSideOn = function() { return true; }');
+  await ctx.saveProtokoll();
+  assert.equal(run('protStep'), 'basis');
+});
+
+test('protPickWindow and protPickOrder: today first, then the days before, tomorrow last', () => {
+  assert.equal(JSON.stringify(ctx.protPickWindow('2026-11-24')), JSON.stringify({ from: '2026-11-21', to: '2026-11-25' }));
+  const s = (id, date, sort) => ({ id, date, sort });
+  const out = ctx.protPickOrder([s('a', '2026-11-22', 1), s('b', '2026-11-25', 1), s('c', '2026-11-24', 2), s('d', '2026-11-24', 1), s('c', '2026-11-24', 2), null], '2026-11-24');
+  assert.equal(out.map(x => x.id).join(','), 'd,c,a,b');
+});
+
 test('addProtTransport: a transport added after night times are entered is a Nachtfahrt right away', () => {
   run('protState.personnel = [{ pos: "AL", start: "22:00", end: "06:00", pause: "45" }]; protState.transports = []; addProtTransport()');
   assert.equal(run('protState.transports[0].night'), true);
   run('protState.personnel = [{ pos: "AL", start: "07:00", end: "16:00", pause: "30" }]; protState.transports = []; addProtTransport()');
   assert.equal(run('protState.transports[0].night'), false);
+});
+
+test('Anwesenheit: absent people get no shift and no cost, the list goes to set_protocol_attendance, Ausfall pushes', async () => {
+  const pers = [
+    { pos: 'AL', name: 'Anna', userId: 'u-a', start: '08:00', end: '16:00', pause: '30' },
+    { pos: 'MA', name: 'Max', userId: 'u-m', start: '', end: '', pause: '0', att: 'krank' },
+    { pos: 'Zenjob', isTemp: true, tempName: 'Zed', name: 'Zed', start: '08:00', end: '16:00', pause: '30', att: 'nicht_erschienen' },
+    { pos: 'MA', name: 'Eva', userId: 'u-e', start: '08:30', end: '16:00', pause: '30', att: 'verspaetet' },
+  ];
+  assert.deepEqual(plain(ctx.protIncompleteNames(pers)), []);
+  const ch = plain(ctx.protShiftChanges([], pers, [], '2026-12-08'));
+  assert.deepEqual(ch.inserts.map(i => i.row.user_id), ['u-a', 'u-e']);
+  assert.equal(plain(ctx.protCostLines({ transports: [], personnel: pers }, '2026-12-08', false)).lines.length, 2);
+  assert.deepEqual(plain(ctx.protAttendanceRows(pers)), [
+    { user_id: 'u-m', name: null, status: 'krank' }, { user_id: null, name: 'Zed', status: 'nicht_erschienen' }, { user_id: 'u-e', name: null, status: 'verspaetet' }]);
+  sb.rows.projects = { id: 'proj-1' };
+  ctx.__d = protData({ personnel: pers });
+  const id = await run('syncProtokollToSupabase(__d, null)');
+  assert.ok(id);
+  const rpc = sb.calls.find(c => c.rpc === 'set_protocol_attendance');
+  assert.equal(rpc.args.rows.length, 3);
+  assert.ok(sb.calls.some(c => c.fn === 'notify-attendance'));
+});
+
+test('Anwesenheit: the server list fills rows back in', () => {
+  const e = plain(ctx.protRowToEntry({ id: 'p1', shifts: [{ id: 's1', user_id: null, temp_worker_name: 'Eva', position_role: 'MA', start_time: '08:00:00', end_time: '16:00:00' }],
+    protocol_attendance: [{ user_id: null, temp_worker_name: 'eva ', status: 'verspaetet' }, { user_id: null, temp_worker_name: 'Zed', status: 'nicht_erschienen' }] }));
+  assert.deepEqual(e.personnel.map(p => [p.name, p.att, p.start]), [['Eva', 'verspaetet', '08:00'], ['Zed', 'nicht_erschienen', '']]);
+});
+
+test('Bewertung eigener Leute: only registered own people (not self, not agency, not absent); ⭐/👎 need a comment', async () => {
+  run('currentUser = { id: "u-al" }');
+  const pers = [
+    { pos: 'AL', name: 'Anna', userId: 'u-al', start: '08:00', end: '16:00', srating: 'up' },
+    { pos: 'MA', name: 'Max', userId: 'u-m', start: '08:00', end: '16:00', srating: 'star', scomment: ' ok' },
+    { pos: 'MA', name: 'Eva', userId: 'u-e', start: '08:00', end: '16:00', srating: 'down', scomment: 'kam zu spät und ging früh' },
+    { pos: 'Zenjob', isTemp: true, tempName: 'Zed', name: 'Zed', start: '08:00', end: '16:00', srating: 'up' },
+    { pos: 'MA', name: 'Kim', userId: 'u-k', att: 'krank', srating: 'up' },
+  ];
+  assert.deepEqual(plain(ctx.protMissingRatingComments(pers)), ['Max']);
+  pers[1].scomment = 'leitet die Neuen gut an';
+  assert.deepEqual(plain(ctx.protMissingRatingComments(pers)), []);
+  assert.deepEqual(plain(ctx.protStaffRatingRows(pers)), [
+    { user_id: 'u-m', rating: 'star', comment: 'leitet die Neuen gut an' }, { user_id: 'u-e', rating: 'down', comment: 'kam zu spät und ging früh' }]);
+  sb.rows.projects = { id: 'proj-1' };
+  ctx.__d = protData({ personnel: pers });
+  assert.ok(await run('syncProtokollToSupabase(__d, null)'));
+  assert.equal(sb.calls.find(c => c.rpc === 'set_staff_ratings').args.rows.length, 2);
+  const e = plain(ctx.protRowToEntry({ id: 'p1', shifts: [{ id: 's1', user_id: 'u-m', position_role: 'MA Minijob', start_time: '08:00:00', end_time: '16:00:00', app_users: { full_name: 'Max' } }],
+    staff_ratings: [{ user_id: 'u-m', rating: 'star', comment: 'gut', rated_by: 'u-al' }, { user_id: 'u-m', rating: 'down', comment: 'x y z', rated_by: 'other' }] }));
+  assert.deepEqual([e.personnel[0].srating, e.personnel[0].scomment], ['star', 'gut']);
+});
+
+test('saveProtokoll: without a project name nothing is sent (it would be "Unbekannt")', async () => {
+  run('clearProtForm = function() {}');
+  dom['prot-event'] = { value: '  ' };
+  sb.calls.length = 0;
+  await run('saveProtokoll()');
+  assert.ok(!sb.calls.some(c => c.table === 'protocols'));
+});
+
+test('protAlreadyMailed: an update goes out only when the protocol changed after its last mail', () => {
+  const f = run('protAlreadyMailed');
+  assert.equal(f({ mailed_at: '2026-11-27T00:04:38Z', edited_at: '2026-11-27T00:02:54Z' }), true);  // this version is out
+  assert.equal(f({ mailed_at: '2026-11-27T00:03:04Z', edited_at: '2026-11-27T00:05:00Z' }), false); // changed again
+  assert.equal(f({ mailed_at: null, edited_at: '2026-11-27T00:02:54Z' }), false);
+  assert.equal(f({ mailed_at: '2026-11-27T00:03:04Z', edited_at: null }), false); // edited_at unknown: send as before
+});
+
+test('AppDev: protIsAppDev matches only the action AppDev', () => {
+  assert.equal(run('protIsAppDev')('AppDev'), true);
+  assert.equal(run('protIsAppDev')('Aufbau'), false);
+  assert.equal(run('protIsAppDev')(undefined), false);
+});
+
+test('AppDev: only Patryk\'s live and testing accounts may choose it', () => {
+  const allowed = run('protAppDevAllowed');
+  assert.equal(allowed('4e71084c-4942-4565-ade5-974a0c3480f4'), true);
+  assert.equal(allowed('977135e4-9029-4efc-a778-33cae8f29237'), true);
+  assert.equal(allowed('someone-else'), false);
+  assert.equal(allowed(null), false);
+});
+
+test('AppDev: protVisibleSectionIds hides transport and equipment only for AppDev', () => {
+  const ids = run('protVisibleSectionIds');
+  const all = ids('Aufbau', false);
+  assert.ok(all.includes('transport') && all.includes('equipment') && all.includes('personal'));
+  const dev = ids('AppDev', false);
+  assert.ok(!dev.includes('transport') && !dev.includes('equipment'));
+  assert.ok(['basis', 'personal', 'vorkommnisse', 'unterschrift'].every(x => dev.includes(x)), dev.join());
+});
+
+test('AppDev: protVisibleSectionIds for a Zusatzauftrag is unchanged (no transport, no personal)', () => {
+  const side = run('protVisibleSectionIds')('Aufbau', true);
+  assert.ok(!side.includes('transport') && !side.includes('personal') && side.includes('equipment'));
+});
+
+function appDevPdfTexts(entry, opts) {
+  const fd = fakeDoc(); ctx.jspdf = { jsPDF: function() { return fd.doc; } }; ctx.__e = entry; ctx.__o = opts;
+  run('buildProtPdfDoc(__e, __o)'); return fd.texts.join('\n');
+}
+const appDevEntry = {
+  event: 'App-Entwicklung', location: 'Büro', jobNo: '26-0001', date: '2026-11-28', action: 'AppDev', al: 'Patryk', pl: 'Jenni',
+  transports: [], categories: {}, totalCost: '90,00 €',
+  personnel: [{ pos: 'AL', userId: 'u1', name: 'Patryk', start: '10:00', end: '11:30', pause: 0 }],
+  incidents: 'Fehlerlog filtert Netzwerkfehler', feedback: 'Fehlerberichte untersucht', damages: 'nein',
+};
+
+test('AppDev PDF: own layout with Netto and Abgerechnet (3 h minimum), notes, costs, no Ort/Projekt-Nr./Logistik', () => {
+  const t = appDevPdfTexts(appDevEntry, { costs: true });
+  for (const want of ['Entwicklungsprotokoll', 'Arbeitszeit', 'Was ist neu in der App', 'Woran ich gearbeitet habe', '1,5 h', '3,0 h', 'Gesamtkosten', 'Unterschrift'])
+    assert.ok(t.includes(want), want + ' missing in:\n' + t);
+  for (const no of ['Ort:', 'Projekt-Nr.', 'Logistik', 'Equipment', 'Einsatzprotokoll'])
+    assert.ok(!t.includes(no), no + ' must not appear');
+});
+
+test('AppDev PDF: no personnel and no notes still builds', () => {
+  const t = appDevPdfTexts(Object.assign({}, appDevEntry, { personnel: [], incidents: '', feedback: '' }), { costs: false });
+  assert.ok(t.includes('Entwicklungsprotokoll') && t.includes('Keine Personaldaten'));
+});
+
+test('AppDev PDF: other actions keep the normal protocol PDF', () => {
+  const t = appDevPdfTexts(Object.assign({}, appDevEntry, { action: 'Aufbau' }), { costs: true });
+  assert.ok(t.includes('Einsatzprotokoll') && t.includes('Logistik & Transport') && !t.includes('Entwicklungsprotokoll'));
+});
+
+test('AppDev save drops leftover crew parts: transports, equipment statuses, Fehlmengen (default Hängerzug must not be charged)', () => {
+  const d = { action: 'AppDev', transports: [{ type: 'Hängerzug' }], categories: { mobiliar: { status: 'beschädigt' } }, shortages: [{ name: 'x' }], personnel: [{ name: 'P' }], totalCost: '90,00 €' };
+  const out = run('protApplySide')(d, null);
+  assert.deepEqual(JSON.parse(JSON.stringify([out.transports, out.categories, out.shortages])), [[], {}, []]);
+  assert.equal(out.personnel.length, 1);
+  const crew = run('protApplySide')(Object.assign({}, d, { action: 'Aufbau' }), null);
+  assert.equal(crew.transports.length, 1);
+  assert.equal(crew.categories.mobiliar.status, 'beschädigt');
+});
+
+test('AppDev cost calculation ignores transports', () => {
+  const st = { transports: [{ type: 'Hängerzug' }], personnel: [] };
+  assert.equal(run('protCostState')(st, 'AppDev').transports.length, 0);
+  assert.equal(run('protCostState')(st, 'Aufbau').transports.length, 1);
+});
+
+test('protShiftChanges: a booked shift of someone now krank is kept and reported, an open one is deleted', () => {
+  const old = [
+    { id: 's1', user_id: 'u1', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'eingetragen' },
+    { id: 's2', user_id: 'u2', temp_worker_name: null, position_role: 'MA frei', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, shift_date: '2026-10-28', status: 'offen' }
+  ];
+  const personnel = [
+    { pos: 'MA', userId: 'u1', name: 'A', start: '', end: '', pause: '0', att: 'krank', shiftId: 's1' },
+    { pos: 'MA', userId: 'u2', name: 'B', start: '', end: '', pause: '0', att: 'krank', shiftId: 's2' }
+  ];
+  const ch = plain(run('protShiftChanges')(old, personnel, [], '2026-10-28'));
+  assert.deepEqual([ch.deletes, ch.kept], [['s2'], ['s1']]);
+});
+
+// ── „Ich bin da / Ich gehe“ (Jenni 03.12.2026) ──
+test('quarterTime rounds the tap to the nearest 15 minutes', () => {
+  assert.equal(run("quarterTime('2026-12-03T07:52:00')"), '07:45');
+  assert.equal(run("quarterTime('2026-12-03T07:53:00')"), '08:00');
+  assert.equal(run("quarterTime('2026-12-03T23:55:00')"), '00:00');
+  assert.equal(run('quarterTime(null)'), '');
+});
+
+test('protCheckinPlan: empty or AL-copied times take the check-in, once; own times and absent people stay', () => {
+  ctx.__p = [
+    { userId: 'al', start: '07:00', end: '', pause: '0' },
+    { userId: 'a', start: '07:00', end: '' },              // follows the AL → replaced
+    { userId: 'b', start: '06:30', end: '' },              // typed by the AL → stays, end still filled
+    { userId: 'c', start: '', end: '', ciStart: true },    // already taken once → start not again
+    { userId: 'd', start: '', end: '', att: 'krank' },     // did not work
+    { tempName: 'X', start: '', end: '' }];
+  ctx.__r = [{ user_id: 'al', came_at: '2026-12-03T06:58:00', left_at: null },
+    { user_id: 'a', came_at: '2026-12-03T07:20:00', left_at: '2026-12-03T16:05:00' },
+    { user_id: 'b', came_at: '2026-12-03T07:10:00', left_at: '2026-12-03T15:50:00' },
+    { user_id: 'c', came_at: '2026-12-03T08:00:00', left_at: null },
+    { user_id: 'd', came_at: '2026-12-03T08:00:00', left_at: null }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]),
+    [[1, 'start', '07:15'], [1, 'end', '16:00'], [2, 'end', '15:45']]);
+});
+
+test('checkinStart: rounded down, never before the planned start (also over midnight)', () => {
+  const c = (t, p) => run(`checkinStart('2026-12-03T${t}:00', ${JSON.stringify(p)})`);
+  assert.equal(c('21:08', '21:00'), '21:00');
+  assert.equal(c('20:59', '21:00'), '21:00');
+  assert.equal(c('20:30', '21:00'), '21:00');
+  assert.equal(c('21:20', '21:00'), '21:15');
+  assert.equal(c('23:55', '00:30'), '00:30'); // early for a shift after midnight
+  assert.equal(c('00:40', '23:00'), '00:30'); // late over midnight
+  assert.equal(c('07:52', ''), '07:45');      // no planned start: just down
+  assert.equal(run("checkinStart(null, '21:00')"), '');
+});
+
+test('protCheckinPlan: the start does not go before the row\'s planned start', () => {
+  ctx.__p = [{ userId: 'al', start: '21:00', end: '', planStart: '21:00' }, { userId: 'a', start: '21:00', end: '', planStart: '21:00' }];
+  ctx.__r = [{ user_id: 'a', came_at: '2026-12-03T20:52:00', left_at: null }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'start', '21:00']]);
+});
+
+test('protCheckinPlan: only „Ich gehe“ (left early) fills the end, the start stays as planned', () => {
+  ctx.__p = [{ userId: 'al', start: '07:00', end: '', planStart: '07:00' }, { userId: 'a', start: '07:00', end: '', planStart: '07:00' }];
+  ctx.__r = [{ user_id: 'a', came_at: null, left_at: '2026-12-03T13:20:00' }];
+  assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'end', '13:15']]);
 });

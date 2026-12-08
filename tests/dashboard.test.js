@@ -41,11 +41,11 @@ test('dashShiftCosts uses the employee rate (role_rates / hourly_rate_internal)'
 
 test('calcDashProtTotal matches the app formula (date-dependent transport, holiday, minimum hours)', () => {
   const f = run('calcDashProtTotal');
-  // Bischoff on a Sunday costs 837.50; Zenjob 2h on a holiday → 4h minimum × 35.25
+  // Bischoff on a Sunday costs 837.50; Zenjob 2h on a holiday → 4h minimum × 35.92
   const total = f('2026-11-01', true, [{ type: 'Bischoff' }], [
     { position_role: 'Zenjob', start_time: '10:00', end_time: '12:00', pause_mins: 0 },
   ]);
-  assert.equal(total, 837.5 + 4 * 35.25);
+  assert.equal(total.toFixed(2), '981.18');
 });
 
 test('calcDashProtTotal: driver hours count like in the form; old rows without hours do not', () => {
@@ -235,7 +235,7 @@ test('saveDashProtEdit: one renamed person = one shift update; no shift delete/i
   const dom = {
     'pe-date': { value: '2026-10-28' }, 'pe-action': { value: 'Aufbau' }, 'pe-holiday': { checked: false },
     'pe-al': { value: 'Anna Alt' }, 'pe-pl': { value: '' }, 'pe-damages': { value: '' }, 'pe-incidents': { value: '' }, 'pe-feedback': { value: '' },
-    'pe-save-btn': { disabled: false },
+    'pe-save-btn': { disabled: false }, 'pe-side-on': { checked: false }, 'pe-side-of': { value: '' },
     'pe-sh-0': { value: 'Nora Neu' }, 'pe-sh-1': { value: 'Zora' }, 'pe-sh-2': { value: 'Max Muster' },
   };
   ctx.document.getElementById = id => dom[id] || null;
@@ -296,7 +296,7 @@ function setupEdit(sb, p, extraDom) {
   const dom = Object.assign({
     'pe-date': { value: p.date }, 'pe-action': { value: 'Aufbau' }, 'pe-holiday': { checked: !!p.is_holiday },
     'pe-al': { value: '' }, 'pe-pl': { value: '' }, 'pe-damages': { value: '' }, 'pe-incidents': { value: '' }, 'pe-feedback': { value: '' },
-    'pe-save-btn': { disabled: false },
+    'pe-save-btn': { disabled: false }, 'pe-side-on': { checked: false }, 'pe-side-of': { value: '' },
   }, ['mobiliar', 'stoffe', 'floristik', 'tischlerei', 'logistik'].reduce((o, c) => { o['pe-st-' + c] = { value: '' }; return o; }, {}), extraDom || {});
   ctx.document.getElementById = id => dom[id] || null;
   ctx.supabaseClient = sb;
@@ -418,6 +418,18 @@ test('saveDashProtEdit: a note-only edit keeps the stored total_cost; date/holid
   assert.ok('total_cost' in await payloadOf(d => { d['pe-date'].value = '2026-10-29'; }));
   assert.ok('total_cost' in await payloadOf(() => { run("_editProtTransports[0].hours = '6'"); }));
   assert.ok('total_cost' in await payloadOf(() => { run("_editProtShifts[0].end = '15:00'"); }));
+});
+
+test('saveDashProtEdit: as Zusatzauftrag it stores side_of, drops crew and vehicles and sets the cost to 0', async () => {
+  const sb = mkSb();
+  const p = baseProt({ protocol_transports: [{ id: 't1', vehicle_type: 'Sprinter', driver_name: 'Tom', driver_hours: 5, driver_user_id: null }], shifts: [OLD_SHIFTS[2]] });
+  const { dom } = setupEdit(sb, p);
+  dom['pe-side-on'].checked = true; dom['pe-side-of'].value = 'main1';
+  ctx.confirm = () => true;
+  await run('saveDashProtEdit()');
+  const pay = sb.calls.find(c => c.table === 'protocols').payload;
+  assert.equal(pay.side_of, 'main1');
+  assert.equal(pay.total_cost, 0);
 });
 
 test('dashShiftCosts: a deactivated employee (not in appUsers) is still priced with his own rate', () => {
@@ -827,6 +839,21 @@ test('dashMonthSummary: per person shifts, open ones, hours and pay of one billi
   assert.deepEqual([out.total.shifts, out.total.open, out.total.mins, out.total.pay], [4, 2, 1320, 203]);
 });
 
+test('dashMonthSummary: Fest and Praktikum show hours, never an amount; older Minijob shifts keep their pay', () => {
+  ctx.__sh = [
+    { user_id: 'f', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Fest' },
+    { user_id: 'p', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Praktikum' },
+    { user_id: 'm', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '12:00:00', pause_mins: 0, position_role: 'MA Minijob' },
+  ];
+  ctx.__users = [
+    { id: 'f', full_name: 'Fe Fest', role: 'MA', employment_type: 'Fest', hourly_rate_conni: '20' },
+    { id: 'p', full_name: 'Pia Prak', role: 'MA', employment_type: 'Praktikum', hourly_rate_conni: '15' },
+    { id: 'm', full_name: 'Mo Wechsel', role: 'MA', employment_type: 'Fest', hourly_rate_conni: '15' },
+  ];
+  const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
+  assert.deepEqual(out.rows.map(r => [r.name, r.mins, r.pay]), [['Fe Fest', 240, null], ['Mo Wechsel', 240, 60], ['Pia Prak', 240, null]]);
+});
+
 test('dashMonthSummary: MA and AL hours with different pay', () => {
   ctx.__sh = [
     { user_id: 'a', shift_date: '2026-11-03', start_time: '08:00:00', end_time: '14:00:00', pause_mins: 0, position_role: 'MA Midijob' },
@@ -873,10 +900,10 @@ test('dashShiftNetMins: start equal to end is no shift (no 3 h floor), short shi
   assert.equal(ctx.dashShiftNetMins({ start_time: '22:00', end_time: '06:00', pause_mins: 30 }), 450);
 });
 
-test('autoInternalRate: Minijob/Midijob +25 %, others none', () => {
+test('autoInternalRate: Minijob +32,7 %, Midijob +22 % (defaults), others none', () => {
   const f = run('autoInternalRate');
-  assert.equal(f('20', 'Minijob'), 25);
-  assert.equal(f(17.5, 'Midijob'), 21.88);
+  assert.equal(f('20', 'Minijob'), 26.54);
+  assert.equal(f(17.5, 'Midijob'), 21.35);
   assert.equal(f('20', 'Fest'), null);
   assert.equal(f('20', 'Rechnung'), null);
   assert.equal(f('', 'Minijob'), null);
@@ -888,6 +915,21 @@ test('dashWorkerList: groups Aushilfen and Fest', () => {
   assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', '', 'aus')).map(x => x.id), ['a', 'd']);
   assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', '', 'fest')).map(x => x.id).sort(), ['b', 'c']);
   assert.equal(plain(ctx.dashWorkerList(w, {}, '')).length, 4);
+});
+
+test('Monat verbuchen: only open shifts of people with an account in that billing month', () => {
+  const shifts = [
+    { id: 'a', user_id: 'u1', status: 'offen', shift_date: '2026-10-25' },
+    { id: 'b', user_id: 'u1', status: 'eingetragen', shift_date: '2026-10-26' },
+    { id: 'c', user_id: 'u2', status: 'offen', shift_date: null, protocols: { date: '2026-11-02' } },
+    { id: 'd', user_id: null, status: 'offen', shift_date: '2026-10-27' },          // Zenjob: not ours to book
+    { id: 'e', user_id: 'u3', status: 'offen', shift_date: '2026-11-20' },          // next billing month (cutoff 20)
+    { id: 'f', user_id: 'u3', status: 'offen', shift_date: '2026-10-19' },          // month before
+  ];
+  const r = ctx.dashUnbookedInMonth(shifts, '2026-11', 20);
+  assert.deepEqual([...r.ids], ['a', 'c']);
+  assert.equal(r.people, 2);
+  assert.deepEqual([...ctx.dashUnbookedInMonth([], '2026-11', 20).ids], []);
 });
 
 test('protocol editor: changed times recalculate the break also for people already in the protocol, a typed break stays', () => {
@@ -924,4 +966,139 @@ test('dashPeNewShortBreaks: only breaks this edit makes too short need a reason;
   ];
   assert.deepEqual(plain(run('dashPeNewShortBreaks')(old, rows)), ['Bert 0 min (mind. 30)', 'Neu 30 min (mind. 45)']);
   assert.deepEqual(plain(run('dashPeNewShortBreaks')(old, [rows[0]])), []);
+});
+
+test('nachgetragen: needs a Freigabe (Admin/PL) before booking; month booking skips it; row shows the pill', () => {
+  assert.deepEqual(['MA', 'AL', 'PL', 'Buchhaltung', 'Admin'].map(r => run('dashMayApprove(' + JSON.stringify(r) + ')')), [false, false, true, false, true]);
+  const shifts = [
+    { id: 'a', user_id: 'u1', status: 'offen', shift_date: '2026-10-25', self_entered: true },
+    { id: 'b', user_id: 'u1', status: 'offen', shift_date: '2026-10-26', self_entered: true, approved_at: '2026-10-27T10:00:00Z' },
+    { id: 'c', user_id: 'u1', status: 'offen', shift_date: '2026-10-27' },
+  ];
+  assert.deepEqual([...ctx.dashUnbookedInMonth(shifts, '2026-11', 20).ids], ['b', 'c']);
+  const row = s => run('dashShiftRowHtml(' + JSON.stringify(Object.assign({ id: 's1', shift_date: '2026-11-10', start_time: '08:00:00', end_time: '16:00:00', pause_mins: 30, status: 'offen' }, s)) + ', true)');
+  assert.match(row({ self_entered: true }), /ui-pill-warn"[^>]*>nachgetragen/);
+  assert.match(row({ self_entered: true }), /erst freigeben/);
+  assert.doesNotMatch(row({ self_entered: true }), /shift-booked-cb/);
+  assert.match(row({ self_entered: true, approved_at: '2026-11-11T08:00:00Z' }), /nachgetragen · frei[\s\S]*shift-booked-cb/);
+  assert.doesNotMatch(row({}), /nachgetragen/);
+});
+
+test('Verlauf: readable lines, newest first; delete+insert of the same vehicle by the form is left out', () => {
+  const users = [{ id: 'u-j', full_name: 'Jenni' }, { id: 'u-m', full_name: 'Max' }];
+  const ch = [
+    { table_name: 'shifts', subject: 'Eva', action: 'update', old_values: { end_time: '16:00:00', pause_mins: 30 }, new_values: { end_time: '17:00:00', pause_mins: 45 }, changed_by: 'u-j', changed_at: '2026-12-08T10:00:00Z' },
+    { table_name: 'protocol_transports', action: 'delete', old_values: { vehicle_type: 'Sprinter', driver_name: 'Tom' }, new_values: null, changed_by: 'u-j', changed_at: '2026-12-08T10:00:01Z' },
+    { table_name: 'protocol_transports', action: 'insert', old_values: null, new_values: { vehicle_type: 'Sprinter', driver_name: 'Tom' }, changed_by: 'u-j', changed_at: '2026-12-08T10:00:02Z' },
+    { table_name: 'protocol_attendance', action: 'insert', old_values: null, new_values: { user_id: 'u-m', temp_worker_name: null, status: 'krank' }, changed_by: 'u-j', changed_at: '2026-12-08T11:00:00Z' },
+    { table_name: 'shifts', action: 'delete', old_values: { user_id: null, temp_worker_name: 'Zed' }, new_values: null, changed_by: 'x', changed_at: '2026-12-08T09:00:00Z' },
+  ];
+  const l = JSON.parse(JSON.stringify(ctx.dashChangeLines(ch, users)));
+  assert.deepEqual(l.map(x => x.text), [
+    'Anwesenheit hinzugefügt: Max (krank)',
+    'Eva: Ende 16:00 → 17:00, Pause 30 min → 45 min',
+    'Schicht entfernt: Zed',
+  ]);
+  assert.equal(l[0].who, 'Jenni');
+  assert.equal(l[2].who, 'Unbekannt');
+});
+
+test('Anwesenheit im Dashboard: status of a shift by user or name; people without a shift listed apart', () => {
+  const p = { shifts: [{ user_id: 'u1' }, { user_id: null, temp_worker_name: 'Zed' }],
+    protocol_attendance: [{ user_id: 'u1', status: 'verspaetet' }, { user_id: null, temp_worker_name: 'zed ', status: 'krank' }, { user_id: null, temp_worker_name: 'Kim', status: 'nicht_erschienen' }] };
+  assert.equal(ctx.dashAttendanceOf(p, p.shifts[0]), 'verspaetet');
+  assert.equal(ctx.dashAttendanceOf(p, p.shifts[1]), 'krank');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.dashAbsentRows(p))), [{ name: 'Kim', status: 'nicht_erschienen' }]);
+});
+
+test('dashTrackLines: Einsatztage, Anwesenheit and internal ratings as text', () => {
+  const lines = JSON.parse(run(`JSON.stringify(dashTrackLines(['2026-11-03', '2026-11-03', '2026-10-01', '2026-12-24'],
+    [{ status: 'verspaetet' }, { status: 'verspaetet' }, { status: 'nicht_erschienen' }], [{ rating: 'star' }, { rating: 'down' }], '2026-11-30'))`));
+  assert.deepEqual(lines, ['2 Einsatztage gesamt, 1 diesen Monat, zuletzt 03.11.2026', '2× verspätet, 1× nicht erschienen', 'Bewertungen: 1 ⭐ · 0 👍 · 1 👎']);
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(dashTrackLines([], null, null, '2026-11-30'))`)), ['0 Einsatztage gesamt, 0 diesen Monat']);
+});
+
+test('3 h day logic: two short shifts of a day share the minimum (Monatsabschluss, person month, Nachkalkulation)', () => {
+  const s = (date, st, en, extra) => Object.assign({ user_id: 'a', shift_date: date, start_time: st + ':00', end_time: en + ':00', pause_mins: 0, status: 'offen', position_role: 'MA Minijob' }, extra || {});
+  ctx.__sh = [
+    s('2026-11-02', '08:00', '10:00'), s('2026-11-02', '10:45', '12:15'), // 45 min break: one Einsatz, 3.5 h
+    s('2026-11-03', '08:00', '09:00'), s('2026-11-03', '12:00', '13:00'), // 3 h break: two Einsätze, 3 h + 3 h
+    s('2026-11-04', '09:30', '10:00'), s('2026-11-04', '08:00', '09:00'), // one Einsatz under 3 h: 3 h, filled up on the first
+  ];
+  ctx.__users = [{ id: 'a', full_name: 'Zora Alt', role: 'MA', hourly_rate_conni: '10' }];
+  const out = JSON.parse(run("JSON.stringify(dashMonthSummary(__sh, __users, '2026-11', 20))"));
+  assert.deepEqual([out.rows[0].mins, out.rows[0].pay], [750, 125]);
+  assert.equal(run('dashWorkerMoney(__sh, __users[0]).pay'), 125);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(__sh.map(function(x) { return dashShiftNetMins(x, dashDayPaid(__sh)); }))')), [120, 90, 180, 180, 30, 150]);
+  // without the list a shift still counts alone (3 h floor)
+  assert.equal(run('dashShiftNetMins(__sh[4])'), 180);
+  // Nachkalkulation: the protocols' shifts of a day are grouped by person and protocol date
+  ctx.__prot = [
+    { id: 'p1', job_no: '26-0001', date: '2026-11-05', action: 'Aufbau', shifts: [{ user_id: 'a', start_time: '08:00', end_time: '09:00', pause_mins: 0 }] },
+    { id: 'p2', job_no: '26-0001', date: '2026-11-05', action: 'Aufbau', shifts: [{ user_id: 'a', start_time: '09:30', end_time: '10:30', pause_mins: 0 }] },
+  ];
+  assert.equal(run('dashNachkalk(__prot, {}, null)[0].total.mins'), 180);
+});
+
+test('3 h day logic follows the setting „max. Pause zwischen Einsätzen“', () => {
+  ctx.appSetting = k => (k === 'min_hours_max_gap' ? 240 : undefined);
+  ctx.__sh = [
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '08:00', end_time: '09:00', pause_mins: 0 },
+    { user_id: 'a', shift_date: '2026-11-03', start_time: '12:00', end_time: '13:00', pause_mins: 0 },
+    { user_id: 'b', shift_date: '2026-11-03', start_time: '12:00', end_time: '13:00', pause_mins: 0 }, // other person: own minimum
+  ];
+  assert.deepEqual(JSON.parse(run('JSON.stringify(__sh.map(function(x) { return dashShiftNetMins(x, dashDayPaid(__sh)); }))')), [120, 60, 180]);
+});
+
+test('dashWorkerList: filter „Kann Sprinter fahren“ needs Führerschein and Sprinter-Erfahrung', () => {
+  const w = [{ id: 'a', full_name: 'Anna A', driving_licence: true, sprinter_experience: true },
+    { id: 'b', full_name: 'Ben B', driving_licence: true, sprinter_experience: false }, { id: 'c', full_name: 'Cem C' }];
+  const out = plain(ctx.dashWorkerList(w, {}, '', 'sprinter'));
+  assert.deepEqual(out.map(x => [x.id, x.sprinter]), [['a', true]]);
+  assert.equal(plain(ctx.dashWorkerList(w, {}, '', '')).length, 3);
+});
+
+test('dashWorkerList: filter by function (fn:AL), from the functions list', () => {
+  const w = [{ id: 'k', full_name: 'Kacper K', functions: ['AL', 'Fahrer'] }, { id: 'h', full_name: 'Hana H', functions: ['Hand'] }, { id: 'o', full_name: 'Olaf O' }];
+  assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', 'fn:AL')).map(x => x.id), ['k']);
+  assert.deepEqual(plain(ctx.dashWorkerList(w, {}, '', 'fn:Fahrer')).map(x => x.id), ['k']);
+});
+
+test('protDefaultFunction: only AL → AL, only Fahrer → Fahrer, also Hand → keep MA', () => {
+  assert.equal(run('protDefaultFunction({ functions: ["AL", "Fahrer"] })'), 'AL');
+  assert.equal(run('protDefaultFunction({ functions: ["Fahrer"] })'), 'Fahrer');
+  assert.equal(run('protDefaultFunction({ functions: ["Hand", "AL"] })'), null);
+  assert.equal(run('protDefaultFunction({ id: "x" })'), null);
+});
+
+// ── Monatsübersicht for Conni's Buchhaltung (Jenni 03.12.2026): rate and Verdienst per row and in total ──
+test('dashDrawMonth lists €/h and Verdienst on the summary page', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../js/stundenzettel.js'), 'utf8');
+  for (const n of ['editorDept', 'shiftSyncRole', 'splitWeekByDepts', 'pdfPageRate']) {
+    vm.runInContext(src.match(new RegExp('function ' + n + '\\([\\s\\S]*?\\r?\\n}\\r?\\n'))[0], ctx);
+  }
+  const texts = [];
+  ctx.__doc = new Proxy({}, { get: (_, k) => k === 'text' ? t => texts.push(t) : () => {} });
+  run('drawPDFContent = function() {}; billingCutoff = 0;');
+  ctx.__m = { mTot: 10, mLab: 'Dezember 2026', monthW: [{ weekStart: '2026-W49', weekLabel: 'KW 49 · 30.11. – 06.12.', abt: 'MA Minijob',
+    total: '10', days: [{ isoDate: '2026-12-01', shifts: [{ von: '08:00', bis: '18:00', pause: '0', dept: 'MA' }] }] }] };
+  run(`dashDrawMonth(__doc, __m, '2026-12', 'Anna', 0, true, { id: 'u1', employment_type: 'Minijob', role_rates: [{ role: 'MA Minijob', rate_conni: '15' }] })`);
+  assert.ok(texts.includes('15,00 €'), texts.join('|'));
+  assert.ok(texts.includes('150,00 €'));
+  assert.ok(texts.includes('Verdienst gesamt:'));
+  assert.ok(texts.includes('MA') && !texts.includes('MA Minijob'));
+  assert.equal(ctx._pdfRateUser, null); // restored for the next export
+});
+
+test('dashNachkalk: two jobs of one person on one day are charged the 3 h minimum once, like payroll', () => {
+  ctx.__prots2 = [
+    { id: 'a1', job_no: '26-0500.01', date: '2026-11-20', action: 'Aufbau', total_cost: 3 * 17, shifts: [{ user_id: 'paul', position_role: 'MA frei', start_time: '08:00:00', end_time: '10:00:00', pause_mins: 0 }] },
+    { id: 'a2', job_no: '26-0500.01', date: '2026-11-20', action: 'Aufbau', total_cost: 3 * 17, shifts: [{ user_id: 'paul', position_role: 'MA frei', start_time: '11:00:00', end_time: '12:30:00', pause_mins: 0 }] },
+  ];
+  const rate = run("dashShiftCosts('2026-11-20', false, __prots2[0].shifts[0])[0].rate");
+  ctx.__prots2.forEach(p => { p.total_cost = 3 * rate; });
+  const t = JSON.parse(run('JSON.stringify(dashNachkalk(__prots2, {}, null))'))[0].total;
+  // one block (60 min break): 2 h + 1.5 h = 3.5 h, already above the minimum; not 3 h + 3 h
+  assert.equal(t.mins, 210);
+  assert.equal(Math.round(t.cost * 100), Math.round(3.5 * rate * 100));
 });

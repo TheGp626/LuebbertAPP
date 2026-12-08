@@ -528,3 +528,11 @@ test('wpVorbehalt: no limit, only until, only from; a missing or bad time is ref
   assert.equal(ctx.wpVorbehalt('bis', ''), undefined);
   assert.equal(ctx.wpVorbehalt('ab', '25:00'), undefined);
 });
+
+test('wpTimeCol: my own plan time ("ab 17 Uhr") wins over the shift start; others see the shift start', () => {
+  const s = { wann: 'Vorbau in Saal Europa: 14 Uhr\nSchnellumbau Team: 17:00 Uhr', plan_assignments: [{ user_id: 'u1', note: 'BAR PL 1, ab 17 Uhr' }, { user_id: 'u2', note: null }] };
+  vm.runInContext('var currentUser = { id: "u1" }', ctx);
+  assert.equal(ctx.wpTimeCol(s).big, '17:00');
+  vm.runInContext('currentUser = { id: "u2" }', ctx);
+  assert.equal(ctx.wpTimeCol(s).big, '14:00');
+});

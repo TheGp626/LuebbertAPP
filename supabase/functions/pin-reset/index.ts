@@ -2,16 +2,8 @@
 // Caller identity comes from the JWT (verify_jwt: true); roles are checked with mayResetPin.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { isUuid, mayResetAny, mayResetPin } from '../_shared/pin.mjs';
+import { CORS, json } from '../_shared/http.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-}
 const serverError = () => json({ error: 'server_error' }, 500);
 
 Deno.serve(async (req) => {

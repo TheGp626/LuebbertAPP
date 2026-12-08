@@ -37,27 +37,212 @@ function mitAddMonths(iso, months) {
 
 function mitShiftDate(s) { return s.shift_date || (s.protocols && s.protocols.date) || (s.created_at || '').slice(0, 10); }
 
-// Newest day each person worked or was planned (shifts and Wochenplan rows {user_id, date}), up to today
+// Newest day each person worked (up to today) or is planned (Wochenplan rows {user_id, date}, future days too: someone on
+// next week's plan is not idle). Same rule as inactivity_watch (migration 20270102_abmeldung_plan_zukunft)
 function mitLastActivity(shifts, planRows, today) {
   var last = {};
-  var see = function(uid, d) { if (uid && d && d <= today && (!last[uid] || d > last[uid])) last[uid] = d; };
-  (shifts || []).forEach(function(s) { see(s.user_id, mitShiftDate(s)); });
+  var see = function(uid, d) { if (uid && d && (!last[uid] || d > last[uid])) last[uid] = d; };
+  (shifts || []).forEach(function(s) { var d = mitShiftDate(s); if (d && d <= today) see(s.user_id, d); });
   (planRows || []).forEach(function(r) { see(r.user_id, r.date); });
   return last;
 }
 
-// Active people paid per Einsatz (every type but Fest, never Gast) whose last activity, or creation day if they never
+// Active people paid per Einsatz (every type but Fest and Praktikum, never Gast) whose last activity, or creation day if they never
 // worked, lies before today − months. „Behalten“ (keep_until in the future) keeps someone off the list. Longest ago first.
-function mitInactiveWorkers(workers, last, today, months) {
-  var limit = mitAddMonths(today, months);
+// „pausiert“ up to and including paused_until (migration pausiert)
+function mitPaused(w, today) { return !!(w && w.paused_until && w.paused_until >= today); }
+
+// Nachtregel und Hochphasen
+// Minutes of a shift between 22 and 6 Uhr, same as dashShiftNightMins (start/end 'HH:MM[:SS]', end before start = over midnight)
+function mitNightMins(start, end) {
+  var m = function(t) { var p = String(t || '').split(':'); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); };
+  var a = m(start), b = m(end);
+  if (a === null || b === null || isNaN(a) || isNaN(b) || a === b) return 0;
+  if (b < a) b += 1440;
+  var n = 0;
+  [[0, 360], [1320, 1800], [2760, 2880]].forEach(function(w) { n += Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); });
+  return n;
+}
+// Nachtabbau = more than 2 h between 22 and 6 Uhr, the same rule as the ranking (dashIsNightShift, §2 ArbZG)
+var MIT_NIGHT_MIN = 120;
+// Soll per calendar year: Hand 6, AL 10 (Senior Hand 8 once the Stufe exists, C1); under 18: no Soll; pro rata in the
+// year someone joined (from the month of created_at). → number or null
+function mitNightTarget(w, year, minor) {
+  if (!w || minor) return null;
+  // Soll per Stufe (Hand 6, Senior Hand 8, AL 10; Schüler:in never at night) when one is set for that year, else by app role
+  var lv = typeof payLevelAt === 'function' ? payLevelAt(w, year + '-12-31') : null;
+  if (lv === 'Schüler') return null;
+  var full = lv ? { Hand: 6, 'Senior Hand': 8, AL: 10 }[lv] : w.role === 'AL' ? 10 : w.role === 'MA' ? 6 : null;
+  if (full === null) return null;
+  var joined = String(w.created_at || '').slice(0, 7);
+  if (joined.slice(0, 4) === String(year)) return Math.round(full * (13 - +joined.slice(5, 7)) / 12);
+  return joined && joined.slice(0, 4) > String(year) ? 0 : full;
+}
+// Night shifts of one person in a calendar year. shifts: [{ start_time, end_time, date: 'YYYY-MM-DD' }]
+function mitNightCount(shifts, year) {
+  return (shifts || []).filter(function(s) {
+    return String(s.date || '').slice(0, 4) === String(year) && mitNightMins(s.start_time, s.end_time) > MIT_NIGHT_MIN;
+  }).length;
+}
+// Hochphasen 2027; a year without entries has none
+var MIT_PEAKS = [['2027-01-11', '2027-02-05'], ['2027-02-15', '2027-02-21'], ['2027-03-01', '2027-03-19'], ['2027-05-24', '2027-06-30'],
+  ['2027-09-06', '2027-10-22'], ['2027-11-29', '2027-12-19']];
+// The Hochphase today lies in, else the next one, else null → { from, to, now: bool }
+function mitPeakFor(today) {
+  for (var i = 0; i < MIT_PEAKS.length; i++) {
+    var p = MIT_PEAKS[i];
+    if (today <= p[1]) return { from: p[0], to: p[1], now: today >= p[0] };
+  }
+  return null;
+}
+// Einsatztage (distinct days) inside a Hochphase; Ziel: mind. 2
+var MIT_PEAK_GOAL = 2;
+function mitPeakCount(shifts, peak) {
+  var days = {};
+  (shifts || []).forEach(function(s) { if (peak && s.date >= peak.from && s.date <= peak.to) days[s.date] = true; });
+  return Object.keys(days).length;
+}
+
+// Probezeit: from the first Einsatz, at most 30 days, at least 3 Einsätze.
+// dates: the person's Einsatz days ('YYYY-MM-DD'). → { day, of: 30, done, goal: 3 } while within the 30 days, else null
+function mitProbation(dates, today) {
+  var days = (dates || []).filter(Boolean).filter(function(d) { return d <= today; }).sort();
+  if (!days.length) return null;
+  var dayNo = function(d) { return Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000); };
+  var day = dayNo(today) - dayNo(days[0]) + 1;
+  if (day > 30) return null;
+  var distinct = days.filter(function(d, i) { return d !== days[i - 1]; }).length;
+  return { day: day, of: 30, done: distinct, goal: 3 };
+}
+
+// Befristung (C4): active people whose fixed term ends within 3 months (or already ended), soonest first
+function mitFixedTermEnding(workers, today) {
+  var limit = mitAddMonths(today, -3);
+  return (workers || []).filter(function(w) { return w.is_active !== false && w.fixed_term_until && w.fixed_term_until <= limit; })
+    .map(function(w) { return { id: w.id, name: w.full_name || 'Unbekannt', until: w.fixed_term_until, past: w.fixed_term_until < today }; })
+    .sort(function(a, b) { return a.until.localeCompare(b.until) || a.name.localeCompare(b.name, 'de'); });
+}
+
+// U18-Quote: share of under-18s among the active Hands (role MA, not Fest/Praktikum, not Gast);
+// over 25 % the Personalteam is warned. → { minors, hands, pct, over }
+var MIT_MINOR_QUOTA = 25;
+function mitMinorQuota(workers, minorIds) {
+  var minor = {};
+  (minorIds || []).forEach(function(id) { minor[id] = true; });
+  var hands = (workers || []).filter(function(w) { return w.is_active !== false && w.role === 'MA' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1; });
+  var n = hands.filter(function(w) { return minor[w.id]; }).length, pct = hands.length ? Math.round(n / hands.length * 100) : 0;
+  return { minors: n, hands: hands.length, pct: pct, over: hands.length > 0 && n / hands.length > MIT_MINOR_QUOTA / 100 };
+}
+
+function mitInactiveWorkers(workers, last, today, months, before) {
+  var limit = before || mitAddMonths(today, months); // before: own cut-off day (mitIdleWatch: 4 weeks)
   return (workers || []).filter(function(w) {
-    return w.is_active !== false && w.role !== 'Gast' && mitType(w) !== 'Fest' && !(w.keep_until && w.keep_until >= today);
+    return w.is_active !== false && w.role !== 'Gast' && ['Fest', 'Praktikum'].indexOf(mitType(w)) === -1 && !(w.keep_until && w.keep_until >= today) && !mitPaused(w, today);
   }).map(function(w) {
     var l = last[w.id] || null;
     return { id: w.id, name: w.full_name || 'Unbekannt', last: l, since: l || (w.created_at || '').slice(0, 10) || null };
   }).filter(function(r) { return r.since && r.since < limit; })
     .sort(function(a, b) { return a.since.localeCompare(b.since) || a.name.localeCompare(b.name, 'de'); });
 }
+
+// Inactivity watch: the same people as mitInactiveWorkers, but from
+// 4 weeks without an Einsatz. due = day of the Abmeldung (last activity + months). stage: 'gelb' (4 weeks+), 'bald' (Abmeldung
+// within 7 days, Vorwarnung), 'faellig' (months reached). Longest ago first.
+function mitIdleWatch(workers, last, today, months) {
+  var day = function(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  var yellow = day(today, -28), soon = day(today, 7);
+  return mitInactiveWorkers(workers, last, today, months, day(yellow, 1)).map(function(r) {
+    var due = mitAddMonths(r.since, -months);
+    return Object.assign(r, { due: due, stage: due <= today ? 'faellig' : due <= soon ? 'bald' : 'gelb' });
+  });
+}
+
+// Funktionen als Chips im Editor; Fahrer / Sprinter also set the hidden „Kann Fahrer“ / „Sprinter-Erfahrung“ boxes
+function mitRenderFunctions() {
+  var box = document.getElementById('edit-worker-functions');
+  if (!box) return;
+  var all = _mitFunctionsLoaded !== undefined ? PERSON_FUNCTIONS : ['Fahrer', 'Sprinter'];
+  box.innerHTML = all.map(function(f) {
+    var on = _mitFunctions.indexOf(f) !== -1;
+    return '<button type="button" class="ui-chip' + (on ? ' ui-chip-on' : '') + '" aria-pressed="' + on + '" onclick="mitToggleFunction(\'' + f + '\')">' + escapeHtml(f) + '</button>';
+  }).join('');
+  var cd = document.getElementById('edit-worker-can-drive'), sp = document.getElementById('edit-worker-sprinter');
+  if (cd) cd.checked = _mitFunctions.indexOf('Fahrer') !== -1;
+  if (sp) sp.checked = _mitFunctions.indexOf('Sprinter') !== -1;
+}
+function mitToggleFunction(f) {
+  var i = _mitFunctions.indexOf(f);
+  if (i === -1) _mitFunctions = PERSON_FUNCTIONS.filter(function(x) { return x === f || _mitFunctions.indexOf(x) !== -1; });
+  else _mitFunctions.splice(i, 1);
+  mitRenderFunctions();
+  mitEditSummary();
+}
+
+// One line per group header: what is set inside, so a folded group hides nothing
+function mitEditSummaryText(v) {
+  var join = function(a) { return a.filter(Boolean).join(' · '); };
+  return {
+    person: join([v.email || 'keine E-Mail', v.minor ? 'unter 18' : '']),
+    work: join([v.functions.length ? v.functions.join(', ') : 'noch keine Funktion', v.level ? 'Stufe ' + v.level : '', v.avail ? 'trägt Verfügbarkeit ein' : '']),
+    pay: join([v.type, v.rate ? String(v.rate).replace('.', ',') + ' €/h' : '', v.limit ? 'Grenze ' + v.limit + ' €' : '']),
+    status: join([v.paused ? 'pausiert bis ' + mitDe(v.paused) : '', v.term ? 'befristet bis ' + mitDe(v.term) : '']) || 'aktiv, unbefristet',
+    rights: join([v.role, v.team ? 'Personalteam' : '', v.drivers ? 'gibt Fahrertage frei' : ''])
+  };
+}
+function mitEditSummary() {
+  var val = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };
+  var on = function(id) { var el = document.getElementById(id); return !!(el && el.checked); };
+  var sel = function(id) { var el = document.getElementById(id); return el && el.selectedIndex >= 0 ? el.options[el.selectedIndex].textContent : ''; };
+  var today = localDateStr(), cur = null;
+  (_mitLevels || []).forEach(function(e) { if (!cur || (e.from <= today && (cur.from > today || e.from > cur.from))) cur = e; });
+  var money = typeof canSeeCosts !== 'function' || canSeeCosts(currentUser); // the €-fields are cost-only
+  var t = mitEditSummaryText({ email: val('edit-worker-email'), minor: on('edit-worker-minor'), functions: _mitFunctions || [],
+    level: cur ? mitLevelLabel(cur.level) : '', avail: on('edit-worker-avail'), type: sel('edit-worker-type'),
+    rate: money ? val('edit-worker-rate-conni') : '', limit: money ? val('edit-worker-income-limit') : '',
+    paused: val('edit-worker-paused'), term: val('edit-worker-term'),
+    role: sel('edit-worker-role'), team: on('edit-worker-team'), drivers: on('edit-worker-drivers') });
+  Object.keys(t).forEach(function(k) { var el = document.getElementById('ew-sum-' + k); if (el) el.textContent = t[k]; });
+}
+function mitWireEditSummary() {
+  var m = document.getElementById('edit-worker-modal');
+  if (m && !m._ewWired) { m._ewWired = true; m.addEventListener('input', mitEditSummary); m.addEventListener('change', mitEditSummary); }
+  mitEditSummary();
+}
+
+// Stufen (Vergütungsordnung, js/formulas.js PAY_LEVELS)
+// Sets the level from the 1st of `month` ('YYYY-MM'); an entry of the same month is replaced. probation: Bewährungszeit of
+// one month (shown in the profile, until the day before the next month's same day). → new list, newest first
+function mitSetPayLevel(levels, month, level, probation) {
+  var from = month + '-01', e = { from: from, level: level };
+  if (probation) { var d = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)); e.probation_until = d.toISOString().slice(0, 10); }
+  return (levels || []).filter(function(x) { return x.from !== from; }).concat([e]).sort(function(a, b) { return b.from.localeCompare(a.from); });
+}
+// The level decides the Hand / Senior Hand / AL chips; Fahrer and Sprinter stay as they are
+var LEVEL_FUNCTIONS = { 'Schüler': ['Hand'], Hand: ['Hand'], 'Senior Hand': ['Hand', 'Senior Hand'], AL: ['Hand', 'Senior Hand', 'AL'] };
+function mitFunctionsForLevel(functions, level) {
+  var keep = (functions || []).filter(function(f) { return ['Hand', 'Senior Hand', 'AL'].indexOf(f) === -1; });
+  var want = keep.concat(LEVEL_FUNCTIONS[level] || []);
+  return PERSON_FUNCTIONS.filter(function(f) { return want.indexOf(f) !== -1; });
+}
+function mitLevelLabel(l) { return l === 'Schüler' ? 'Schüler:in' : l === 'AL' ? 'Aufbauleitung' : l; }
+function mitRenderPayLevels() {
+  var el = document.getElementById('edit-worker-level-list');
+  if (!el) return;
+  el.innerHTML = _mitLevels.length ? _mitLevels.map(function(e, i) {
+    return '<div>ab ' + escapeHtml(mitDe(e.from)) + ': <b>' + escapeHtml(mitLevelLabel(e.level)) + '</b>' +
+      (e.probation_until ? ' · Bewährung bis ' + escapeHtml(mitDe(e.probation_until)) : '') +
+      ' <button type="button" class="ui-textbtn" onclick="mitRemovePayLevel(' + i + ')" aria-label="Eintrag löschen">löschen</button></div>';
+  }).join('') : 'Noch keine Stufe – bis dahin gilt der Lohn oben.';
+}
+function mitAddPayLevel() {
+  var m = (document.getElementById('edit-worker-level-month') || {}).value, l = (document.getElementById('edit-worker-level') || {}).value;
+  if (!/^\d{4}-\d{2}$/.test(m || '') || PAY_LEVELS.indexOf(l) === -1) { showToast('Bitte Stufe und Monat wählen'); return; }
+  _mitLevels = mitSetPayLevel(_mitLevels, m, l, !!(document.getElementById('edit-worker-level-probation') || {}).checked);
+  if (_mitLevels[0].level === l) { _mitFunctions = mitFunctionsForLevel(_mitFunctions, l); mitRenderFunctions(); } // newest entry decides
+  mitRenderPayLevels();
+  mitEditSummary();
+}
+function mitRemovePayLevel(i) { _mitLevels.splice(i, 1); mitRenderPayLevels(); mitEditSummary(); }
 
 // B: Unbekannte Namen
 // Same key as the server (lower(btrim(name)))
@@ -224,10 +409,13 @@ async function mitLoadDeciderInfo(ids) {
   ids = ids.filter(function(id, i) { return id && ids.indexOf(id) === i; });
   if (!ids.length || typeof supabaseClient === 'undefined') return out;
   var bp = mitBillingParams(new Date(), typeof dashBillingCutoff === 'function' ? dashBillingCutoff() : 20);
+  var args = { p_ids: ids, p_from: bp.from, p_to: bp.to, p_year_from: bp.yearFrom, p_past_months: bp.past };
   var res = await Promise.all([
-    supabaseClient.rpc('income_shares', { p_ids: ids, p_from: bp.from, p_to: bp.to, p_year_from: bp.yearFrom, p_past_months: bp.past }),
+    supabaseClient.rpc('income_shares_day', args), // 3 h day logic (migration 20261221); the live app keeps income_shares
     supabaseClient.rpc('minors_among', { p_ids: ids })
   ]);
+  if (res[0].error && /PGRST202|42883|Could not find the function|does not exist/i.test((res[0].error.code || '') + ' ' + (res[0].error.message || '')))
+    res[0] = await supabaseClient.rpc('income_shares', args); // migration not applied yet
   if (res[0].error) console.warn('Verdienst-Balken fehlt:', res[0].error); else (res[0].data || []).forEach(function(r) { out.shares[r.user_id] = r; });
   if (res[1].error) console.warn('unter 18 fehlt:', res[1].error);
   else (res[1].data || []).forEach(function(r) { out.minors[typeof r === 'string' ? r : r.minors_among || r.user_id] = true; });
@@ -400,7 +588,7 @@ var _mit = { idle: [], unknown: [], minorIssues: [], workers: [], months: 3, pen
 async function mitLoadAdminBoxes(allShifts) {
   // „Lange kein Einsatz“ for everyone who manages staff; names and unter 18 only for Admin
   var manage = typeof dashMayManageStaff === 'function' && dashMayManageStaff(typeof userRole !== 'undefined' ? userRole : null);
-  var show = { 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
+  var show = { 'dash-term-panel': manage, 'dash-idle-panel': manage, 'dash-unknown-panel': mitIsAdmin(), 'dash-minor-panel': mitIsAdmin() };
   Object.keys(show).forEach(function(id) { var el = document.getElementById(id); if (el) el.hidden = !show[id]; });
   if (!manage) return;
   var admin = mitIsAdmin(), none = Promise.resolve({ data: [] });
@@ -419,8 +607,10 @@ async function mitLoadAdminBoxes(allShifts) {
   res.forEach(function(r, i) { if (r.error) console.warn('Personal-Kästen (' + i + '):', r.error); });
   var ok = function(r) { return r.error ? [] : (r.data || []); };
   var plan = ok(res[0]).map(function(a) { return { user_id: a.user_id, date: a.plan_shifts && a.plan_shifts.date }; });
-  _mit.idle = mitInactiveWorkers(workers, mitLastActivity(allShifts, plan, today), today, months);
+  _mit.idle = mitIdleWatch(workers, mitLastActivity(allShifts, plan, today), today, months);
   _mit.unknown = mitUnknownNames(ok(res[1]), ok(res[2]));
+  _mit.terms = mitFixedTermEnding(workers, today);
+  _mit.quota = admin ? mitMinorQuota(workers, Object.keys(minorUserIds)) : null;
   _mit.minorIssues = admin ? mitMinorIssues(allShifts, Object.keys(minorUserIds), mitAddMonths(today, 2)) : [];
   mitRenderAdminBoxes();
 }
@@ -430,15 +620,24 @@ function mitCount(n) { return '<span class="dash-count' + (n ? '' : ' dash-count
 function mitWorkerName(id) { var w = (_mit.workers || []).find(function(x) { return x.id === id; }); return w ? w.full_name : 'Unbekannt'; }
 
 function mitRenderAdminBoxes() {
-  var el;
+  var el, terms = _mit.terms || [];
+  if ((el = document.getElementById('dash-term-panel'))) el.hidden = el.hidden || !terms.length; // only when something is due
+  if ((el = document.getElementById('dash-term-title'))) el.innerHTML = 'Befristung endet' + mitCount(terms.length);
+  if ((el = document.getElementById('dash-term-list'))) el.innerHTML = terms.map(function(r) {
+    return dashPersonBtn(r.id, escapeHtml(r.name), (r.past ? 'Befristung abgelaufen am ' : 'befristet bis ') + escapeHtml(mitDe(r.until)),
+      r.past ? '<span class="ui-pill ui-pill-danger">abgelaufen</span>' : '');
+  }).join('');
   if ((el = document.getElementById('dash-idle-title'))) el.innerHTML = 'Lange kein Einsatz' + mitCount(_mit.idle.length);
   if ((el = document.getElementById('dash-idle-list'))) {
     el.innerHTML = _mit.idle.length ? _mit.idle.map(function(r) {
       var when = r.last ? 'letzter Einsatz ' + mitDe(r.last) : 'noch nie im Einsatz, angelegt ' + mitDe(r.since);
-      return '<div class="mit-item"><div><b>' + escapeHtml(r.name) + '</b><div class="ui-sub">' + escapeHtml(when) + '</div></div>' +
+      var pill = r.stage === 'faellig' ? '<span class="ui-pill ui-pill-danger">Abmeldung fällig</span>'
+        : r.stage === 'bald' ? '<span class="ui-pill ui-pill-warn">Abmeldung am ' + escapeHtml(mitDe(r.due)) + '</span>'
+        : '<span class="ui-pill ui-pill-warn" title="Seit mehr als 4 Wochen kein Einsatz">gelb · Abmeldung am ' + escapeHtml(mitDe(r.due)) + '</span>';
+      return '<div class="mit-item"><div><b>' + escapeHtml(r.name) + '</b> ' + pill + '<div class="ui-sub">' + escapeHtml(when) + '</div></div>' +
         '<div class="mit-acts"><button type="button" class="ui-btn dash-small-btn" onclick="mitKeep(\'' + jsAttrArg(r.id) + '\')">Behalten</button>' +
         '<button type="button" class="ui-btn dash-small-btn ui-btn-danger" onclick="mitDeactivate(\'' + jsAttrArg(r.id) + '\')">Inaktiv setzen</button></div></div>';
-    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Alle (außer Festangestellte) waren in den letzten ' + _mit.months + ' Monaten im Einsatz.</div>';
+    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Alle (außer Festangestellte) waren in den letzten 4 Wochen im Einsatz.</div>';
   }
   if ((el = document.getElementById('dash-unknown-title'))) el.innerHTML = 'Unbekannte Namen' + mitCount(_mit.unknown.length);
   if ((el = document.getElementById('dash-unknown-list'))) {
@@ -463,10 +662,13 @@ function mitRenderAdminBoxes() {
   }
   if ((el = document.getElementById('dash-minor-title'))) el.innerHTML = 'Unter 18: Einsätze prüfen' + mitCount(_mit.minorIssues.length);
   if ((el = document.getElementById('dash-minor-list'))) {
-    el.innerHTML = _mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
+    var q = _mit.quota || { hands: 0 };
+    var quota = q.hands ? '<div class="mit-item"><div class="ui-sub">U18-Anteil: ' + q.minors + ' von ' + q.hands + ' Hands (' + q.pct + ' %, Grenze ' + MIT_MINOR_QUOTA + ' %)</div>' +
+      (q.over ? '<span class="ui-pill ui-pill-danger">über ' + MIT_MINOR_QUOTA + ' %</span>' : '') + '</div>' : '';
+    el.innerHTML = quota + (_mit.minorIssues.length ? _mit.minorIssues.map(function(r) {
       return dashPersonBtn(r.user_id, escapeHtml(mitWorkerName(r.user_id)), escapeHtml(mitDe(r.date) + ' · ' + r.start + '–' + r.end),
         '<span class="ui-pill ui-pill-danger">' + escapeHtml(r.issues.join(', ')) + '</span>');
-    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>';
+    }).join('') : '<div class="ui-sub" style="padding:6px 2px;">Keine Auffälligkeiten in den letzten 2 Monaten.</div>');
   }
 }
 
@@ -560,7 +762,47 @@ function mitMinorToggle() {
   type.title = on ? 'Unter 18: immer Minijob' : '';
 }
 
+// „Pausiert bis“: only when the column exists (migration pausiert); undefined = not loaded, nothing is saved.
+// Same for „Personalteam“ (migration personalteam), shown to Admin only (the database lets only Admin change it)
+var _mitDriversLoaded, _mitPausedLoaded, _mitTermLoaded, _mitTeamLoaded, _mitSprinterLoaded, _mitLevelsLoaded, _mitLevels, _mitFunctionsLoaded, _mitFunctions;
+function mitLoadPaused(worker) {
+  // Funktionen as chips (migration funktionen); before it only Fahrer (can_drive) and Sprinter (sprinter_experience) exist
+  _mitFunctionsLoaded = worker && Array.isArray(worker.functions) ? JSON.stringify(worker.functions) : undefined;
+  _mitFunctions = _mitFunctionsLoaded !== undefined ? JSON.parse(_mitFunctionsLoaded)
+    : [worker && worker.can_drive ? 'Fahrer' : null, worker && worker.sprinter_experience ? 'Sprinter' : null].filter(Boolean);
+  document.querySelectorAll('#edit-worker-modal .ew-group').forEach(function(g, i) { g.open = i < 2; }); // Person and Einsatz open
+  var lf = document.getElementById('edit-worker-level-field');
+  _mitLevelsLoaded = worker && Array.isArray(worker.pay_levels) ? JSON.stringify(worker.pay_levels) : undefined;
+  _mitLevels = _mitLevelsLoaded === undefined ? [] : JSON.parse(_mitLevelsLoaded);
+  if (lf) lf.style.display = _mitLevelsLoaded === undefined ? 'none' : '';
+  var lm = document.getElementById('edit-worker-level-month');
+  if (lm) { var nm = mitAddMonths(localDateStr(), -1).slice(0, 7); lm.value = nm < '2027-01' ? '2027-01' : nm; }
+  mitRenderPayLevels();
+  var sf = document.getElementById('edit-worker-sprinter-field');
+  _mitSprinterLoaded = worker && 'driving_licence' in worker ? { driving_licence: !!worker.driving_licence, sprinter_experience: !!worker.sprinter_experience } : undefined;
+  if (sf) sf.style.display = _mitSprinterLoaded === undefined ? 'none' : '';
+  if (_mitSprinterLoaded) { document.getElementById('edit-worker-licence').checked = _mitSprinterLoaded.driving_licence; document.getElementById('edit-worker-sprinter').checked = _mitSprinterLoaded.sprinter_experience; }
+  var df = document.getElementById('edit-worker-drivers-field'), db = document.getElementById('edit-worker-drivers');
+  _mitDriversLoaded = worker && 'approves_drivers' in worker && mitIsAdmin() ? !!worker.approves_drivers : undefined; // Admin only (database too)
+  if (df && db) { df.style.display = _mitDriversLoaded === undefined ? 'none' : ''; db.checked = !!_mitDriversLoaded; }
+  var mf = document.getElementById('edit-worker-team-field'), mb = document.getElementById('edit-worker-team');
+  _mitTeamLoaded = worker && 'personalteam' in worker && mitIsAdmin() ? !!worker.personalteam : undefined;
+  if (mf && mb) { mf.style.display = _mitTeamLoaded === undefined ? 'none' : ''; mb.checked = !!_mitTeamLoaded; }
+  var tf = document.getElementById('edit-worker-term-field'), te = document.getElementById('edit-worker-term');
+  _mitTermLoaded = worker && 'fixed_term_until' in worker ? (worker.fixed_term_until || '') : undefined;
+  if (tf && te) { tf.style.display = _mitTermLoaded === undefined ? 'none' : ''; te.value = _mitTermLoaded || ''; }
+  var f = document.getElementById('edit-worker-paused-field'), el = document.getElementById('edit-worker-paused');
+  _mitPausedLoaded = worker && 'paused_until' in worker ? (worker.paused_until || '') : undefined;
+  if (!f || !el) return;
+  f.style.display = _mitPausedLoaded === undefined ? 'none' : '';
+  el.value = _mitPausedLoaded || '';
+  el.min = localDateStr();
+}
+
 async function mitLoadEditExtras(worker) {
+  mitLoadPaused(worker);
+  mitRenderFunctions();
+  mitWireEditSummary(); // after every field is filled; again below once „unter 18“ is known
   var field = document.getElementById('edit-worker-minor-field'), box = document.getElementById('edit-worker-minor');
   var photo = document.getElementById('edit-worker-photo-btn');
   _mitMinorLoaded = null;
@@ -580,6 +822,7 @@ async function mitLoadEditExtras(worker) {
   if (birth) { birth.value = _mitBirthLoaded; birth.max = localDateStr(); }
   field.style.display = '';
   mitMinorToggle();
+  mitEditSummary();
 }
 
 // Checked before anything is saved: a birthday that is already 18 years ago cannot go with the tick
@@ -590,6 +833,24 @@ function mitEditExtrasError() {
 }
 
 async function mitSaveEditExtras(workerId) {
+  var pel = document.getElementById('edit-worker-paused'), tel = document.getElementById('edit-worker-term'), patch = {};
+  if (_mitPausedLoaded !== undefined && pel && pel.value !== _mitPausedLoaded) patch.paused_until = pel.value || null;
+  if (_mitTermLoaded !== undefined && tel && tel.value !== _mitTermLoaded) patch.fixed_term_until = tel.value || null;
+  var mb = document.getElementById('edit-worker-team');
+  if (_mitTeamLoaded !== undefined && mb && mb.checked !== _mitTeamLoaded) patch.personalteam = mb.checked;
+  var dbx = document.getElementById('edit-worker-drivers');
+  if (_mitDriversLoaded !== undefined && dbx && dbx.checked !== _mitDriversLoaded) patch.approves_drivers = dbx.checked;
+  if (_mitLevelsLoaded !== undefined && JSON.stringify(_mitLevels) !== _mitLevelsLoaded) patch.pay_levels = _mitLevels;
+  if (_mitFunctionsLoaded !== undefined && JSON.stringify(_mitFunctions) !== _mitFunctionsLoaded) patch.functions = _mitFunctions;
+  [['edit-worker-licence', 'driving_licence'], ['edit-worker-sprinter', 'sprinter_experience']].forEach(function(f) {
+    var el = document.getElementById(f[0]);
+    if (_mitSprinterLoaded !== undefined && el && el.checked !== _mitSprinterLoaded[f[1]]) patch[f[1]] = el.checked;
+  });
+  if (Object.keys(patch).length) {
+    var pr = await supabaseClient.from('app_users').update(patch).eq('id', workerId).select('id');
+    if (pr.error) throw pr.error;
+    if (!pr.data || !pr.data.length) throw new Error('„Pausiert bis“ / „Befristet bis“ / „Personalteam“ nicht gespeichert – keine Berechtigung');
+  }
   var box = document.getElementById('edit-worker-minor'), birthEl = document.getElementById('edit-worker-birth');
   var birth = (birthEl && birthEl.value) || null;
   if (_mitMinorLoaded === null || !box) return;
@@ -614,7 +875,7 @@ async function mitAdminDeletePhoto() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
+  module.exports = { mitFixedTermEnding: mitFixedTermEnding, mitIdleWatch: mitIdleWatch, mitSetPayLevel: mitSetPayLevel, mitFunctionsForLevel: mitFunctionsForLevel, mitEditSummaryText: mitEditSummaryText, mitProbation: mitProbation, mitNightMins: mitNightMins, mitNightTarget: mitNightTarget, mitNightCount: mitNightCount, mitPeakFor: mitPeakFor, mitPeakCount: mitPeakCount, mitMinorQuota: mitMinorQuota, mitDefaultLimit: mitDefaultLimit, mitAddMonths: mitAddMonths, mitLastActivity: mitLastActivity,
     mitInactiveWorkers: mitInactiveWorkers, mitNameKey: mitNameKey, mitNoSurname: mitNoSurname, mitUnknownNames: mitUnknownNames,
     mitSuggest: mitSuggest, mitTextTimes: mitTextTimes, mitNightForMinor: mitNightForMinor, mitMinorIssues: mitMinorIssues,
     minorShiftIssues: minorShiftIssues, mitWeekStart: mitWeekStart, mitIsAdult: mitIsAdult, mitShareTone: mitShareTone, mitShareHtml: mitShareHtml, mitShareSort: mitShareSort, mitBillingParams: mitBillingParams };

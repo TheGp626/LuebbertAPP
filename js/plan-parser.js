@@ -173,10 +173,12 @@ function planPerson(text, defaultRole) {
 }
 
 // One shift's "Wer" cell → assigned people, open slots and plain notes
-function planParseWer(lines) {
-  var people = [], open = [], notes = [], group = null, sameAsAbove = false, headRole = null;
+// times: optional, per line the team time beside it (planWerTimes) → person.at
+function planParseWer(lines, times) {
+  var people = [], open = [], notes = [], group = null, sameAsAbove = false, headRole = null, at = null;
   function addPerson(p) {
     if (!p) return;
+    if (at) p.at = at;
     var key = p.name.toLowerCase();
     var existing = people.find(function(x) { return x.name.toLowerCase() === key; });
     if (existing) { if (p.role === 'AL') existing.role = 'AL'; return; }
@@ -187,7 +189,8 @@ function planParseWer(lines) {
     group = null;
     headRole = null;
   }
-  lines.forEach(function(raw) {
+  lines.forEach(function(raw, idx) {
+    at = (times && times[idx]) || null;
     var line = planStripPhones(raw).trim();
     if (!line) return;
     if (/^siehe oben$/i.test(line)) { sameAsAbove = true; return; }
@@ -270,12 +273,32 @@ function planSplitTeardown(shifts) {
     // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
     var y = (s.wannY || [])[at], werY = s.werY || [], low = function(i) { return y != null && werY[i] != null && werY[i] >= y - 2; };
     var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
+    var wt = s.werT || [], downT = wt.filter(function(t, i) { return low(i); }), upT = wt.filter(function(t, i) { return !low(i); });
     out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), wann: s.wann.slice(at),
-      werLines: down.length ? down : s.werLines.slice() }));
-    if (down.length) s.werLines = up;
+      werLines: down.length ? down : s.werLines.slice(), werT: down.length ? downT : wt.slice() }));
+    if (down.length) { s.werLines = up; s.werT = upT; }
     s.wann = s.wann.slice(0, at);
   });
   return out;
+}
+
+// "Vorbau: 14 Uhr" beside Paul, "Schnellumbau Team: 17:00 Uhr" beside the rest (KW 50 Saal Europa): each Wer line takes
+// the time of the team line at or above it. Delivery and pick-up lines count only for the van line beside them
+// ("BAR PL 1 | Marcin" next to "Anlieferung STB: 15 Uhr"); a long team list running past "Abholung: 18 Uhr" keeps its time.
+var PLAN_TEAM_LINE = /aufbau|umbau|vorbau|umstellen|\bteam\b/i;
+var PLAN_LOGISTICS_LINE = /lieferung|abholung|leergut|lkw|shuttle|abtransport|rücktour/i;
+function planWerTimes(s) {
+  var wy = s.wannY || [], ry = s.werY || [];
+  return s.werLines.map(function(l, i) {
+    var t = null, van = l.indexOf('|') !== -1;
+    s.wann.forEach(function(w, j) {
+      if (wy[j] == null || ry[i] == null || wy[j] > ry[i] + 2 || /^\s*\(/.test(w)) return;
+      if (!van && (PLAN_LOGISTICS_LINE.test(w) || !PLAN_TEAM_LINE.test(w))) return;
+      var pw = planWhen([w]);
+      if (pw.time) t = pw.prefix === 'bis' ? null : pw.time;
+    });
+    return t;
+  });
 }
 
 function planShiftKey(s) {
@@ -335,6 +358,7 @@ function planParse(pages) {
       ap: ap.join(' ') || null, color: b.color, page: b.page, wannY: wann.ys || [], werY: wer.ys || []
     });
   });
+  shifts.forEach(function(s) { s.werT = planWerTimes(s); });
   shifts = planSplitTeardown(shifts);
   var byDate = {}, seenKeys = {};
   shifts.forEach(function(s, i) {
@@ -344,8 +368,19 @@ function planParse(pages) {
     s.location = s.location.map(planStripPhones).filter(Boolean);
     s.details = s.details.map(planStripPhones).filter(Boolean);
     s.wann = s.wann.map(planStripPhones).filter(Boolean);
-    var w = planParseWer(s.werLines);
-    delete s.werLines; delete s.wannY; delete s.werY;
+    var w = planParseWer(s.werLines, s.werT);
+    delete s.werLines; delete s.wannY; delete s.werY; delete s.werT;
+    // Teams with different start times in one shift: whoever starts at another time than the shift shows (planWhen in
+    // the lists, planCrewWhen in the protocol) gets their own "ab … Uhr"; an own time in the note wins
+    var ats = w.people.map(function(p) { return p.at; }).filter(Boolean);
+    var shown = [planWhen(s.wann).time, planCrewWhen(s.wann).time];
+    w.people.forEach(function(p) {
+      if (p.at && ats.some(function(t) { return t !== ats[0]; }) && shown.some(function(t) { return t !== p.at; }) &&
+          !(p.note && planWhen([p.note]).time)) {
+        p.note = [p.note, 'ab ' + p.at.replace(/^0/, '').replace(/:00$/, '') + ' Uhr'].filter(Boolean).join(', ');
+      }
+      delete p.at;
+    });
     s.people = w.people; s.open = w.open; s.notes = w.notes;
     // "siehe oben" = same team as the shift above on that day
     if (w.sameAsAbove && byDate[s.date]) {
@@ -747,9 +782,15 @@ function planLocationEvent(location) {
 // Event name for "Protokoll starten". Equipment ("4 STB weiß"), room ("Saal Europa") and work-step ("Abbau")
 // titles are no event names → the location's event line; without one: the title, or the venue for equipment
 function planEventName(s) {
-  var t = (s.title || '').trim(), material = !t || /^\d/.test(t);
+  var t = (s.title || '').trim(), material = !t || /^\d+\s+\S/.test(t); // "4 STB weiß" is equipment, "50. Geburtstag" an event
   if (!material && !planStartsWithStep(t) && !PLAN_ROOM_LINE.test(t)) return t;
   return planLocationEvent(s.location) || (material ? s.venue : t);
+}
+
+// Name of a plan entry in lists: venue + event/customer, never venue + the first equipment line
+function planShiftName(s, sep) {
+  var ev = planEventName(s || {});
+  return [s && s.venue, ev !== (s && s.venue) ? ev : ''].filter(Boolean).join(sep || ' – ');
 }
 
 // "7 Loungesessel …" is a quantity line; "1. OG" is a floor and stays a heading
@@ -943,23 +984,31 @@ function planIcsUid(key) {
   for (var i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0;
   return 'plan-' + h.toString(16) + '-' + key.length + '@luebbert-app';
 }
+// Times are Berlin time (TZID): calendar apps read times without a zone as UTC or as the phone's zone.
+var PLAN_ICS_TZ = ['BEGIN:VTIMEZONE', 'TZID:Europe/Berlin', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST',
+  'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT', 'BEGIN:STANDARD', 'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
+// The start is the person's own time from their plan note ("ab 17 Uhr") when there is one, else the shift's.
 
 function planIcs(shifts, userId, stamp) {
   var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Luebbert//Stundenzettel//DE', 'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH', 'X-WR-CALNAME:Lübbert Schichten', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+    'METHOD:PUBLISH', 'X-WR-CALNAME:Lübbert Schichten', 'X-WR-TIMEZONE:Europe/Berlin', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'].concat(PLAN_ICS_TZ);
   (shifts || []).forEach(function(s) {
-    var wann = planLines(s.wann), when = planWhen(wann);
+    var wann = planLines(s.wann);
+    var when = planWhen(wann);
     var loc = planLines(s.location), plz = loc.findIndex(function(l) { return /^\d{5}\b/.test(l); });
     var place = [s.venue].concat(plz < 0 ? loc.slice(0, 1) : loc.slice(0, plz + 1)).filter(Boolean).join(', ');
     var mine = (s.plan_assignments || []).find(function(a) { return a.user_id === userId; });
+    var own = mine && mine.note ? planWhen([mine.note]) : null;
+    if (own && own.time) when = own.prefix === 'bis' ? Object.assign({}, when, { end: own.time }) : Object.assign({}, when, { time: own.time, end: own.end, prefix: own.prefix === 'ab' ? null : own.prefix });
     var desc = wann.concat(mine && mine.role ? ['Rolle: ' + mine.role] : []).join('\n');
     var key = s.key || [s.date, s.venue, s.title].join('|').toLowerCase();
     var ev = ['BEGIN:VEVENT', 'UID:' + planIcsUid(key), 'DTSTAMP:' + stamp];
     if (when.time && when.prefix !== 'bis') {
       var mins = function(t) { return parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3, 5), 10); };
       var startDay = mins(when.time) < 240 ? 1 : 0, hm = function(t) { return t.replace(':', '') + '00'; };
-      ev.push('DTSTART:' + planIcsDate(s.date, startDay) + 'T' + hm(when.time));
-      if (when.end) ev.push('DTEND:' + planIcsDate(s.date, startDay + (mins(when.end) < mins(when.time) ? 1 : 0)) + 'T' + hm(when.end));
+      ev.push('DTSTART;TZID=Europe/Berlin:' + planIcsDate(s.date, startDay) + 'T' + hm(when.time));
+      if (when.end) ev.push('DTEND;TZID=Europe/Berlin:' + planIcsDate(s.date, startDay + (mins(when.end) < mins(when.time) ? 1 : 0)) + 'T' + hm(when.end));
     } else {
       ev.push('DTSTART;VALUE=DATE:' + planIcsDate(s.date), 'DTEND;VALUE=DATE:' + planIcsDate(s.date, 1));
     }
@@ -977,7 +1026,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { planCrewWhen: planCrewWhen, planPlace: planPlace, planChecks: planChecks, planSpanOf: planSpanOf, planIsSentence: planIsSentence, planFindColumns: planFindColumns, planDate: planDate, planIsoWeek: planIsoWeek, planStripPhones: planStripPhones, planBands: planBands,
     planParseWer: planParseWer, planParse: planParse, planMatchPerson: planMatchPerson, planDiff: planDiff, planChangedFields: planChangedFields, planAssigned: planAssigned, planShiftKey: planShiftKey,
     planNormName: planNormName, planAliasKey: planAliasKey, planUnassigned: planUnassigned, planMainWeek: planMainWeek, planPickExistingWeek: planPickExistingWeek, planCellLines: planCellLines,
-    planWhen: planWhen, planGuessAction: planGuessAction, planEventName: planEventName, planEventKey: planEventKey, planSplitWaived: planSplitWaived,
+    planWhen: planWhen, planGuessAction: planGuessAction, planEventName: planEventName, planShiftName: planShiftName, planEventKey: planEventKey, planSplitWaived: planSplitWaived,
     planShiftOrder: planShiftOrder, nextOwnShift: nextOwnShift, planShiftHeading: planShiftHeading, planMaterialLines: planMaterialLines, planShiftRow: planShiftRow, planShiftFromDb: planShiftFromDb, planIcs: planIcs,
     planWithoutProtocol: planWithoutProtocol, planAlUserId: planAlUserId };
 }

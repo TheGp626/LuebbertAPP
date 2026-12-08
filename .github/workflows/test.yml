@@ -1,0 +1,13 @@
+# Runs every unit test (tools/test.sh) on each push and pull request. The SQL checks in supabase/tests need a database
+# and are still run by hand after a migration.
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash tools/test.sh

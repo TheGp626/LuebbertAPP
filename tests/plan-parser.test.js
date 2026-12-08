@@ -105,6 +105,14 @@ test('planGuessAction and planEventName', () => {
   assert.equal(P.planEventName({ title: '4 Sitzhocker Hollis', venue: 'Messe Berlin' }), 'Messe Berlin');
 });
 
+test('planShiftName: venue + event, never the first equipment line', () => {
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: 'Networking' }), 'Estrel – Networking');
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: '4 STB weiß', location: ['Sonnenallee 225', '12057 Berlin', 'Kunde AG'] }, ' · '), 'Estrel · Kunde AG');
+  assert.equal(P.planShiftName({ venue: 'Messe Berlin', title: '4 Sitzhocker Hollis' }), 'Messe Berlin');
+  assert.equal(P.planShiftName({ title: 'Gala' }), 'Gala');
+  assert.equal(P.planShiftName({ venue: 'Estrel', title: '50. Geburtstag Müller' }), 'Estrel – 50. Geburtstag Müller'); // a number without quantity is no equipment
+});
+
 test('planShiftRow → planShiftFromDb round trip keeps planDiff stable', () => {
   const s = { date: '2026-11-03', sort: 2, key: 'k', venue: 'Messe', location: ['Messedamm 22', '14055 Berlin'], title: 'Teambox',
     details: ['7 Barhocker'], wann: ['Aufbau: 8 Uhr', 'Abbau: 12 Uhr'], ap: 'Ilka', notes: ['BAR PL XXX'], color: null,
@@ -417,7 +425,7 @@ test('planIcs: calendar with one event per shift, CRLF lines, stable UID from th
   assert.ok(!/[^\r]\n/.test(ics), 'every line ends with CRLF');
   const [ev] = icsEvents(ics);
   assert.match(ev, /\r\nSUMMARY:Aufbau – Zahnärztetag XY\r\n/);
-  assert.match(ev, /\r\nDTSTART:20261030T080000\r\n/);
+  assert.match(ev, /\r\nDTSTART;TZID=Europe\/Berlin:20261030T080000\r\n/);
   assert.ok(!/DTEND/.test(ev), 'no end time in the plan → no DTEND');
   assert.ok(ev.includes('\r\nLOCATION:Estrel\\, Musterallee 1\\, 12345 Berlin\r\n'));
   assert.ok(ev.includes('\r\nDESCRIPTION:Aufbau: 8 Uhr\\nRolle: AL\r\n'));
@@ -432,10 +440,10 @@ test('planIcs: calendar with one event per shift, CRLF lines, stable UID from th
 
 test('planIcs: end times, night shifts and shifts without a start time', () => {
   const ev = w => icsEvents(P.planIcs([icsShift({ wann: w })], 'me', '20261029T120000Z'))[0];
-  assert.match(ev('Aufbau: 9 - 14 Uhr'), /DTSTART:20261030T090000\r\nDTEND:20261030T140000\r\n/);
+  assert.match(ev('Aufbau: 9 - 14 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T090000\r\nDTEND;TZID=Europe\/Berlin:20261030T140000\r\n/);
   // Before 4:00 → the night after the listed day
-  assert.match(ev('Abbau: 0.30 Uhr'), /DTSTART:20261031T003000\r\n/);
-  assert.match(ev('Abbau: 22 - 2 Uhr'), /DTSTART:20261030T220000\r\nDTEND:20261031T020000\r\n/);
+  assert.match(ev('Abbau: 0.30 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261031T003000\r\n/);
+  assert.match(ev('Abbau: 22 - 2 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T220000\r\nDTEND;TZID=Europe\/Berlin:20261031T020000\r\n/);
   // No time, or only a deadline ("bis 16 Uhr") → all-day entry
   assert.match(ev(''), /DTSTART;VALUE=DATE:20261030\r\nDTEND;VALUE=DATE:20261031\r\n/);
   assert.match(ev('Aufbau: bis 16 Uhr'), /DTSTART;VALUE=DATE:20261030\r\n/);
@@ -573,8 +581,8 @@ test('planWhen: "24 Uhr" is midnight (00:00), no invalid ICS time', () => {
   assert.equal(P.planWhen(['Abbau: 24 Uhr']).time, '00:00');
   assert.equal(P.planWhen(['Abbau: 22 - 24 Uhr']).end, '00:00');
   const ev = w => icsEvents(P.planIcs([icsShift({ wann: w })], 'me', '20261029T120000Z'))[0];
-  assert.match(ev('Abbau: 24 Uhr'), /DTSTART:20261031T000000\r\n/);
-  assert.match(ev('Abbau: 22 - 24 Uhr'), /DTSTART:20261030T220000\r\nDTEND:20261031T000000\r\n/);
+  assert.match(ev('Abbau: 24 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261031T000000\r\n/);
+  assert.match(ev('Abbau: 22 - 24 Uhr'), /DTSTART;TZID=Europe\/Berlin:20261030T220000\r\nDTEND;TZID=Europe\/Berlin:20261031T000000\r\n/);
   assert.doesNotMatch(ev('Abbau: 24 Uhr'), /T24/);
 });
 
@@ -843,6 +851,7 @@ test('planPlace: venue and room, without street and postcode', () => {
   assert.equal(P.planPlace({ venue: 'Messe', location: ['Messedamm 22', '14055 Berlin'] }), 'Messe, Messedamm 22');
   assert.equal(P.planPlace({ venue: '', location: [] }), '');
 });
+
 // Two bands on one day; the second has an empty Datum cell (continuation row)
 function synthTwoRows(rowA, rowB) {
   const items = [], hlines = [];
@@ -934,4 +943,27 @@ test('planWithoutProtocol: an Aufbau protocol does not cover the Abbau shift of 
   assert.deepEqual(out.map(s => s.wann[0]), ['Abbau: 23.30 Uhr']);
   assert.deepEqual(P.planWithoutProtocol(shifts, [{ date: '2026-12-11', event: 'Galadinner' }], '2026-12-01', '2026-12-31'), [], 'no action: covers both');
   assert.equal(P.planWithoutProtocol(shifts, [], '2026-12-01', '2026-12-31').length, 2, 'Aufbau and Abbau listed separately');
+});
+
+test('planParse: Wer lines beside a later team line start at its time; a van line beside a delivery takes that time (KW 50 Saal Europa)', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Saal Europa'],
+    ['Vorbau in Saal Europa: 14 Uhr', 'Anlieferung STB: 15 Uhr', 'Anlieferung Stehtische: 16 Uhr', 'Schnellumbau Team: 17:00 Uhr', '(Umbauzeitfenster: 17.30 - 19.30 Uhr)', 'Abholung: 22 Uhr'],
+    ['Paul', 'BAR PL 1 | Kacper (AL)', 'BAR PL 2 | Marcin', 'Paul', 'Robin', 'Frank', '1 x Zenjob (16.30 - 20.30 Uhr)', 'Anas Yousif'], []));
+  assert.deepEqual(r.shifts[0].people.map(p => p.name + ':' + p.note),
+    ['Paul:ab 14 Uhr', 'Kacper:BAR PL 1, ab 15 Uhr', 'Marcin:BAR PL 2, ab 16 Uhr', 'Robin:ab 17 Uhr', 'Frank:ab 17 Uhr', 'Anas Yousif:16.30 - 20.30 Uhr']);
+});
+
+test('planParse: one team time → no extra notes, even when the list runs past delivery and pick-up lines', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Gala'], ['Aufbau: 9 Uhr', 'Anlieferung Bar: 10 Uhr', 'Abholung Leergut: 12 Uhr'], ['Anna (AL)', 'Bob', 'Cem'], []));
+  assert.deepEqual(r.shifts[0].people.map(p => p.note || null), [null, null, null]);
+});
+
+test('planIcs: Berlin time zone, and my own plan time ("ab 17 Uhr") over the shift start', () => {
+  const s = { date: '2026-12-12', venue: 'Estrel', title: 'Saal Europa', wann: ['Vorbau: 14 Uhr', 'Schnellumbau Team: 17:00 Uhr'],
+    plan_assignments: [{ user_id: 'me', role: 'MA', note: 'ab 17 Uhr' }, { user_id: 'paul', role: 'MA', note: null }] };
+  const mine = P.planIcs([s], 'me', '20261205T000000Z'), paul = P.planIcs([s], 'paul', '20261205T000000Z');
+  assert.match(mine, /X-WR-TIMEZONE:Europe\/Berlin/);
+  assert.match(mine, /BEGIN:VTIMEZONE/);
+  assert.match(mine, /DTSTART;TZID=Europe\/Berlin:20261212T170000/);
+  assert.match(paul, /DTSTART;TZID=Europe\/Berlin:20261212T140000/);
 });

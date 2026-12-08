@@ -1,9 +1,11 @@
-const CACHE = 'stundenzettel-v257';
+const CACHE = 'stundenzettel-v349';
 // Product media, shared by the live app and /experimental/ (same origin, same files)
 const MEDIA_CACHE = 'luebbert-media-v1';
 // Loaded by the app only when needed (utils.js loadLib), so index.html doesn't name them: precached here for offline use
 const LAZY_ASSETS = ['vendor/jspdf-2.5.1.umd.min.js', 'vendor/pdfjs-3.11.174/pdf.min.js', 'vendor/pdfjs-3.11.174/pdf.worker.min.js',
-  'vendor/chart-4.6.1.umd.min.js'];
+  'vendor/chart-4.6.1.umd.min.js', 'fonts/poppins-latin-300-normal.woff2', 'fonts/poppins-latin-ext-300-normal.woff2', 'fonts/poppins-latin-400-normal.woff2', 'fonts/poppins-latin-ext-400-normal.woff2',
+  'fonts/poppins-latin-500-normal.woff2', 'fonts/poppins-latin-ext-500-normal.woff2', 'fonts/poppins-latin-600-normal.woff2', 'fonts/poppins-latin-ext-600-normal.woff2',
+  'fonts/poppins-latin-700-normal.woff2', 'fonts/poppins-latin-ext-700-normal.woff2'];
 
 // Offline start needs every script/stylesheet of index.html (own files + CDN libs): the install step reads
 // index.html and caches whatever it references, so this list never has to be kept in sync by hand.
@@ -89,18 +91,9 @@ self.addEventListener('fetch', e => {
         })));
       return;
     }
-    e.respondWith(
-      fetch(new Request(e.request, { cache: 'no-cache' }))
-        .then(res => {
-          // Only a real page replaces the offline copy (not a 404 / captive-portal redirect)
-          if (res.ok && !res.redirected) {
-            const clone = res.clone();
-            caches.open(CACHE).then(c => c.put('./index.html', clone));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    // Any other page in scope (/testing/, /testinglive/, /experimental/ on their first visit) is never stored as
+    // this app's offline copy: that once made the live app start with the testing HTML
+    e.respondWith(fetch(new Request(e.request, { cache: 'no-cache' })).catch(() => caches.match('./index.html')));
     return;
   }
 
