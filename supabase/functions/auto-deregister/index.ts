@@ -44,17 +44,22 @@ Deno.serve(async (req) => {
     }
     // someone the database did not set inactive (an Einsatz came in meanwhile) gets no „abgemeldet“ message and no log
     const skip = new Set(plan.deregister.filter((id: string) => !done.includes(id)));
+    // Claim the log first: the endpoint takes the public anon key, so two runs can overlap; only the run whose insert
+    // created the row sends that person's messages (a failed claim sends all, as before)
+    const log = plan.log.filter((l: Db) => !(l.stage === 'abgemeldet' && skip.has(l.user_id)));
+    let claimed: Set<string> | null = new Set();
+    if (log.length) {
+      const { data: got, error: lErr } = await db.from('inactivity_notices').upsert(log, { ignoreDuplicates: true }).select('user_id, stage');
+      if (lErr) { console.error('auto-deregister: log failed', lErr); claimed = null; }
+      else claimed = new Set((got || []).map((r: Db) => `${r.user_id}|${r.stage}`));
+    }
     let pushed = 0;
     if (vapidReady()) {
       for (const p of plan.pushes) {
         if (p.stage === 'abgemeldet' && skip.has(p.about)) continue;
+        if (claimed && !claimed.has(`${p.about}|${p.stage}`)) continue;
         pushed += (await pushTo(db, p.user_id, { title: p.title, body: p.body, url: p.url })).ok;
       }
-    }
-    const log = plan.log.filter((l: Db) => !(l.stage === 'abgemeldet' && skip.has(l.user_id)));
-    if (log.length) {
-      const { error: lErr } = await db.from('inactivity_notices').upsert(log, { ignoreDuplicates: true });
-      if (lErr) console.error('auto-deregister: log failed', lErr);
     }
     return json({ people: rows.length, deregistered: done.length, pushed });
   } catch (e) {

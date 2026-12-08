@@ -183,3 +183,12 @@ test("Jenni 25.11.: a photo set elsewhere (cached profile without it) re-runs th
   assert.equal(changed(u, Object.assign({}, u, { photo_path: "a/1.jpg" })), true);
   assert.equal(changed(Object.assign({}, u, { photo_path: "a/1.jpg" }), Object.assign({}, u, { photo_path: "a/1.jpg" })), false);
 });
+
+test('authSessionExpired: 30 days end a resumed app too; no stored login time is not "expired"', () => {
+  const f = new Function('var PIN_SESSION_MS = 30 * 864e5;' + grab('authSessionExpired') + '; return authSessionExpired;')();
+  const now = Date.UTC(2026, 11, 8);
+  assert.equal(f(now - 29 * 864e5, now), false);
+  assert.equal(f(now - 30 * 864e5, now), true);
+  assert.equal(f(0, now), false);
+  assert.match(src, /visibilitychange[\s\S]*checkPinSessionAge/);
+});
