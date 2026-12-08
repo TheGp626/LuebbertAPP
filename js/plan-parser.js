@@ -177,7 +177,7 @@ function planPerson(text, defaultRole) {
 // One shift's "Wer" cell → assigned people, open slots and plain notes
 // times: optional, per line the team time beside it (planWerTimes) → person.at
 function planParseWer(lines, times) {
-  var people = [], open = [], notes = [], group = null, sameAsAbove = false, headRole = null, at = null;
+  var people = [], open = [], notes = [], group = null, sameAsAbove = false, teamOf = null, headRole = null, at = null;
   function addPerson(p) {
     if (!p) return;
     if (at) p.at = at;
@@ -244,7 +244,7 @@ function planParseWer(lines, times) {
     if (h) { closeGroup(); headRole = planRoleFromTag(h[1]); if (!headRole) notes.push(line); return; }
     // "Team Kacper": Kacper's crew, he leads it (same crew as his "Kacper (AL)" shift above)
     var tm = /^[Tt]eam\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]*)$/.exec(line);
-    if (tm) { closeGroup(); addPerson({ name: tm[1], role: 'AL', note: null }); return; }
+    if (tm) { closeGroup(); addPerson({ name: tm[1], role: 'AL', note: null }); teamOf = tm[1]; return; }
     if (PLAN_NOTE_ONLY.test(line)) { closeGroup(); notes.push(line); return; }
     // A remark never takes a slot of the agency group around it
     if (planIsSentence(line)) { notes.push(line); return; }
@@ -261,7 +261,7 @@ function planParseWer(lines, times) {
     addPerson(planPerson(line, headRole || 'MA'));
   });
   closeGroup();
-  return { people: people, open: open, notes: notes, sameAsAbove: sameAsAbove };
+  return { people: people, open: open, notes: notes, sameAsAbove: sameAsAbove, teamOf: teamOf };
 }
 
 // Aufbau and Abbau in one Wann cell ("Aufbau: 9 Uhr … Abbau: 23 Uhr") → two shifts with the same team and material:
@@ -276,7 +276,17 @@ function planSplitTeardown(shifts) {
     out.push(s);
     if (at === -1) return;
     // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
-    var y = (s.wannY || [])[at], werY = s.werY || [], low = function(i) { return y != null && werY[i] != null && werY[i] >= y - 2; };
+    var y = (s.wannY || [])[at], werY = s.werY || [], ext = Infinity;
+    // The Abbau team's van line ("BAR PL … | Marcin", then "Edib (AL)") often starts a few lines above the Abbau line:
+    // a block of Wer lines without a gap that starts with a van and runs into the lines below belongs to the Abbau
+    var firstLow = werY.findIndex(function(v) { return y != null && v != null && v >= y - 2; });
+    if (firstLow > 0) {
+      var pitch = Math.min.apply(null, werY.slice(1).map(function(v, k) { return v - werY[k]; }).filter(function(d) { return d > 0; }));
+      var j = firstLow;
+      while (j > 0 && werY[j] - werY[j - 1] <= pitch * 1.6) j--;
+      if (j < firstLow && s.werLines[j].indexOf('|') !== -1) ext = j;
+    }
+    var low = function(i) { return i >= ext || (y != null && werY[i] != null && werY[i] >= y - 2); };
     var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
     var wt = s.werT || [], downT = wt.filter(function(t, i) { return low(i); }), upT = wt.filter(function(t, i) { return !low(i); });
     out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), wann: s.wann.slice(at),
@@ -392,6 +402,14 @@ function planParse(pages) {
       var above = byDate[s.date];
       above.people.forEach(function(p) { if (!s.people.some(function(x) { return x.name === p.name; })) s.people.push(Object.assign({}, p)); });
       if (!s.open.length) s.open = above.open.map(function(o) { return Object.assign({}, o); });
+    }
+    // "Team Kacper" = the crew of the earlier shift that day he leads (drivers stay with their van there)
+    if (w.teamOf) {
+      var lead = w.teamOf.toLowerCase();
+      var prev = shifts.slice(0, i).reverse().find(function(x) { return x.date === s.date && (x.people || []).some(function(p) { return p.role === 'AL' && p.name.toLowerCase() === lead; }); });
+      if (prev) prev.people.forEach(function(p) {
+        if (p.role !== 'Fahrer' && !s.people.some(function(x) { return x.name.toLowerCase() === p.name.toLowerCase(); })) s.people.push(Object.assign({}, p));
+      });
     }
     s.sort = i;
     // Same location + title twice on one day (e.g. Aufbau and Abbau rows) → numbered keys

@@ -1008,3 +1008,33 @@ test('planParseWer: "Team Kacper" makes Kacper the AL of the crew; "Team vor Ort
   assert.ok(!w.notes.some(n => /team kacper/i.test(n)));
   assert.equal(P.planParseWer(['Team vor Ort']).people.length, 0);
 });
+
+test('planParse: "Team Kacper" brings the crew of Kacper\'s earlier shift that day, without its van driver (KW 50 Montag)', () => {
+  const rows = [
+    [['Estrel'], ['Bühne'], ['Aufbau: 10 Uhr'], ['BAR PL 550 | Marcin', 'Kacper (AL)', 'Mohammad', 'Paul']],
+    [['Estrel'], ['Showtheater'], ['Anlieferung: 11 Uhr'], ['BAR PL 600 | Pepe', 'Daniel (Stapler)', 'Team Kacper']],
+  ];
+  const col = { Datum: 10, Was: 100, Wann: 200, Wer: 300, AP: 400 }, items = [], hlines = [{ x0: 10, x1: 450, y: 30 }];
+  Object.keys(col).forEach(k => items.push({ s: k, x: col[k], y: 10, h: 10 }));
+  items.push({ s: 'Montag 02.11.26', x: 12, y: 33, h: 10 });
+  hlines.push({ x0: 10, x1: 450, y: 50 });
+  let y = 53;
+  rows.forEach(cells => {
+    cells.forEach((lines, c) => lines.forEach((s, i) => items.push({ s, x: Object.values(col)[c] + 2, y: y + i * 12, h: 10 })));
+    y += Math.max(...cells.map(c => c.length)) * 12 + 4;
+    hlines.push({ x0: 10, x1: 450, y });
+    y += 3;
+  });
+  const r = P.planParse([{ items, hlines, fills: [] }]);
+  assert.deepEqual(r.shifts[1].people.map(p => p.name).sort(), ['Daniel', 'Kacper', 'Mohammad', 'Paul', 'Pepe']);
+  assert.equal(r.shifts[1].people.find(p => p.name === 'Kacper').role, 'AL');
+});
+
+test('planParse: the Abbau team starts at its van line even when that sits above the Abbau line (KW 50 Galadinner: Edib AL on the night shift)', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Galadinner'],
+    ['Aufbau: 9 Uhr', '', '', '', '', '', 'Abbau Galadinner: 23.30 - 7.30 Uhr'],
+    ['Kacper (AL)', 'Robin', '', '', 'BAR PL XXX | Marcin', 'Edib (AL)', 'Patryk', 'Raaed'], []));
+  assert.equal(r.shifts.length, 2);
+  assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Kacper', 'Robin']);
+  assert.deepEqual(r.shifts[1].people.map(p => p.name + ':' + p.role), ['Marcin:Fahrer', 'Edib:AL', 'Patryk:MA', 'Raaed:MA']);
+});
