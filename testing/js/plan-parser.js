@@ -285,10 +285,17 @@ function planSplitTeardown(shifts) {
       var diffs = werY.slice(1).map(function(v, k) { return v - werY[k]; }).filter(function(d) { return d > 0; });
       var pitch = diffs.length ? Math.min.apply(null, diffs) : 12, bs = [0], van = function(l) { return l.indexOf('|') !== -1; };
       for (var k = 1; k < werY.length; k++) bs[k] = (werY[k] == null || werY[k - 1] == null || werY[k] - werY[k - 1] > pitch * 1.6) ? k : bs[k - 1];
-      var b0 = bs[firstLow], e = -1;
+      var b0 = bs[firstLow], e = -1, wl = s.werLines, wy = s.wannY || [];
+      // a van beside a delivery/pick-up line above the Abbau line is that delivery's van ("Anlieferung Bar & Deko: 10 Uhr")
+      var up = function(i) { return wy.some(function(yy, m) { return m < at && yy != null && Math.abs(yy - werY[i]) <= pitch * 1.5 && PLAN_LOGISTICS_LINE.test(s.wann[m]); }); };
       if (b0 > 0) {
-        if (van(s.werLines[b0])) e = b0;
-        else if (s.werLines.slice(bs[b0 - 1], b0).every(van)) e = bs[b0 - 1];
+        e = b0;
+        if (van(wl[b0])) { while (e < wl.length && van(wl[e]) && up(e)) e++; }
+        else {
+          var pb = bs[b0 - 1];
+          if (!wl.slice(pb, b0).every(van)) e = -1;
+          else if (!wl.slice(pb, b0).some(function(l, m) { return up(pb + m); })) e = pb;
+        }
       }
       if (e > 0 && e < firstLow) ext = e;
     }
