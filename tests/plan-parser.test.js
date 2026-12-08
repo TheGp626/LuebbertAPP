@@ -1029,3 +1029,12 @@ test('planParse: "Team Kacper" brings the crew of Kacper\'s earlier shift that d
   assert.deepEqual(r.shifts[1].people.map(p => p.name).sort(), ['Daniel', 'Kacper', 'Mohammad', 'Paul', 'Pepe']);
   assert.equal(r.shifts[1].people.find(p => p.name === 'Kacper').role, 'AL');
 });
+
+test('planParse: the Abbau team starts at its van line even when that sits above the Abbau line (KW 50 Galadinner: Edib AL on the night shift)', () => {
+  const r = P.planParse(synthShift(['Estrel'], ['Galadinner'],
+    ['Aufbau: 9 Uhr', '', '', '', '', '', 'Abbau Galadinner: 23.30 - 7.30 Uhr'],
+    ['Kacper (AL)', 'Robin', '', '', 'BAR PL XXX | Marcin', 'Edib (AL)', 'Patryk', 'Raaed'], []));
+  assert.equal(r.shifts.length, 2);
+  assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Kacper', 'Robin']);
+  assert.deepEqual(r.shifts[1].people.map(p => p.name + ':' + p.role), ['Marcin:Fahrer', 'Edib:AL', 'Patryk:MA', 'Raaed:MA']);
+});

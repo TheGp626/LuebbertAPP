@@ -276,7 +276,17 @@ function planSplitTeardown(shifts) {
     out.push(s);
     if (at === -1) return;
     // Wer lines from the Abbau line down are the Abbau team (often just open slots "1 (AL)"); none there → same team
-    var y = (s.wannY || [])[at], werY = s.werY || [], low = function(i) { return y != null && werY[i] != null && werY[i] >= y - 2; };
+    var y = (s.wannY || [])[at], werY = s.werY || [], ext = Infinity;
+    // The Abbau team's van line ("BAR PL … | Marcin", then "Edib (AL)") often starts a few lines above the Abbau line:
+    // a block of Wer lines without a gap that starts with a van and runs into the lines below belongs to the Abbau
+    var firstLow = werY.findIndex(function(v) { return y != null && v != null && v >= y - 2; });
+    if (firstLow > 0) {
+      var pitch = Math.min.apply(null, werY.slice(1).map(function(v, k) { return v - werY[k]; }).filter(function(d) { return d > 0; }));
+      var j = firstLow;
+      while (j > 0 && werY[j] - werY[j - 1] <= pitch * 1.6) j--;
+      if (j < firstLow && s.werLines[j].indexOf('|') !== -1) ext = j;
+    }
+    var low = function(i) { return i >= ext || (y != null && werY[i] != null && werY[i] >= y - 2); };
     var down = s.werLines.filter(function(l, i) { return low(i); }), up = s.werLines.filter(function(l, i) { return !low(i); });
     var wt = s.werT || [], downT = wt.filter(function(t, i) { return low(i); }), upT = wt.filter(function(t, i) { return !low(i); });
     out.push(Object.assign({}, s, { location: s.location.slice(), details: s.details.slice(), wann: s.wann.slice(at),
