@@ -1052,8 +1052,10 @@ async function deleteOrdner(folder) {
   if (!confirm(msg)) return;
 
   // Collect the storage paths of the whole subtree first (DB rows cascade via FK)
-  var { data: allFiles, error: filesErr } = await supabaseClient
-    .from('folder_files').select('file_url').in('folder_id', treeIds);
+  // paged: PostgREST cuts at 1000 rows without an error, and every file past that would stay in storage
+  var { data: allFiles, error: filesErr } = await sbFetchAll(function() {
+    return supabaseClient.from('folder_files').select('file_url').in('folder_id', treeIds).order('id');
+  });
   // Without the file list the storage objects could not be removed after the cascade: stop instead
   if (filesErr) { showToast('Fehler: ' + filesErr.message, 'danger'); return; }
   var paths = (allFiles || []).map(function(f) {

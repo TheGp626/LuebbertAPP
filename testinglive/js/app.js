@@ -428,6 +428,8 @@ function initSigModalCanvas() {
   var ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.scale(dpr, dpr);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#1a1a18'; ctx.lineWidth = 2.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // The pad is blank now: ink left over from the last opening must not let "Fertig" save an empty signature
+  sigModalState.hasInk = false; sigModalState.drawing = false;
   return { canvas: c, ctx: ctx, w: w, h: h };
 }
 

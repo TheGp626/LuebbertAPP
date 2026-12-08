@@ -15,6 +15,7 @@ function planDate(s) {
   if (!m) return null;
   if (+m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return null; // "32.13.26" is no date (→ warning, not a NaN week)
   var y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
+  if (new Date(Date.UTC(y, m[2] - 1, m[1])).getUTCDate() !== +m[1]) return null; // "31.11.26" would fail the whole save as a date
   return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
 }
 

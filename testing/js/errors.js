@@ -97,7 +97,7 @@ function errQueuePut(queue, entry, cap) {
 var ERR_QUEUE_KEY = 'luebbert-err-queue';
 var ERR_SESSION_MAX = 20;
 var _errSent = {}, _errCount = 0, _errInReport = false, _errFlushing = null, _errMemQueue = null;
-var _errCrumbs = [], _errRecent = [], _errUncaughtCbs = [];
+var _errCrumbs = [], _errRecent = [], _errUncaughtCbs = [], _errRetryTimer = null;
 
 // Live app and /experimental/ share the origin (and localStorage) but have their own service worker
 function _errVersionKey() {
@@ -228,6 +228,12 @@ function _errUncaught(err, source) {
   _errUncaughtCbs.forEach(function (cb) { try { cb(); } catch (e) { /* a broken callback must not loop */ } });
 }
 
+// One pending retry at most: every failed trigger (new error, online, visible) would otherwise start its own 30 s loop
+function _errRetryLater() {
+  if (_errRetryTimer) return;
+  _errRetryTimer = setTimeout(function () { _errRetryTimer = null; flushErrorQueue(); }, 30000);
+}
+
 // Sends the queue in order, one at a time; stops at the first failure (sent again on the next trigger)
 // shortcut: an entry the server always rejects blocks the ones behind it until the cap of 50 drops it; fine for an RPC that only cuts and never rejects (except empty reports, which the form never sends)
 function flushErrorQueue() {
@@ -242,11 +248,11 @@ function flushErrorQueue() {
         var entry = q[0];
         var res = await _errWithTimeout(supabaseClient.rpc(entry.kind === 'report' ? 'report_problem' : 'log_error', { p: entry.p }));
         // a failed fetch comes back as res.error (not thrown): try again later, else the report waits for the next reload
-        if (!res || res.error) { setTimeout(flushErrorQueue, 30000); return; }
+        if (!res || res.error) { _errRetryLater(); return; }
         _errQueueWrite(_errQueueRead().filter(function (e) { return e.id !== entry.id; }));
       }
     } catch (e) {
-      setTimeout(flushErrorQueue, 30000); // timeout or network: stays queued, try again later
+      _errRetryLater(); // timeout or network: stays queued, try again later
     } finally {
       _errFlushing = null;
     }

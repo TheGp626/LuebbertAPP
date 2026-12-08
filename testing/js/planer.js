@@ -625,7 +625,8 @@ async function plRender() {
       supabaseClient.from('plan_weeks').select('id, version, file_name').eq('year', week.year).eq('kw', week.kw).maybeSingle(),
       plLoadPhases(),
       supabaseClient.from('availability').select('user_id, day, level').gte('day', week.weekStart).lte('day', week.weekEnd),
-      supabaseClient.from('order_applications').select('*'), // '*': the vorbehalt column only exists after its migration
+      // '*': the vorbehalt column only exists after its migration; paged: PostgREST cuts at 1000 rows without an error
+      sbFetchAll(function() { return supabaseClient.from('order_applications').select('*').order('job_no').order('phase').order('user_id'); }),
       supabaseClient.rpc('availability_people'),
       supabaseClient.from('plan_draft_shifts').select('kind').limit(1),
       supabaseClient.from('plan_draft_shifts').select('open_other').limit(1),

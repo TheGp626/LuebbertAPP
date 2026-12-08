@@ -423,12 +423,13 @@ async function ordLoadCtx() {
   // An order stays listed until its Abbau, so its Aufbau can already lie in the past: load the plan entries 14 days back
   var ordPlanFrom = localDateStr(new Date(Date.now() - 14 * 864e5));
   var res = await Promise.all([
-    supabaseClient.from('order_applications').select('*'), // '*': the vorbehalt column only exists after its migration
+    // '*': the vorbehalt column only exists after its migration; paged: PostgREST cuts at 1000 rows without an error
+    sbFetchAll(function() { return supabaseClient.from('order_applications').select('*').order('job_no').order('phase').order('user_id'); }),
     supabaseClient.from('order_plan_links').select('job_no, phase, plan_date, plan_key'),
     supabaseClient.from('plan_shifts').select('id, week_id, date, key, venue, location, title, wann, open_slots, plan_assignments(user_id, name, role)').gte('date', ordPlanFrom),
     supabaseClient.from('availability').select('user_id, day, level').gte('day', today),
     supabaseClient.from('app_users').select('id, full_name, role, is_active, availability_enabled, can_drive, paused_until'),
-    supabaseClient.from('plan_shift_interest').select('*'),
+    sbFetchAll(function() { return supabaseClient.from('plan_shift_interest').select('*').order('week_id').order('shift_key').order('user_id'); }),
     supabaseClient.rpc('order_slots'), // accepted ids for everyone (security definer)
     typeof mitLoadPhotos === 'function' ? mitLoadPhotos() : null // Profilbilder (never throws)
   ]);
@@ -609,7 +610,14 @@ function ordAskPicked(arg, name) {
 }
 
 // Accept someone straight from „Hätten laut Verfügbarkeit Zeit“: an accepted Meldung on their behalf
+var _ordAccepting = {}; // a double tap must not send a second insert (it fails on the key and toasts an error after the success)
 async function ordAcceptAvailable(kind, a, b, userId) {
+  var busyKey = [kind, a, b, userId].join('|');
+  if (_ordAccepting[busyKey]) return;
+  _ordAccepting[busyKey] = true;
+  try { await ordAcceptAvailableNow(kind, a, b, userId); } finally { delete _ordAccepting[busyKey]; }
+}
+async function ordAcceptAvailableNow(kind, a, b, userId) {
   var row = kind === 'shift' ? { week_id: a, shift_key: b, user_id: userId, status: 'angenommen' }
     : { job_no: a, phase: b, user_id: userId, status: 'angenommen' };
   try {
@@ -643,12 +651,19 @@ async function ordDecideShift(weekId, key, userId, status) {
   ordRenderList();
 }
 
+// Every stored Auftragsbestätigung / Lieferschein, paged (PostgREST cuts at 1000 rows without an error)
+function ordAbFiles() {
+  return sbFetchAll(function() {
+    return supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').or('name.ilike.%auftragsbest%,name.ilike.%lieferschein%').order('id');
+  });
+}
+
 // PLANEN (planen.js): reads new Auftragsbestätigungen in the background, so their phases reach order_slots and the board.
 // → { jobs: { job no → { job, file } }, fresh: a new or re-read file was stored } or null on an error. Never throws.
 async function ordParseNew() {
   try {
     var res = await Promise.all([
-      supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').or('name.ilike.%auftragsbest%,name.ilike.%lieferschein%'),
+      ordAbFiles(),
       supabaseClient.from('order_parsed').select('file_id, parser_version, result')
     ]);
     if (res[0].error || res[1].error) throw res[0].error || res[1].error;
@@ -667,7 +682,7 @@ async function initAuftraege() {
   if (!content) return;
   content.innerHTML = '<div class="wp-empty">Lädt…</div>';
   var res = await Promise.all([
-    supabaseClient.from('folder_files').select('id, folder_id, name, file_url, file_type, created_at, project_folders(name)').or('name.ilike.%auftragsbest%,name.ilike.%lieferschein%'),
+    ordAbFiles(),
     supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown'),
     supabaseClient.from('order_parsed').select('file_id, parser_version, result'),
     // Einsätze tagged with an Auftrag override its day and AL (folder form)

@@ -178,15 +178,18 @@ function fahrSheet() {
   return m;
 }
 
+var _fahrSeq = 0;
 async function openFahrertag(date) {
   date = date || localDateStr();
-  var day = null;
-  try { day = await fahrLoadDay(date); } catch (e) { showToast('Fahrertag konnte nicht geladen werden'); return; }
-  _fahr = { id: day ? day.id : null, date: date, approved: !!(day && day.approved_at),
+  var day = null, seq = ++_fahrSeq;
+  try { day = await fahrLoadDay(date); } catch (e) { if (seq === _fahrSeq) showToast('Fahrertag konnte nicht geladen werden'); return; }
+  var f = { id: day ? day.id : null, date: date, approved: !!(day && day.approved_at),
     start: day ? (day.start_time || '').slice(0, 5) : '', end: day ? (day.end_time || '').slice(0, 5) : '',
     vehicle: day ? day.vehicle || '' : '', stops: day && Array.isArray(day.stops) ? day.stops.slice() : [] };
-  if (!day) { _fahr.start = date === localDateStr() ? fahrNow() : ''; _fahr.vehicle = await fahrGuessVehicle(date); }
-  _fahr.places = await fahrPlaces(date);
+  if (!day) { f.start = date === localDateStr() ? fahrNow() : ''; f.vehicle = await fahrGuessVehicle(date); }
+  f.places = await fahrPlaces(date);
+  if (seq !== _fahrSeq) return; // the date was changed again meanwhile: the newer load fills the sheet
+  _fahr = f;
   fahrRender();
   fahrSheet().classList.add('open');
 }

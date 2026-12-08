@@ -71,9 +71,10 @@ function produktPayload(f, userId, isNew) {
   var p = {
     name: f.name.trim(),
     description: (f.desc || '').trim() || null,
-    pdf_url: f.pdfUrl,
     content_text: (f.contentText || '').trim() || null
   };
+  // undefined = edit without a new file: the stored link stays (a non-https one is only hidden here, never cleared)
+  if (f.pdfUrl !== undefined) p.pdf_url = f.pdfUrl;
   if (isNew) p.created_by = userId || null;
   return p;
 }
@@ -356,13 +357,12 @@ async function saveProdukt() {
   var dbWritten = false;
   var newPdfKey = null;
   try {
-    var pdfUrl = null;
+    // Editing: pdf_url is left out of the update unless a new file is chosen
+    var pdfUrl = editId ? undefined : null;
     var oldPdfUrl = null;
-
-    // If editing, keep existing URL unless a new file is chosen
     if (editId) {
       var existing = alleProdukte.find(function(p) { return p.id === editId; });
-      if (existing) pdfUrl = oldPdfUrl = existing.pdf_url;
+      if (existing) oldPdfUrl = existing.pdf_url;
     }
 
     // Upload Aufbau-Datei if provided

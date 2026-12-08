@@ -36,6 +36,7 @@ function meineRows(shifts, planned, range, todayStr) {
     seen[k] = true;
     kept.push(s);
   });
+  if (typeof dashDropOverridden === 'function') kept = dashDropOverridden(kept); // self-entered hours the protocol replaced
   var paid = typeof dashDayPaid === 'function' ? dashDayPaid(kept) : null; // 3 h once per day, like the Monatsabschluss
   kept.forEach(function(s) {
     var d = meineShiftDate(s);
