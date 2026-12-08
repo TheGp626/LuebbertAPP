@@ -1199,11 +1199,13 @@ async function wpLoadImportAvail(imp) {
   try {
     var res = await Promise.all([
       supabaseClient.from('availability').select('user_id, day, level').gte('day', imp.parsed.weekStart).lte('day', imp.parsed.weekEnd),
-      supabaseClient.from('plan_shifts').select('id, key, date, venue, title, location, details, wann, notes, color, open_slots, plan_assignments(name, role, note, user_id)')
+      supabaseClient.from('plan_shifts').select('id, week_id, key, date, venue, title, location, details, wann, notes, color, open_slots, plan_assignments(name, role, note, user_id)')
         .in('date', [wpAddDays(imp.parsed.weekStart, -1), wpAddDays(imp.parsed.weekEnd, 1)])
     ]);
     if (!res[0].error) (res[0].data || []).forEach(function(a) { avail[a.user_id + '|' + a.day] = a.level; });
-    if (!res[1].error) near = (res[1].data || []).map(planShiftFromDb);
+    // rows of the week being replaced (a day the new PDF no longer has) go on save: not a neighbour
+    var exId = imp.existing && imp.existing.id;
+    if (!res[1].error) near = (res[1].data || []).filter(function(r) { return !exId || r.week_id !== exId; }).map(planShiftFromDb);
   } catch (err) { /* the check runs without it */ }
   imp.avail = avail;
   imp.near = near;

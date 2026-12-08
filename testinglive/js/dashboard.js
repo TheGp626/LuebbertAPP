@@ -1234,8 +1234,10 @@ function dashDropOverridden(shifts) {
 // The days a billing month covers: cutoff C → from day C of the month before to the day before C (getBillingKeyForDate)
 function dashBillingRange(key, cutoff) {
   var p = String(key).split('-').map(Number), iso = function(d) { return d.toISOString().slice(0, 10); };
+  // a period ends on day C-1, or on the month's last day when it is shorter (cutoff 30: February ends on the 28th)
+  var end = function(m) { return Math.min(cutoff - 1, new Date(Date.UTC(p[0], m, 0)).getUTCDate()); };
   if (cutoff > 1 && cutoff < 31)
-    return { from: iso(new Date(Date.UTC(p[0], p[1] - 2, cutoff))), to: iso(new Date(Date.UTC(p[0], p[1] - 1, cutoff - 1))) };
+    return { from: iso(new Date(Date.UTC(p[0], p[1] - 2, end(p[1] - 1) + 1))), to: iso(new Date(Date.UTC(p[0], p[1] - 1, end(p[1])))) };
   return { from: iso(new Date(Date.UTC(p[0], p[1] - 1, 1))), to: iso(new Date(Date.UTC(p[0], p[1], 0))) };
 }
 

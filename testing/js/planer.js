@@ -1178,7 +1178,8 @@ async function plPublish() {
     } catch (e) { console.warn('Namen laden:', e); }
   }
   // Confirm sheet in PLANEN (what changes, names without account, who gets a push), then wpCommitPlan: same save as a PDF
-  // upload, no page change
+  // upload, no page change. Neighbour days first, for the Ruhezeit across the week border (never throws)
+  await wpLoadImportAvail(imp);
   pnPublishSheet(imp, week);
 }
 

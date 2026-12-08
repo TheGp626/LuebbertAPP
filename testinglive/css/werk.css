@@ -296,6 +296,8 @@ input[type="text"], input[type="search"], input[type="number"], input[type="date
 .ui-seg { overflow-x: auto; scrollbar-width: none; }
 .ui-seg::-webkit-scrollbar { display: none; }
 .ui-seg > button { flex: 1 0 auto; padding: 0 12px; white-space: nowrap; }
+/* Wochenplan: a hidden "Planen" behind a scroll has no cue on a small phone, so its tabs wrap to a second row */
+#wp-sticky > .ui-seg { flex-wrap: wrap; overflow-x: visible; }
 
 /* Login */
 /* Login: brand header (teal, petal pattern, white logo as on page 3 of the brand guide), the card overlaps it */

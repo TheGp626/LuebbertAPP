@@ -770,7 +770,7 @@ function pnPublishSheet(imp, week) {
       return '<label class="ui-field"><span>„' + escapeHtml(r.name) + '“ ' + r.count + '×</span><select data-alias="' + escapeHtml(r.key) + '"><option value="">Kein App-Konto (nur Name)</option>' +
         users.map(function(u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.full_name) + '</option>'; }).join('') + '</select></label>';
     }).join('') + '</div>' : '';
-  try { checks = planChecks(p.shifts, null); } catch (e) { console.error('Prüfung:', e); }
+  try { checks = wpImportChecks(p, imp.near, null); } catch (e) { console.error('Prüfung:', e); }
   var nothing = diff && !sum.neu && !sum.geaendert && !sum.entfernt;
   var stat = function(n, label) { return '<div><b>' + n + '</b><span>' + label + '</span></div>'; };
   pnSheetOpen('pn-publish', 'KW ' + p.kw + ' veröffentlichen',
