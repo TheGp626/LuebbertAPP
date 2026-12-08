@@ -1520,12 +1520,14 @@ function dashRenderWorkerMonth() {
   const open = list.filter(s => s.status !== 'eingetragen' && !dashNeedsApproval(s)).length;
   const pending = list.filter(dashNeedsApproval);
 
-  const paid = dashDayPaid(list);
-  const mins = list.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
+  // Totals like the Monatsabschluss: self-entered hours a protocol replaced are listed but not counted
+  const counted = dashDropOverridden(list);
+  const paid = dashDayPaid(counted);
+  const mins = counted.reduce((n, s) => n + dashShiftNetMins(s, paid), 0);
   const hrs = mins / 60;
   const eur = n => n.toFixed(2).replace('.', ',') + ' €';
   // Pay and cost per shift with the rate for its function (MA / AL / Fahrer can differ)
-  const money = dashWorkerMoney(list, worker);
+  const money = dashWorkerMoney(counted, worker);
   const rateLabel = r => !r.length ? '' : ' (' + (r.length === 1 ? r[0].toFixed(2).replace('.', ',') : r.map(x => String(x).replace('.', ',')).join(' / ')) + ' €/h)';
   const share = incomeLimitShare(money.pay, worker.income_limit ? parseFloat(worker.income_limit) : null);
   let html = '<div class="ui-stats">' +

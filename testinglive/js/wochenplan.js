@@ -1192,15 +1192,29 @@ function wpPreviewShift(s, i, status) {
     plan_assignments: s.people.map(function(p) { return { name: p.name, role: p.role, note: p.note, user_id: p.userId || null }; }) });
 }
 
-// Availability of the week for the check in the preview ('userId|day' → level); loaded once per import, then the preview redraws
+// Availability of the week for the check in the preview ('userId|day' → level), and the saved shifts of the day before and
+// after the week (Sunday night Abbau → Monday morning is a Ruhezeit across weeks); loaded once per import, then the preview redraws
 async function wpLoadImportAvail(imp) {
-  var avail = {};
+  var avail = {}, near = [];
   try {
-    var r = await supabaseClient.from('availability').select('user_id, day, level').gte('day', imp.parsed.weekStart).lte('day', imp.parsed.weekEnd);
-    if (!r.error) (r.data || []).forEach(function(a) { avail[a.user_id + '|' + a.day] = a.level; });
+    var res = await Promise.all([
+      supabaseClient.from('availability').select('user_id, day, level').gte('day', imp.parsed.weekStart).lte('day', imp.parsed.weekEnd),
+      supabaseClient.from('plan_shifts').select('id, key, date, venue, title, location, details, wann, notes, color, open_slots, plan_assignments(name, role, note, user_id)')
+        .in('date', [wpAddDays(imp.parsed.weekStart, -1), wpAddDays(imp.parsed.weekEnd, 1)])
+    ]);
+    if (!res[0].error) (res[0].data || []).forEach(function(a) { avail[a.user_id + '|' + a.day] = a.level; });
+    if (!res[1].error) near = (res[1].data || []).map(planShiftFromDb);
   } catch (err) { /* the check runs without it */ }
   imp.avail = avail;
+  imp.near = near;
   if (wpImport === imp) wpRenderImport();
+}
+
+// The week's checks with the neighbour days' shifts: a Ruhezeit across the week border counts, anything else only inside the week
+function wpImportChecks(parsed, near, avail) {
+  return planChecks(parsed.shifts.concat(near || []), avail).filter(function(c) {
+    return c.kind === 'ruhe' || (c.date >= parsed.weekStart && c.date <= parsed.weekEnd);
+  });
 }
 
 var WP_CHECK_LABEL = { ruhe: 'Ruhezeit', doppelt: 'Doppelt eingeplant', fahrzeug: 'Fahrzeug doppelt', al: 'Keine AL', nein: 'Geht nicht', notfall: 'Nur im Notfall' };
@@ -1217,7 +1231,7 @@ function wpRenderImport() {
   var p = wpImport.parsed, ex = wpImport.existing;
   if (wpImport.avail === undefined) { wpImport.avail = null; wpLoadImportAvail(wpImport); }
   var checks = [];
-  try { checks = planChecks(p.shifts, wpImport.avail); } catch (chkErr) { console.error('Prüfung:', chkErr); }
+  try { checks = wpImportChecks(p, wpImport.near, wpImport.avail); } catch (chkErr) { console.error('Prüfung:', chkErr); }
   var active = wpUsers.filter(function(u) { return u.is_active !== false && u.role !== 'Gast'; });
   var status = p.shifts.map(function() { return null; }), fields = [], diffInfo = '';
   if (ex) {
