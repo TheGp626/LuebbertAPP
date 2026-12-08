@@ -680,8 +680,11 @@ function deleteDepartment(i) {
       ctx.beginPath(); ctx.moveTo(l[0], l[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
       sigModalState.last = p; sigModalState.hasInk = true; e.preventDefault();
     });
-    c.addEventListener('pointerup', function (e) {
+    var stopDraw = function (e) {
       sigModalState.drawing = false; if (c.releasePointerCapture) { try { c.releasePointerCapture(e.pointerId); } catch (_) { } }
-    });
+    };
+    c.addEventListener('pointerup', stopDraw);
+    c.addEventListener('pointercancel', stopDraw); // a call or system gesture would otherwise leave the pen "down"
+
   });
 })();

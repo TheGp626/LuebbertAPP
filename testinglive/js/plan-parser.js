@@ -13,6 +13,7 @@ var PLAN_PLAIN_COLORS = ['#ffffff', '#c0c0c0', '#bfbfbf'];
 function planDate(s) {
   var m = /(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(s || '');
   if (!m) return null;
+  if (+m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return null; // "32.13.26" is no date (→ warning, not a NaN week)
   var y = m[3].length === 2 ? 2000 + parseInt(m[3], 10) : parseInt(m[3], 10);
   return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
 }
@@ -596,7 +597,7 @@ function planWhen(wann) {
     var label = labelOf(lines[i]);
     if (!firstLabel) firstLabel = label;
     var m = re.exec(lines[i]);
-    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24)) {
+    if (m && +m[2] <= 24 && (!m[4] || +m[4] <= 24) && +(m[3] || 0) < 60 && +(m[5] || 0) < 60) {
       // "24 Uhr" is midnight: 00:00 (planIcs / planShiftOrder move times before 4:00 to the night after the day)
       return { time: hm(+m[2] === 24 ? 0 : m[2], m[3]), end: m[4] ? hm(+m[4] === 24 ? 0 : m[4], m[5]) : null, prefix: m[1] ? m[1].toLowerCase() : null, label: label };
     }

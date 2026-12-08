@@ -101,6 +101,7 @@ async function renderFahrten() {
       var r = await supabaseClient.from('shifts').select('id, shift_date, start_time, end_time, pause_mins, stops, vehicle, approved_at')
         .eq('user_id', currentUser.id).is('protocol_id', null).like('position_role', 'Fahrer%')
         .gte('shift_date', localDateStr(from)).lte('shift_date', today).order('shift_date', { ascending: false }).limit(30);
+      if (r.error) throw r.error; // else a failed read looks like "no Fahrertag today"
       var days = (r.data || []), t = days.filter(function(d) { return d.shift_date === today; })[0];
       if (t) {
         html += '<section class="fahr-card fahr-card-today"><div class="fahr-card-head"><span><b>Heute</b><small>' +
@@ -141,9 +142,10 @@ async function renderFahrten() {
 }
 
 // Quick actions on today's card: a stop arriving now, or Feierabend now (the sheet opens to check and save)
-async function fahrQuickStop() { await openFahrertag(); fahrAddStop(); }
+async function fahrQuickStop() { await openFahrertag(); if (_fahr && _fahr.date === localDateStr()) fahrAddStop(); }
 async function fahrQuickEnd() {
   await openFahrertag();
+  if (!_fahr || _fahr.date !== localDateStr()) return; // loading failed: nothing to edit
   var last = _fahr.stops[_fahr.stops.length - 1];
   if (last && last.from && !last.to) last.to = fahrNow(); // leaving the last stop
   _fahr.end = fahrNow();
@@ -153,7 +155,8 @@ async function fahrQuickEnd() {
 function fahrYesterday() { var d = new Date(); d.setDate(d.getDate() - 1); return localDateStr(d); }
 
 async function fahrApprove(id) {
-  var r = await supabaseClient.rpc('approve_driver_days', { p_ids: [id] });
+  var r;
+  try { r = await supabaseClient.rpc('approve_driver_days', { p_ids: [id] }); } catch (e) { r = { error: e }; }
   if (r.error || !r.data) { showToast('Nicht freigegeben' + (r.error ? ': ' + r.error.message : ' – Tag noch nicht beendet?')); return; }
   showToast('Fahrertag freigegeben');
   renderFahrten();
@@ -261,7 +264,8 @@ async function fahrSave() {
   var minor = typeof ownIsMinor === 'function' && ownIsMinor();
   var row = fahrPayload({ date: _fahr.date, start: _fahr.start, end: _fahr.end, stops: _fahr.stops, vehicle: _fahr.vehicle }, currentUser, minor);
   var q = _fahr.id ? supabaseClient.from('shifts').update(row).eq('id', _fahr.id).select('id') : supabaseClient.from('shifts').insert(row).select('id');
-  var r = await q;
+  var r;
+  try { r = await q; } catch (e) { r = { error: e }; }
   if (r.error || !r.data || !r.data.length) { showToast('Nicht gespeichert' + (r.error ? ': ' + r.error.message : ' – keine Berechtigung')); return; }
   _fahr.id = r.data[0].id;
   showToast(_fahr.end ? 'Fahrertag gespeichert – wartet auf Freigabe' : 'Gespeichert – später einfach weiter eintragen');

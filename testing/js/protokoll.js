@@ -1071,9 +1071,9 @@ function renderProtPersonnel() {
         '<label class="ui-field"><span>Anwesenheit</span><select onchange="updateProtPersonnel(' + i + ', \'att\', this.value)">' +
           PROT_ATTENDANCE.map(function(a) { return '<option value="' + a[0] + '"' + ((p.att || '') === a[0] ? ' selected' : '') + '>' + a[1] + '</option>'; }).join('') + '</select></label>' +
         (protIsAbsent(p) ? '' : '<div class="prot-time-grid">' +
-          '<label class="ui-field"><span>Start</span><input type="time" value="' + (p.start || '') + '" oninput="updateProtPersonnel(' + i + ', \'start\', this.value)"/></label>' +
-          '<label class="ui-field"><span>Ende</span><input type="time" value="' + (p.end || '') + '" oninput="updateProtPersonnel(' + i + ', \'end\', this.value)"/></label>' +
-          '<label class="ui-field"><span>Pause</span><input type="number" placeholder="Min" min="' + protPauseMin(p) + '" value="' + (p.pause || '0') + '" oninput="updateProtPersonnel(' + i + ', \'pause\', this.value)" onchange="protClampPause(' + i + ', this)"/></label>' +
+          '<label class="ui-field"><span>Start</span><input type="time" value="' + escapeHtml(p.start || '') + '" oninput="updateProtPersonnel(' + i + ', \'start\', this.value)"/></label>' +
+          '<label class="ui-field"><span>Ende</span><input type="time" value="' + escapeHtml(p.end || '') + '" oninput="updateProtPersonnel(' + i + ', \'end\', this.value)"/></label>' +
+          '<label class="ui-field"><span>Pause</span><input type="number" placeholder="Min" min="' + protPauseMin(p) + '" value="' + escapeHtml(p.pause || '0') + '" oninput="updateProtPersonnel(' + i + ', \'pause\', this.value)" onchange="protClampPause(' + i + ', this)"/></label>' +
         '</div>') +
         // Always present (hidden when the break is enough), toggled by protPauseHint without a re-render
         '<div class="prot-pause-warn" id="prot-pwarn-' + i + '"' + (protShortBreaks([p]).length ? '' : ' hidden') + '>' + protPauseHintText(p) + '</div>' +
@@ -1348,8 +1348,8 @@ function renderProtCategories() {
     if (cat.id === 'stoffe') {
       hussenFields = '<div class="ui-label" style="margin:12px 2px 6px;">Rücklauf Estrel-Hussen</div>' +
         '<div class="stunden-grid">' +
-          '<label class="ui-field"><span>Stück geliefert</span><input type="number" placeholder="0" value="' + (state.hussenDelivered || '') + '" oninput="updateProtCategory(\'' + cat.id + '\', \'hussenDelivered\', this.value)"/></label>' +
-          '<label class="ui-field"><span>Stück zurück (gezählt)</span><input type="number" placeholder="0" value="' + (state.hussenReturned || '') + '" oninput="updateProtCategory(\'' + cat.id + '\', \'hussenReturned\', this.value)"/></label>' +
+          '<label class="ui-field"><span>Stück geliefert</span><input type="number" placeholder="0" value="' + escapeHtml(state.hussenDelivered || '') + '" oninput="updateProtCategory(\'' + cat.id + '\', \'hussenDelivered\', this.value)"/></label>' +
+          '<label class="ui-field"><span>Stück zurück (gezählt)</span><input type="number" placeholder="0" value="' + escapeHtml(state.hussenReturned || '') + '" oninput="updateProtCategory(\'' + cat.id + '\', \'hussenReturned\', this.value)"/></label>' +
         '</div>';
     }
     return '<div class="ui-card prot-cat' + (active ? '' : ' prot-cat-off') + '">' +
@@ -1685,7 +1685,8 @@ function saveProtDraft() {
     photosLoaded: !!protState.photosLoaded, // the edited protocol had photos: removing them all must reach the server
     savedAt: new Date().toISOString()
   };
-  localStorage.setItem('luebbert_protokoll_draft', JSON.stringify(data));
+  // Storage full (large signature): the form on screen stays usable, only the draft is not kept
+  try { localStorage.setItem('luebbert_protokoll_draft', JSON.stringify(data)); } catch (e) { console.warn('Entwurf nicht gespeichert:', e); }
   updateTopBarSub();
   renderProtSectionNav();
   syncProtActionSeg();
@@ -1867,7 +1868,15 @@ async function protFindDuplicate(data) {
   } catch (e) { return ''; }
 }
 
+// A second tap while the first send still waits (duplicate check, shortages, server) must not insert the protocol twice
+var _protSaving = false;
 async function saveProtokoll() {
+  if (_protSaving) return;
+  _protSaving = true;
+  try { return await saveProtokollRun(); } finally { _protSaving = false; }
+}
+
+async function saveProtokollRun() {
   var side = protState.sideOf || null;
   if (protSideOn() && !side) { protGoStep('basis'); showToast('Bitte das Hauptprotokoll auswählen, bei dem dieser Zusatzauftrag mitlief.', 'danger'); return; }
   var missing = side ? [] : protIncompleteNames(protState.personnel);

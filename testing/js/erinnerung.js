@@ -61,7 +61,7 @@ async function loadErinnerungen() {
   if (typeof currentUser === 'undefined' || !currentUser || ['MA', 'Gast'].indexOf(userRole) !== -1) return;
   if (typeof supabaseClient === 'undefined') return;
 
-  _erinnerungOpen = await fetchOpenEinsaetze(currentUser.id);
+  try { _erinnerungOpen = await fetchOpenEinsaetze(currentUser.id); } catch (e) { console.error('Erinnerungen laden:', e); _erinnerungOpen = []; }
   var html = '';
   if (_erinnerungOpen.length) {
     html += '<div class="w-banner"><span><b>' + _erinnerungOpen.length + ' offene' + (_erinnerungOpen.length === 1 ? 's Protokoll' : ' Protokolle') +

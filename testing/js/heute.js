@@ -204,9 +204,9 @@ async function renderHeuteOffice(seq) {
       var cutoff = typeof dashBillingCutoff === 'function' ? dashBillingCutoff() : 20;
       var bk = getBillingKeyForDate(new Date(), cutoff), range = dashBillingRange(bk.key, cutoff);
       var b = await Promise.all([
-        supabaseClient.from('protocols').select('id, total_cost').gte('date', range.from).lte('date', range.to).range(0, 4999),
-        supabaseClient.from('shifts').select('protocol_id, status, protocols!inner(date)').eq('status', 'offen')
-          .gte('protocols.date', range.from).lte('protocols.date', range.to).range(0, 4999)
+        sbFetchAll(function() { return supabaseClient.from('protocols').select('id, total_cost').gte('date', range.from).lte('date', range.to).order('id'); }),
+        sbFetchAll(function() { return supabaseClient.from('shifts').select('id, protocol_id, status, protocols!inner(date)').eq('status', 'offen')
+          .gte('protocols.date', range.from).lte('protocols.date', range.to).order('id'); })
       ]);
       if (seq !== _heuteSeq || !currentUser || currentUser.id !== me || b[0].error) return;
       var prots = b[0].data || [], sum = prots.reduce(function(t, p) { return t + (Number(p.total_cost) || 0); }, 0);

@@ -488,7 +488,8 @@ async function runOrdnerUploads(folderId, files) {
 
   var ok = 0, fail = 0;
   for (var i = 0; i < files.length; i++) {
-    var success = await uploadOrdnerFile(folderId, files[i]);
+    var success = false;
+    try { success = await uploadOrdnerFile(folderId, files[i]); } catch (e) { console.error('Upload:', e); } // a network throw must not leave the button locked
     if (success) ok++; else fail++;
   }
 

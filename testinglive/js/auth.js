@@ -356,7 +356,8 @@ function handleSession(user) {
   if (user) {
     currentUser = { id: user.id, email: '', full_name: user.full_name || '', role: user.role,
       role_rates: Array.isArray(user.role_rates) ? user.role_rates : [], employment_type: user.employment_type || 'Minijob',
-      photo_path: user.photo_path || null, photo_consent_at: user.photo_consent_at || null }; // Mock basic GoTrue object for backwards compatibility (+ name for the start page greeting)
+      photo_path: user.photo_path || null, photo_consent_at: user.photo_consent_at || null,
+      default_dept: user.default_dept || '', hourly_rate_conni: user.hourly_rate_conni, hourly_rate_internal: user.hourly_rate_internal }; // own rates: personPayRate/ownPayRate (app.js) read them here // Mock basic GoTrue object for backwards compatibility (+ name for the start page greeting)
     userRole = user.role;
     if (typeof viewAsApply === 'function') viewAsApply(); // Admin testing as another role (js/viewas.js)
     // Costs and rates only for PL/Buchhaltung/Admin: every '.cost-only' element is hidden otherwise (css/ui.css)
