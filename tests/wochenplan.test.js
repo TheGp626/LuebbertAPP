@@ -536,3 +536,13 @@ test('wpTimeCol: my own plan time ("ab 17 Uhr") wins over the shift start; other
   vm.runInContext('currentUser = { id: "u2" }', ctx);
   assert.equal(ctx.wpTimeCol(s).big, '14:00');
 });
+
+test('wpImportChecks: a Sunday night Abbau of the saved week before counts for Monday rest; other hints only inside the week', () => {
+  const S = (date, venue, wann, user) => ({ date, venue, title: venue, location: [], wann: [wann], details: [], notes: [], open: [], color: null, people: [{ name: 'Ida', role: 'MA', note: null, userId: user }] });
+  const parsed = { weekStart: '2026-11-16', weekEnd: '2026-11-22', shifts: [S('2026-11-16', 'Messe', 'Aufbau: 7 Uhr', 'i')] };
+  const near = [S('2026-11-15', 'Estrel', 'Abbau 22 - 3 Uhr', 'i'), S('2026-11-15', 'Tempodrom', 'Aufbau: 22 Uhr', 'i')];
+  const out = plain(ctx.wpImportChecks(parsed, near, null));
+  assert.deepEqual(out.map(c => c.kind), ['ruhe']);
+  assert.match(out[0].text, /nur 4 Std\./);
+  assert.deepEqual(plain(ctx.wpImportChecks(parsed, [], null)), []);
+});
