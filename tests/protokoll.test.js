@@ -1434,3 +1434,16 @@ test('protCheckinPlan: only „Ich gehe“ (left early) fills the end, the start
   ctx.__r = [{ user_id: 'a', came_at: null, left_at: '2026-12-03T13:20:00' }];
   assert.deepEqual(plain(run('protCheckinPlan(__p, __r)')).map(t => [t.idx, t.field, t.time]), [[1, 'end', '13:15']]);
 });
+
+test('saveProtokoll: a second tap while a send is running does nothing', async () => {
+  let asked = 0;
+  ctx.confirm = () => { asked++; return false; };
+  run('protState.personnel = [{ pos: "MA", name: "Bert", start: "08:00", end: "", pause: "0" }]');
+  run('_protSaving = true');
+  await run('saveProtokoll()');
+  assert.equal(asked, 0);
+  run('_protSaving = false');
+  await run('saveProtokoll()');
+  assert.equal(asked, 1);
+  assert.equal(run('_protSaving'), false); // released again, also after an early return
+});

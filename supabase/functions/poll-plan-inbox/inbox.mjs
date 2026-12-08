@@ -8,10 +8,19 @@ export function parseAllowed(s) {
   return String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 }
 
-// Gmail stamps Authentication-Results; a forged From without DKIM/DMARC pass is not trusted
-export function authPassed(header) {
+// Gmail stamps Authentication-Results; a forged From is not trusted. dmarc=pass proves the From domain; a bare dkim=pass
+// does not (an attacker signs with their own domain), so it only counts when the signing domain is the sender's domain.
+export function authPassed(header, from) {
   const h = String(header || '');
-  return /\bdmarc=pass\b/i.test(h) || /\bdkim=pass\b/i.test(h);
+  if (/\bdmarc=pass\b/i.test(h)) return true;
+  const dom = String(from || '').toLowerCase().split('@')[1];
+  if (!dom) return false;
+  for (const m of h.matchAll(/dkim=pass\b[^;]*/gi)) {
+    const d = /header\.[di]=(?:[^\s;@]*@)?([^\s;]+)/i.exec(m[0]);
+    const sd = d && d[1].toLowerCase();
+    if (sd && (sd === dom || dom.endsWith('.' + sd) || sd.endsWith('.' + dom))) return true;
+  }
+  return false;
 }
 
 // An entry is a full address or a whole domain ("@firma.de")

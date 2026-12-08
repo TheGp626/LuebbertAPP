@@ -727,7 +727,7 @@ async function refreshDashboardOnce() {
       (st.data || []).forEach(function(r) { _dashStaffing[r.job_no] = r; });
     } catch (stErr) { _dashStaffing = {}; }
     renderDashboardTable();
-    loadDashMissing();
+    loadDashMissing().catch(function(e) { console.error('Einsätze ohne Protokoll:', e); });
   } catch (err) {
     console.error('Dash Load Error:', err);
     if (typeof showToast === 'function') showToast('Fehler beim Laden der Dashboard-Daten', 'danger');
@@ -1308,9 +1308,10 @@ async function dashLoadMonthSummary() {
   var load = function() {
     var base = 'id, user_id, start_time, end_time, pause_mins, position_role, status, shift_date, created_at, ort, self_entered, approved_at, ';
     return Promise.all([
-      supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).range(0, 4999),
-      supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
-        .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).range(0, 4999),
+      // PostgREST cuts at 1000 rows without an error: page through, or hours and pay of a busy month come out too low
+      sbFetchAll(function() { return supabaseClient.from('shifts').select(base + 'protocols' + prot).not('user_id', 'is', null).gte('shift_date', f).lte('shift_date', t).order('id'); }),
+      sbFetchAll(function() { return supabaseClient.from('shifts').select(base + 'protocols!inner' + prot)
+        .not('user_id', 'is', null).is('shift_date', null).gte('protocols.date', f).lte('protocols.date', t).order('id'); }),
       // Pay rate and earnings limit live in app_user_private; the old columns in app_users are empty
       supabaseClient.from('app_users').select('id, full_name, role, employment_type, is_fest, role_rates, app_user_private(hourly_rate_conni, income_limit)')
     ]);
