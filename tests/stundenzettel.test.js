@@ -203,7 +203,7 @@ test('login refreshes the Stundenzettel name label (shared device: no stale name
 
 // Bug round 2026-10-30
 test('weekToEditorState: a stored Mo–Mi week fills the editor (buildDays must not start empty)', () => {
-  const { weekToEditorState } = load(['weekToEditorState', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
+  const { weekToEditorState } = load(['weekToEditorState', 'keptPause', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
   const w = week('MA frei', [[sh('08:00', '16:00', 'MA frei', { sig: 'SIG', ort: 'Halle' })], [sh('09:00', '17:00', 'MA frei')], [sh('10:00', '14:00', undefined), sh('15:00', '18:00', 'AL frei', { isProtocol: true, protocolId: 'p1' })], [], [], [], []]);
   const st = weekToEditorState(w, 'MA frei');
   assert.equal(st.shiftCounts[0], 1);
@@ -311,7 +311,7 @@ test('weekIsBlind: a local save made without having seen the server', () => {
 });
 
 test('weekToEditorState: shifts of a mixed-dept week come back sorted by start time, signatures follow', () => {
-  const { weekToEditorState, mergeWeekParts, buildWeekEntries } = load(['weekToEditorState', 'editorDept', 'ownIsMinor', 'mergeWeekParts', 'buildWeekEntries', 'splitWeekByDepts', 'weekPartKey'], ['timeToMins', 'autoPause']);
+  const { weekToEditorState, mergeWeekParts, buildWeekEntries } = load(['weekToEditorState', 'keptPause', 'editorDept', 'ownIsMinor', 'mergeWeekParts', 'buildWeekEntries', 'splitWeekByDepts', 'weekPartKey'], ['timeToMins', 'autoPause']);
   const w = week('AL frei', [[sh('12:00', '18:00', 'AL frei', { sig: 'S-AL' }), sh('07:00', '10:00', 'Lager')], [], [], [], [], [], []]);
   const st = weekToEditorState(mergeWeekParts(buildWeekEntries(w), '2026-W44'), 'MA frei');
   assert.deepEqual(st.shiftValues[0].map(s => [s.von, s.dept]), [['07:00', 'Lager'], ['12:00', 'AL frei']]);
@@ -333,7 +333,7 @@ test('weekToEditorState: old "MA frei" and new "AL Rechnung" show as function on
   const vm = require('vm'), c = vm.createContext({});
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/formulas.js'), 'utf8'), c);
   global.splitPosition = c.splitPosition;
-  const { weekToEditorState } = load(['weekToEditorState', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
+  const { weekToEditorState } = load(['weekToEditorState', 'keptPause', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
   const st = weekToEditorState(week('MA frei', [[sh('08:00', '12:00', 'MA frei'), sh('13:00', '17:00', 'AL Rechnung'), sh('18:00', '20:00', 'Lager')], [], [], [], [], [], []]), 'MA');
   assert.deepEqual(st.shiftValues[0].map(s => s.dept), ['MA', 'AL', 'Lager']);
   delete global.splitPosition;
@@ -414,7 +414,7 @@ test('szFutureDayIdx: own shifts after today are refused, today (also later toda
 });
 
 test('weekToEditorState: a synced day with no shifts still has one (empty) shift, so its break is calculated', () => {
-  const { weekToEditorState } = load(['weekToEditorState', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
+  const { weekToEditorState } = load(['weekToEditorState', 'keptPause', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
   const st = weekToEditorState({ days: [{ shifts: [] }, { shifts: [{ von: '08:00', bis: '16:30' }] }] }, 'MA');
   assert.equal(st.shiftCounts[0], 1);
   assert.equal(st.shiftCounts[1], 1);
@@ -434,11 +434,29 @@ test('3 h day logic in the Stundenzettel: badges and week total share one minimu
 });
 
 test('pdfPageRate: from 2027 the level rate also applies to weeks saved from the editor (dates only as dd.mm.yyyy)', () => {
-  const f = new Function('window', read('formulas.js') + ['pad', 'localDateStr', 'parseDayDate'].map(gu).join('\n') +
+  const f = new Function('window', read('formulas.js') + ['pad', 'localDateStr', 'parseDayDate', 'dayShiftMins', 'sumMins'].map(gu).join('\n') +
     ['editorDept', 'shiftSyncRole', 'pdfPageRate'].map(gs).join('\n') + '; return pdfPageRate;');
   const pdfPageRate = f({ _pdfRateUser: { id: 'u1', employment_type: 'Minijob', hourly_rate_conni: 13, pay_levels: [{ from: '2027-01-01', level: 'Hand' }] } });
   const days = [{ day: 'Montag', date: '04.01.2027', shifts: [] }, { day: 'Dienstag', date: '05.01.2027', shifts: [] }];
   assert.equal(pdfPageRate({ abt: 'MA', days }), 17); // level Hand, not the old general Lohn 13
   assert.equal(pdfPageRate({ abt: 'MA', days: [{ isoDate: '2027-01-05' }] }), 17);
   assert.equal(pdfPageRate({ abt: 'MA', days: [{ day: 'Montag', date: '28.12.2026' }] }), 13); // before 2027: general Lohn
+  // Audit round 3: KW 53 2026 (28.12.–03.01.) – the level applies per day, not by the week's last day
+  const s8 = [{ von: '08:00', bis: '16:00', pause: '0' }];
+  assert.equal(pdfPageRate({ abt: 'MA', days: [{ isoDate: '2026-12-28', shifts: s8 }, { isoDate: '2027-01-03', shifts: [] }] }), 13);
+  assert.equal(pdfPageRate({ abt: 'MA', days: [{ isoDate: '2026-12-31', shifts: s8 }, { isoDate: '2027-01-02', shifts: s8 }] }), 15); // (8·13 + 8·17) / 16
+  assert.equal(pdfPageRate({ abt: 'MA', days: [{ isoDate: '2027-01-04', shifts: s8 }, { day: 'Dienstag', date: '05.01.2027', shifts: s8 }] }), 17);
+});
+
+// Audit round 3: an office pause correction on an 'offen' shift survives opening and saving the week
+test('keptPause / weekToEditorState: stored pause stays while the times are unchanged, new times get the automatic pause', () => {
+  const { weekToEditorState, keptPause } = load(['weekToEditorState', 'keptPause', 'editorDept', 'ownIsMinor'], ['timeToMins', 'autoPause']);
+  const st = weekToEditorState(week('MA', [[sh('08:00', '17:00', 'MA', { pause: '15' })], [sh('08:00', '17:00', 'MA', { pause: undefined })], [], [], [], [], []]), 'MA');
+  assert.equal(st.shiftValues[0][0].pause, '15');  // office set 15 min on a 9 h shift
+  assert.equal(st.shiftValues[1][0].pause, '30');  // nothing stored → automatic
+  const stored = st.shiftValues[0][0];
+  assert.equal(keptPause(stored, '08:00', '17:00', 540), 15);
+  assert.equal(keptPause(stored, '08:00', '18:00', 600), 45);  // user changed Bis → recalculated
+  assert.equal(keptPause(undefined, '08:00', '17:00', 540), 30);
+  assert.equal(keptPause({ von: '08:00', bis: '17:00', pause: 'x' }, '08:00', '17:00', 540), 30);
 });

@@ -303,6 +303,9 @@ test('orderDays: day rows + Aufbau / Umbau / Abbau lines, Hinweis lines skipped,
   ]);
   assert.deepEqual(plain(ctx.orderDays('Sa., 02.01.\n⦁ Abbau', '2026-12-28')), [{ date: '2027-01-02', action: 'Abbau' }]);
   assert.deepEqual(plain(ctx.orderDays('', '2026-10-11')), []);
+  // Audit round 3: a day row just before the Zeitraum start must not jump a year ahead (or behind)
+  assert.deepEqual(plain(ctx.orderDays('Mi., 30.09.\n⦁ Aufbau', '2026-10-02')), [{ date: '2026-09-30', action: 'Aufbau' }]);
+  assert.deepEqual(plain(ctx.orderDays('Mi., 30.12.\n⦁ Aufbau', '2027-01-02')), [{ date: '2026-12-30', action: 'Aufbau' }]);
 });
 
 test('orderParse: day plan in the notes of a Zeitraum job sets Aufbau / Abbau for every Zeitraum job', () => {

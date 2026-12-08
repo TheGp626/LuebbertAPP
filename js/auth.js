@@ -358,6 +358,11 @@ function handleSession(user) {
     if (typeof appUsers !== 'undefined') appUsers = [];
     if (typeof minorUserIds !== 'undefined') minorUserIds = {};
     if (typeof plState !== 'undefined') plState = null;
+    // Dashboard caches loaded once per page (internal ratings/attendance, internal rates, deactivated people): the next
+    // login may be a role the server would not show them to
+    if (typeof _dashTrack !== 'undefined') _dashTrack = {};
+    if (typeof _dashRateUsersLoaded !== 'undefined') { _dashRateUsers = {}; _dashRateUsersLoaded = false; }
+    if (typeof dashInactiveWorkers !== 'undefined') dashInactiveWorkers = null;
   }
 
   if (user) {

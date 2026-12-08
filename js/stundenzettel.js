@@ -180,7 +180,7 @@ function weekToEditorState(w, fallbackDept) {
     st.shiftValues[i] = shs.map(function (sh, s) {
       if (sh.sig) st.shiftSigData[i + '-' + s] = sh.sig;
       var _v = timeToMins(sh.von || ''), _b = timeToMins(sh.bis || '');
-      var _p = (_v !== null && _b !== null) ? autoPause(_b < _v ? _b + 1440 - _v : _b - _v, ownIsMinor()) : 0;
+      var _p = (_v !== null && _b !== null) ? keptPause(sh, sh.von, sh.bis, _b < _v ? _b + 1440 - _v : _b - _v) : 0;
       return { von: sh.von || '', bis: sh.bis || '', ort: sh.ort || dd.ort || '', al: sh.al || dd.al || '', pause: _p.toString(), dept: editorDept(sh.dept || fallbackDept), protocolId: sh.protocolId || null, isProtocol: sh.isProtocol || false };
     });
   });
@@ -824,6 +824,14 @@ function shiftSummaryLine(von, bis, pauseMins, paidMins) {
   return (h % 1 === 0 ? h.toFixed(0) : h.toFixed(1).replace('.', ',')) + ' h netto' + (pause > 0 ? ' · ' + pause + ' min Pause' : '');
 }
 
+// Pause of a shift with these times: the stored one while the times are still the stored ones (the office may have
+// corrected it on an 'offen' shift, a save must not push the automatic value back), otherwise the automatic pause
+function keptPause(stored, von, bis, mins) {
+  var p = stored ? parseInt(stored.pause, 10) : NaN;
+  if (!isNaN(p) && p >= 0 && stored.von === von && stored.bis === bis) return p;
+  return autoPause(mins, ownIsMinor());
+}
+
 function calcDay(dayIdx) {
   var rows = [];
   for (var s = 0; s < (shiftCounts[dayIdx] || 1); s++) {
@@ -833,7 +841,7 @@ function calcDay(dayIdx) {
     var von = timeToMins(vonEl.value), bis = timeToMins(bisEl.value);
     var effB = (bis < von) ? bis + 1440 : bis;
     if (von !== null && bis !== null && effB > von) {
-      var pause = autoPause(effB - von, ownIsMinor());
+      var pause = keptPause((shiftValues[dayIdx] || [])[s], vonEl.value, bisEl.value, effB - von);
       if (pauseEl) pauseEl.value = pause;
       rows.push({ von: vonEl.value, bis: bisEl.value, pause: pause, badge: badge });
     } else {
@@ -1696,9 +1704,22 @@ async function exportMonthlyPDF(mKey) {
 function pdfPageRate(data) {
   var rUser = window._pdfRateUser || (typeof currentUser !== 'undefined' ? currentUser : null);
   var rPos = rUser && data.abt ? shiftSyncRole(data.abt, rUser.employment_type) : '';
-  // the week's level (from 2027); weeks saved from the editor carry only "dd.mm.yyyy", no isoDate
-  var rDay = (data.days || []).map(function(dd) { var d = dd.isoDate ? null : parseDayDate(dd); return dd.isoDate || (d ? localDateStr(d) : null); }).filter(Boolean).pop() || null;
-  return rUser && isUnpaid(rUser, rPos) ? 0 : (rPos && personPayRate(rUser, rPos, rDay)) || window.currentUserRateConni || 0; // Fest / Praktikum: hours only
+  if (rUser && isUnpaid(rUser, rPos)) return 0; // Fest / Praktikum: hours only
+  var rateOn = function(day) { return (rPos && personPayRate(rUser, rPos, day)) || window.currentUserRateConni || 0; };
+  // weeks saved from the editor carry only "dd.mm.yyyy", no isoDate
+  var dayOf = function(dd) { var d = dd.isoDate ? null : parseDayDate(dd); return dd.isoDate || (d ? localDateStr(d) : null); };
+  // The level counts per day: 01.01.2027 or a level change on the 1st can fall inside the week (KW 53 2026 ends 03.01.2027).
+  // Mixed rates → the hour-weighted mean, so rate × total is the sum of the days.
+  var mins = 0, eur = 0, one = null, mixed = false;
+  (data.days || []).forEach(function(dd) {
+    var act = (dd.shifts || [dd]).filter(function(sh) { return sh.von && sh.bis; });
+    if (!act.length) return;
+    var m = sumMins(dayShiftMins(act)), r = rateOn(dayOf(dd));
+    if (one !== null && r !== one) mixed = true;
+    one = r; mins += m; eur += m * r;
+  });
+  if (mins > 0) return mixed ? eur / mins : one;
+  return rateOn((data.days || []).map(dayOf).filter(Boolean).pop() || null);
 }
 
 function drawPDFContent(doc, data, ml, cw) {
