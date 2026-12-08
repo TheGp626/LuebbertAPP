@@ -26,7 +26,8 @@ type Db = any;
 
 async function runDaily(db: Db, input: Input, settings: Record<string, unknown>, now: Date) {
   // Pushes that waited over the Ruhezeit (20–8 Uhr) go out first, whatever the reminder switches say, in every run outside
-  // the Ruhezeit: the cron 'push-queue-flush' (migration 20270104) calls in at 8 Uhr, the reminders below wait for 9 Uhr
+  // the Ruhezeit: send-reminders-daily runs from 7:05 UTC (8:05 Berlin in winter), the cron 'push-queue-flush'
+  // (migration 20270104) adds 8:02 Berlin in summer; the reminders below wait for 9 Uhr
   if (!input.dry_run && vapidReady()) {
     try { await flushPushQueue(db); } catch (e) { console.error('send-reminders: push queue flush failed', e); }
   }
@@ -304,7 +305,8 @@ async function runEvening(db: Db, input: Input, settings: Record<string, unknown
 
   let pushed = 0, removed = 0;
   for (const p of pushes) {
-    const r = await pushTo(db, p.al_id, p);
+    // the Admin picks the hour (15–22 Uhr): at 20–22 the Ruhezeit would hold the push about tomorrow until tomorrow morning
+    const r = await pushTo(db, p.al_id, p, { now: true });
     pushed += r.ok; removed += r.removed;
     if (r.ok > 0 || r.failed === 0) {
       const { error: wErr } = await db.from('plan_reminder_log')

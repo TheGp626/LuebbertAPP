@@ -13,8 +13,8 @@ test('defaults match the spec', () => {
   });
 });
 
-test('no rows (read failed) → defaults', () => {
-  assert.deepEqual(withDefaults(null), SETTINGS_DEFAULTS);
+test('no rows (read failed) → defaults, scheduled sends off', () => {
+  assert.deepEqual(withDefaults(null), { ...SETTINGS_DEFAULTS, reminders_enabled: false, plan_reminders_enabled: false, evening_push_enabled: false, auto_deregister_enabled: false });
 });
 
 test('stored values win, missing keys keep their default', () => {

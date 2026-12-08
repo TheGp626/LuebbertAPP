@@ -26,6 +26,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
 // Unknown keys are dropped; a value of the wrong type keeps the default.
 export function withDefaults(rows) {
   const out = { ...SETTINGS_DEFAULTS };
+  // Read failed: the scheduled sends stay off (the Admin may have switched them off; the next cron run reads again)
+  if (!rows) Object.assign(out, { reminders_enabled: false, plan_reminders_enabled: false, evening_push_enabled: false, auto_deregister_enabled: false });
   for (const r of rows || []) {
     if (!(r.key in SETTINGS_DEFAULTS)) continue;
     if (typeof r.value === typeof SETTINGS_DEFAULTS[r.key]) out[r.key] = r.value;
