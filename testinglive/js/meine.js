@@ -31,9 +31,9 @@ function meineRows(shifts, planned, range, todayStr) {
   (shifts || []).forEach(function(s) {
     var d = meineShiftDate(s);
     if (!d || d < range.from || d > range.to) return;
-    var k = (s.protocol_id || 'manual') + '|' + s.start_time + '|' + s.end_time + '|' + d;
-    if (seen[k]) return;
-    seen[k] = true;
+    // By row id only: the Monatsabschluss and "Dein Monat" count every row, so a duplicate row must show here too
+    if (s.id != null && seen[s.id]) return;
+    if (s.id != null) seen[s.id] = true;
     kept.push(s);
   });
   if (typeof dashDropOverridden === 'function') kept = dashDropOverridden(kept); // self-entered hours the protocol replaced

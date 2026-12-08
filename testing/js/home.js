@@ -124,7 +124,7 @@ async function homeCheckinLoad(day) {
   } catch (e) { return; }
   var box = document.getElementById('home-checkin');
   // before the migration, offline, or the protocol is out: no buttons
-  if (!box || box.dataset.day !== day || r[0].error || r[1].error || r[1].data !== true) return;
+  if (!box || box.dataset.day !== day || wpMe() !== me || r[0].error || r[1].error || r[1].data !== true) return;
   box.innerHTML = homeCheckinHtml(day, r[0].data, box.dataset.start);
   box.hidden = false;
 }

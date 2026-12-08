@@ -358,6 +358,12 @@ function handleSession(user) {
     if (typeof appUsers !== 'undefined') appUsers = [];
     if (typeof minorUserIds !== 'undefined') minorUserIds = {};
     if (typeof plState !== 'undefined') plState = null;
+    // Dashboard caches loaded once per page (internal ratings/attendance, internal rates, deactivated people): the next
+    // login may be a role the server would not show them to
+    if (typeof _dashTrack !== 'undefined') _dashTrack = {};
+    if (typeof _dashRateUsersLoaded !== 'undefined') { _dashRateUsers = {}; _dashRateUsersLoaded = false; }
+    if (typeof dashInactiveWorkers !== 'undefined') dashInactiveWorkers = null;
+    if (typeof _fahrApprover !== 'undefined') _fahrApprover = undefined; // Fahrten tab: asked again for this login (fahrInitAccess)
   }
 
   if (user) {
@@ -567,9 +573,9 @@ async function handleAuthSubmit() {
   btn.disabled = false;
 }
 
-async function handleLogout() {
+async function handleLogout(expired) {
   if (typeof breadcrumb === 'function') breadcrumb('logout');
-  if (!confirm('Möchtest du dich wirklich abmelden?')) return;
+  if (expired !== true && !confirm('Möchtest du dich wirklich abmelden?')) return;
   
   await signOutLocal();
   localStorage.removeItem(LOGIN_TS_KEY);
@@ -590,4 +596,14 @@ async function handleLogout() {
   }
 }
 
+// The 30 days also end in an app that is only resumed, never restarted (office tab left open, phone app in the background):
+// supabase refreshes the token by itself, so without this the PIN would never be asked again
+function authSessionExpired(loginTs, now) { return !!loginTs && now - loginTs >= PIN_SESSION_MS; }
+function checkPinSessionAge() {
+  if (!currentUser || !authSessionExpired(+localStorage.getItem(LOGIN_TS_KEY) || 0, Date.now())) return;
+  handleLogout(true);
+  if (typeof showToast === 'function') showToast('Bitte melde dich wieder mit deiner PIN an (nach 30 Tagen).');
+}
+
 document.addEventListener('DOMContentLoaded', initAuth);
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkPinSessionAge(); });

@@ -231,7 +231,7 @@ function orderDays(notes, periodStart) {
   (notes || '').split('\n').forEach(function(l) {
     var m = /^(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?,?\s+(\d{1,2})\.(\d{1,2})\./.exec(l);
     if (m) {
-      var mo = +m[2], y = mo < m0 ? y0 + 1 : y0;
+      var mo = +m[2], y = mo - m0 < -6 ? y0 + 1 : mo - m0 > 6 ? y0 - 1 : y0; // nearest year: a day before the Zeitraum (30.09. for 02.10.) stays in it
       day = y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + m[1]).slice(-2);
       return;
     }

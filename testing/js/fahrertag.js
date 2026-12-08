@@ -261,14 +261,17 @@ function fahrStopNow(i, k) { fahrKeep(); _fahr.stops[i][k] = fahrNow(); fahrRend
 function fahrRemoveStop(i) { fahrKeep(); _fahr.stops.splice(i, 1); fahrRender(); }
 function fahrAddStop() { fahrKeep(); _fahr.stops.push({ place: '', from: _fahr.date === localDateStr() ? fahrNow() : '', to: '' }); fahrRender(); }
 
+var _fahrSaving = false;
 async function fahrSave() {
+  if (_fahrSaving) return; // double tap on a new day would insert two Fahrertage
   fahrKeep();
   if (!_fahr.start) { showToast('Bitte den Beginn eintragen'); return; }
   var minor = typeof ownIsMinor === 'function' && ownIsMinor();
   var row = fahrPayload({ date: _fahr.date, start: _fahr.start, end: _fahr.end, stops: _fahr.stops, vehicle: _fahr.vehicle }, currentUser, minor);
   var q = _fahr.id ? supabaseClient.from('shifts').update(row).eq('id', _fahr.id).select('id') : supabaseClient.from('shifts').insert(row).select('id');
   var r;
-  try { r = await q; } catch (e) { r = { error: e }; }
+  _fahrSaving = true;
+  try { r = await q; } catch (e) { r = { error: e }; } finally { _fahrSaving = false; }
   if (r.error || !r.data || !r.data.length) { showToast('Nicht gespeichert' + (r.error ? ': ' + r.error.message : ' – keine Berechtigung')); return; }
   _fahr.id = r.data[0].id;
   showToast(_fahr.end ? 'Fahrertag gespeichert – wartet auf Freigabe' : 'Gespeichert – später einfach weiter eintragen');

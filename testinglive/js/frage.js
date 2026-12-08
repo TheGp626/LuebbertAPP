@@ -18,8 +18,9 @@ async function frageCheck(force) {
   if (typeof supabaseClient === 'undefined' || typeof currentUser === 'undefined' || !currentUser || userRole === 'Gast') return;
   if (_frage.busy || (!force && Date.now() - _frage.at < 60000)) return;
   _frage.at = Date.now();
-  var r;
+  var r, me = currentUser.id;
   try { r = await supabaseClient.rpc('my_open_asks'); } catch (e) { return; }
+  if (!currentUser || currentUser.id !== me) return; // logged out or someone else logged in meanwhile
   if (r.error) return; // offline, or a database without the migration ask_antwort: no popup
   _frage.list = r.data || [];
   frageShow();
