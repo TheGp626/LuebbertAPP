@@ -1054,3 +1054,21 @@ test('planParse: the van beside "Anlieferung Bar & Deko: 10 Uhr" stays with the 
   assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Kacper', 'Robin', 'Marcin']);
   assert.deepEqual(r.shifts[1].people.map(p => p.name + ':' + p.role), ['Edib:AL', 'Patryk:MA', 'Raaed:MA']);
 });
+
+test('planParse: a row running over a page break is read from both pages; the contact list after the table stays out (KW 51 Weihnachtsfeier)', () => {
+  const col = { Datum: 10, Was: 100, Wann: 200, Wer: 300, AP: 400 }, at = (c) => Object.values(col)[c] + 2;
+  const p1 = { items: [], hlines: [{ x0: 10, x1: 450, y: 30 }, { x0: 10, x1: 450, y: 50 }, { x0: 10, x1: 450, y: 62 }], fills: [] };
+  Object.keys(col).forEach(k => p1.items.push({ s: k, x: col[k], y: 10, h: 10 }));
+  p1.items.push({ s: 'Dienstag 15.12.26', x: 12, y: 51, h: 10 });
+  // the Weihnachtsfeier starts at the bottom of page 1: no border below it
+  [['Estrel', 0], ['Foyer Estrel Saal', 1], ['Aufbau: 9 Uhr', 2], ['BAR PL 50 | Marcin', 3], ['Jenni', 4]].forEach(([s, c]) => p1.items.push({ s, x: at(c), y: 65, h: 10 }));
+  p1.items.push({ s: 'Mohammad (AL)', x: at(3), y: 77, h: 10 });
+  // page 2: the rest of it above the first border, then a new row, then the contact list below the table
+  const p2 = { items: [], hlines: [{ x0: 10, x1: 450, y: 40 }, { x0: 10, x1: 450, y: 60 }], fills: [] };
+  p2.items.push({ s: '13 Buffet schwarz', x: at(1), y: 10, h: 10 }, { s: 'Daniel', x: at(3), y: 10, h: 10 }, { s: 'Steven', x: at(3), y: 22, h: 10 });
+  [['FTA', 0], ['3 Beistelltisch', 1], ['Abholung: tagsüber', 2], ['BAR PL 50 | Marcin', 3]].forEach(([s, c]) => p2.items.push({ s, x: at(c), y: 43, h: 10 }));
+  p2.items.push({ s: 'PL BER', x: at(0), y: 80, h: 10 }, { s: 'Event-Team Berlin:', x: at(3), y: 80, h: 10 });
+  const r = P.planParse([p1, p2]);
+  assert.deepEqual(r.shifts.map(s => s.venue), ['Estrel', 'FTA']);
+  assert.deepEqual(r.shifts[0].people.map(p => p.name), ['Marcin', 'Mohammad', 'Daniel', 'Steven']);
+});
