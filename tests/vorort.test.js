@@ -32,3 +32,19 @@ test('voPickFolder: real cases from the live data (24.–28.11.2026)', () => {
   // Auditorium job without own folder: no guess
   assert.equal(V.voPickFolder([row(1), row(4), row(6)], { venue: 'Estrel', title: '2 STB weiß', location: loc('Sonnenallee 225\n12057 Berlin\nAuditorium\nLeadership Konferenz') }, folders), '');
 });
+
+test('voPickFolder: two-letter words count, below longer ones (live 09.12.2026)', () => {
+  const folders = ['Estrel CTI Messe CH II', 'Estrel CTI AVA Showtheater', 'Estrel PM', 'Estrel Hagebau', 'Estrel CH I Gala'].map((name, i) => ({ id: 'f' + i, name }));
+  const row = i => ({ folder_id: 'f' + i, folder: { name: folders[i].name } });
+  const shift = { venue: 'Estrel', title: 'Bühne', location: ['Sonnenallee 225', '12057 Berlin', 'CH II', 'CTI'] };
+  assert.equal(V.voPickFolder([row(0), row(1), row(2)], shift, folders), 'f0');
+  // "PM" alone finds the PM folder; the CTI folder with "Showtheater" still wins over it for the Showtheater shift
+  assert.equal(V.voPickFolder([row(0), row(1), row(2)], { venue: 'Estrel', title: '24 Stehtischdeko', location: ['Sonnenallee 225', '12057 Berlin', 'Raum Paris', 'PM'] }, folders), 'f2');
+  assert.equal(V.voPickFolder([row(0), row(1), row(2)], { venue: 'Estrel', title: 'Showtheater', location: ['Sonnenallee 225', '12057 Berlin', 'CTI'] }, folders), 'f1');
+  // a room alone ("CH II CD" of the DIHK job) is no match, and "Berlin" never is
+  assert.equal(V.voPickFolder([row(0), row(1)], { venue: 'Estrel', title: '95 Tischdeko', location: ['Sonnenallee 225', '12057 Berlin', 'CH II CD', 'DIHK'] }, folders), '');
+  assert.equal(V.voPickFolder([{ folder_id: 'a', folder: { name: 'Aedes Network Campus Berlin' } }], { venue: 'Messe Berlin', title: 'Empfang', location: ['Messedamm 22', '14055 Berlin', 'Marshall-Haus'] },
+    [{ id: 'a', name: 'Aedes Network Campus Berlin' }]), '');
+  // PM in the event line beats CH I in the room
+  assert.equal(V.voPickFolder([row(0), row(1), row(2), row(4)], { venue: 'Estrel', title: '45 Stehtischdeko', location: ['Sonnenallee 225', '12057 Berlin', 'CH I AB', 'PM'] }, folders), 'f2');
+});
