@@ -343,7 +343,7 @@ test('planMaterialLines: the title heads the first room of a list grouped by roo
 test('planShiftOrder / nextOwnShift: date, then time, untimed last, today long past dropped', () => {
   const now = new Date(2026, 9, 29, 15, 0); // Wed 29.10. 15:00 local
   const s = (date, wann, sort) => ({ date, wann, sort });
-  const past = s('2026-10-29', 'Aufbau: 12 Uhr', 1);       // 3 h ago → dropped
+  const past = s('2026-10-29', 'Aufbau: 12 Uhr', 1);       // a later shift (13.30) has started → dropped
   const recent = s('2026-10-29', 'Abbau: 13.30 Uhr', 2);   // 1.5 h ago → stays
   const untimed = s('2026-10-29', 'Aufbau: im Zuge Abbau', 0);
   const later = s('2026-10-29', 'Abbau: 18 Uhr', 3);
@@ -351,16 +351,17 @@ test('planShiftOrder / nextOwnShift: date, then time, untimed last, today long p
   assert.deepEqual(P.planShiftOrder([tomorrow, untimed, later, past, recent], now), [recent, later, untimed, tomorrow]);
   assert.equal(P.nextOwnShift([tomorrow, untimed], now), untimed);
   assert.equal(P.nextOwnShift([], now), null);
-  // a shift without time is never dropped by the 2 h rule; yesterday's leftovers are not "next"
+  // a shift without time stays all day; yesterday's shift more than 12 h after its start is not "next"
   assert.deepEqual(P.planShiftOrder([s('2026-10-28', 'Aufbau: 9 Uhr', 0), untimed], now), [untimed]);
 });
 
-test('planShiftOrder keepStarted: "Meine Schichten" keeps all of today, only the start-page card drops started ones', () => {
+test('planShiftOrder keepStarted: "Meine Schichten" keeps all of today, the start-page card drops a started one once the next starts', () => {
   const now = new Date(2026, 9, 29, 15, 0);
   const past = { date: '2026-10-29', wann: 'Aufbau: 8 Uhr', sort: 1 };
   const later = { date: '2026-10-29', wann: 'Abbau: 18 Uhr', sort: 2 };
   assert.deepEqual(P.planShiftOrder([later, past], now, true), [past, later]);
-  assert.deepEqual(P.planShiftOrder([later, past], now), [later]);
+  assert.deepEqual(P.planShiftOrder([later, past], now), [past, later]);
+  assert.deepEqual(P.planShiftOrder([later, past], new Date(2026, 9, 29, 18, 0)), [later]);
 });
 
 test('planShiftOrder: times before 4:00 are the night after the listed day', () => {
@@ -606,21 +607,30 @@ test('planEventName: "Stand up Gala" is an event, "Stand 20" / "Stand 421" stay 
   assert.equal(P.planEventName({ title: 'Stand 421', venue: 'Messe Berlin', location: loc('Bazaar', 'Halle 17') }), 'Stand 421');
 });
 
-test('planShiftOrder: a night shift (< 4:00) of yesterday stays until 2 h after its time', () => {
+test('planShiftOrder: a shift of yesterday stays up to 12 h after its start, until my next one starts', () => {
   const night = { date: '2026-10-29', wann: 'Abbau: 0.30 Uhr', sort: 0 };
   const today = { date: '2026-10-30', wann: 'Aufbau: 9 Uhr', sort: 1 };
   assert.deepEqual(P.planShiftOrder([night, today], new Date(2026, 9, 30, 0, 10)), [night, today]);
   assert.deepEqual(P.planShiftOrder([night, today], new Date(2026, 9, 30, 1, 0), true), [night, today]);
-  assert.deepEqual(P.planShiftOrder([night, today], new Date(2026, 9, 30, 2, 31)), [today], '2 h over');
-  // a daytime shift of yesterday is never kept
-  assert.deepEqual(P.planShiftOrder([{ date: '2026-10-29', wann: 'Abbau: 22 Uhr', sort: 0 }, today], new Date(2026, 9, 30, 0, 10)), [today]);
+  assert.deepEqual(P.planShiftOrder([night, today], new Date(2026, 9, 30, 2, 31)), [night, today]);
+  assert.deepEqual(P.planShiftOrder([night, today], new Date(2026, 9, 30, 9, 0)), [today], 'next shift started');
+  assert.deepEqual(P.planShiftOrder([night], new Date(2026, 9, 30, 12, 31)), [], '12 h over');
+  // an evening shift of yesterday still runs after midnight
+  const evening = { date: '2026-10-29', wann: 'Abbau: 22 Uhr', sort: 0 };
+  assert.deepEqual(P.planShiftOrder([evening, today], new Date(2026, 9, 30, 0, 10)), [evening, today]);
+  assert.deepEqual(P.planShiftOrder([evening], new Date(2026, 9, 30, 10, 1)), []);
 });
 
-test('planShiftOrder: the 2 h rule uses the last time of the day (Aufbau 8 Uhr + Abbau 22 Uhr stays at 15:00)', () => {
+test('planShiftOrder: 12 h after the first time, or 2 h after the last one if later (Aufbau 8 Uhr + Abbau 20 Uhr)', () => {
   const merged = { date: '2026-10-29', wann: 'Aufbau: 8 Uhr\nAbbau: 20 Uhr', sort: 0 };
   const now = new Date(2026, 9, 29, 15, 0);
   assert.deepEqual(P.planShiftOrder([merged], now), [merged]);
-  assert.deepEqual(P.planShiftOrder([merged], new Date(2026, 9, 29, 22, 30)), [], 'more than 2 h past the last time (20:00)');
+  assert.deepEqual(P.planShiftOrder([merged], new Date(2026, 9, 29, 22, 0)), [merged], '2 h past the last time');
+  assert.deepEqual(P.planShiftOrder([merged], new Date(2026, 9, 29, 22, 1)), [], 'more than 2 h past the last time (20:00)');
+  // Edib 09.12.: Abbau 9 + Abholung 11 Uhr, still there at 16:00, gone after 21:00
+  const edib = { date: '2026-12-09', wann: 'Abbau: 9 Uhr\nAbholung: 11 Uhr', sort: 0 };
+  assert.deepEqual(P.planShiftOrder([edib], new Date(2026, 11, 9, 16, 0)), [edib]);
+  assert.deepEqual(P.planShiftOrder([edib], new Date(2026, 11, 9, 21, 1)), []);
   assert.deepEqual(P.planShiftOrder([{ date: '2026-10-29', wann: ['Aufbau: 8 Uhr', 'Abbau: 20 Uhr'], sort: 0 }], now).length, 1, 'array shape too');
 });
 
