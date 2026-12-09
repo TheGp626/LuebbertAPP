@@ -11,6 +11,7 @@ var WP_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 var WP_WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 var WP_AGENCY = ['Zenjob', 'ROCKiT'];
 var wpBadges = {};       // user id → plan_badges row { pay_levels, shifts }: Stufe + „Neu“ (empty before the migration)
+var wpDurations = {};    // plan shift id → plan_duration_estimate row { crew, hours_from, hours_to, jobs } (empty before the migration)
 var wpUsers = [];        // app_users (also inactive, for names of old assignments)
 var wpAliases = {};      // alias (lowercase) → user id
 var wpWeeks = [];        // plan_weeks, newest first
@@ -160,6 +161,32 @@ function wpLegendHtml(levels) {
     return '<span><i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(l) + '"></i>' + escapeHtml(l) + '</span>'; }).join('') + '</div>' : '';
 }
 
+// How long an upcoming entry probably takes, from similar past material lists (plan_duration_estimate). Over 14 h for
+// the planned crew is not a day anyone works: say it is big instead of a silly number; under 2 h comes from a small past
+// job spread over a big crew (18 people, 0.5 h): nothing
+function wpDurationText(d) {
+  if (!d || !(d.crew > 0) || !(d.jobs > 0) || +d.hours_to < 2) return '';
+  var h = function(x) { return String(+x).replace('.', ','); };
+  var who = d.crew === 1 ? '1 Person' : d.crew + ' Leuten';
+  var like = d.jobs === 1 ? 'wie 1 ähnlicher Einsatz' : 'wie ' + d.jobs + ' ähnliche Einsätze';
+  if (+d.hours_from > 14) return 'Großer Einsatz, mit ' + who + ' über 14 Std. · ' + like;
+  var to = +d.hours_to > 14 ? '14+' : h(d.hours_to);
+  return 'ca. ' + (+d.hours_from === +d.hours_to ? h(d.hours_from) : h(d.hours_from) + '–' + to) + ' Std. bei ' + who + ' · ' + like;
+}
+
+// Estimates for the upcoming entries not asked about yet; a failure (offline, before the migration) just shows none
+async function wpLoadDurations(shifts) {
+  var today = localDateStr();
+  var ids = (shifts || []).filter(function(s) { return s && s.id && s.date >= today && !(s.id in wpDurations); }).map(function(s) { return s.id; });
+  if (!ids.length) return;
+  ids.forEach(function(id) { wpDurations[id] = null; });
+  try {
+    var r = await supabaseClient.rpc('plan_duration_estimate', { p_ids: ids });
+    if (r && r.error) { ids.forEach(function(id) { delete wpDurations[id]; }); return; }
+    ((r && r.data) || []).forEach(function(d) { wpDurations[d.shift_id] = d; });
+  } catch (e) { ids.forEach(function(id) { delete wpDurations[id]; }); }
+}
+
 function wpDetails(s) {
   var t = wpPeopleSummary(s), lines = function(x) { return x ? escapeHtml(x).replace(/\n/g, '<br>') : ''; };
   var levels = [];
@@ -171,9 +198,10 @@ function wpDetails(s) {
       (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + escapeHtml(a.role) + '</span>' : '') +
       (a.note ? ' <span class="wp-chip-role">· ' + escapeHtml(a.note) + '</span>' : '') + '</span>';
   }).join('');
-  var rest = wpWannRest(s), mat = planMaterialLines(s);
+  var rest = wpWannRest(s), mat = planMaterialLines(s), dur = wpDurationText(wpDurations[s.id]);
   return '<div class="wp-details">' +
     (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(escapeHtml).join('<br>') + '</div>' : '') +
+    (dur ? '<div class="wp-d-block"><div class="wp-d-label">Dauer (Erfahrung)</div>' + escapeHtml(dur) + '</div>' : '') +
     (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + wpLegendHtml(levels) + '</div>' : '') +
     (s.notes ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.truck + ' Fahrzeuge & Infos</div>' + lines(s.notes) + '</div>' : '') +
     (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + escapeHtml(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
@@ -760,6 +788,8 @@ async function wpRenderMine() {
   var shifts = planShiftOrder((data || []).map(function(r) { return r.shift; })
     .filter(function(s) { if (!s || seen[s.id]) return false; seen[s.id] = true; return true; }), new Date(), true);
   shifts.forEach(function(s) { _wpShiftCache[s.id] = s; });
+  await wpLoadDurations(shifts);
+  if (seq !== _wpRenderSeq || wpView !== 'mine') return;
   _wpSlots = slots;
   var orderHtml = wpMineOrdersHtml(slots || [], shifts, acceptedShifts);
   if (!shifts.length) {
@@ -919,6 +949,8 @@ async function wpRenderWeek() {
     s._interest = iq.error ? null : (iq.data || []).filter(function(r) { return r.shift_key === s.key; }).map(function(r) { return { user_id: r.user_id, status: r.status || 'offen', vorbehalt: r.vorbehalt || null }; });
   });
   (data || []).forEach(function(s) { _wpShiftCache[s.id] = s; });
+  await wpLoadDurations(data);
+  if (seq !== _wpRenderSeq || wpView !== 'all' || wpWeekId !== week.id) return;
   _wpSlots = slots;
   var att = ordAttachSlots(slots || [], data || []), orderByDay = {};
   (data || []).forEach(function(s) { s._orders = att.bySid[s.id] || []; });
