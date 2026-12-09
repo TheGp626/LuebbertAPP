@@ -162,9 +162,10 @@ function wpLegendHtml(levels) {
 }
 
 // How long an upcoming entry probably takes, from similar past material lists (plan_duration_estimate). Over 14 h for
-// the planned crew is not a day anyone works: say it is big instead of a silly number
+// the planned crew is not a day anyone works: say it is big instead of a silly number; under 2 h comes from a small past
+// job spread over a big crew (18 people, 0.5 h): nothing
 function wpDurationText(d) {
-  if (!d || !(d.crew > 0) || !(d.jobs > 0)) return '';
+  if (!d || !(d.crew > 0) || !(d.jobs > 0) || +d.hours_to < 2) return '';
   var h = function(x) { return String(+x).replace('.', ','); };
   var who = d.crew === 1 ? '1 Person' : d.crew + ' Leuten';
   var like = d.jobs === 1 ? 'wie 1 ähnlicher Einsatz' : 'wie ' + d.jobs + ' ähnliche Einsätze';

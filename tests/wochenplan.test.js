@@ -552,6 +552,7 @@ test('wpDurationText: range, single value, crew words, 14 h cap, nothing without
   assert.equal(ctx.wpDurationText({ crew: 1, hours_from: '6.5', hours_to: '6.5', jobs: 1 }), 'ca. 6,5 Std. bei 1 Person · wie 1 ähnlicher Einsatz');
   assert.equal(ctx.wpDurationText({ crew: 4, hours_from: 9, hours_to: 20, jobs: 2 }), 'ca. 9–14+ Std. bei 4 Leuten · wie 2 ähnliche Einsätze');
   assert.equal(ctx.wpDurationText({ crew: 2, hours_from: 25, hours_to: 30, jobs: 2 }), 'Großer Einsatz, mit 2 Leuten über 14 Std. · wie 2 ähnliche Einsätze');
+  assert.equal(ctx.wpDurationText({ crew: 18, hours_from: 0.5, hours_to: 0.5, jobs: 2 }), '');
   assert.equal(ctx.wpDurationText(null), '');
   assert.equal(ctx.wpDurationText({ crew: 0, hours_from: 5, hours_to: 5, jobs: 1 }), '');
 });
