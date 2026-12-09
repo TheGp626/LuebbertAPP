@@ -547,19 +547,16 @@ test('wpImportChecks: a Sunday night Abbau of the saved week before counts for M
   assert.deepEqual(plain(ctx.wpImportChecks(parsed, [], null)), []);
 });
 
-test('wpDurationText: range, single value, crew words, 14 h cap, nothing without data', () => {
-  assert.equal(ctx.wpDurationText({ crew: 4, hours_from: 5, hours_to: 7.5, jobs: 3 }), 'ca. 5–7,5 Std. bei 4 Leuten · wie 3 ähnliche Einsätze');
-  assert.equal(ctx.wpDurationText({ crew: 1, hours_from: '6.5', hours_to: '6.5', jobs: 1 }), 'ca. 6,5 Std. bei 1 Person · wie 1 ähnlicher Einsatz');
-  assert.equal(ctx.wpDurationText({ crew: 4, hours_from: 9, hours_to: 20, jobs: 2 }), 'ca. 9–14+ Std. bei 4 Leuten · wie 2 ähnliche Einsätze');
-  assert.equal(ctx.wpDurationText({ crew: 2, hours_from: 25, hours_to: 30, jobs: 2 }), 'Großer Einsatz, mit 2 Leuten über 14 Std. · wie 2 ähnliche Einsätze');
-  assert.equal(ctx.wpDurationText({ crew: 18, hours_from: 0.5, hours_to: 0.5, jobs: 2 }), '');
+test('wpDurationText: range, single value, nothing without data', () => {
+  assert.equal(ctx.wpDurationText({ hours_from: 5, hours_to: 7.5, jobs: 3 }), 'ca. 5–7,5 Std. · wie 3 ähnliche Einsätze');
+  assert.equal(ctx.wpDurationText({ hours_from: '6.5', hours_to: '6.5', jobs: 1 }), 'ca. 6,5 Std. · wie 1 ähnlicher Einsatz');
   assert.equal(ctx.wpDurationText(null), '');
-  assert.equal(ctx.wpDurationText({ crew: 0, hours_from: 5, hours_to: 5, jobs: 1 }), '');
+  assert.equal(ctx.wpDurationText({ hours_from: 5, hours_to: 5, jobs: 0 }), '');
 });
 
 test('wpDetails: shows the Dauer block only when an estimate is loaded', () => {
   const s = { id: 'x1', date: '2099-01-01', wann: 'Aufbau: 9 Uhr', details: '10 Bar weiß', plan_assignments: [] };
   assert.doesNotMatch(ctx.wpDetails(s), /Dauer/);
-  ctx.wpDurations.x1 = { crew: 3, hours_from: 7, hours_to: 7, jobs: 1 };
-  assert.match(ctx.wpDetails(s), /Dauer \(Erfahrung\)<\/div>ca\. 7 Std\. bei 3 Leuten/);
+  ctx.wpDurations.x1 = { hours_from: 7, hours_to: 7, jobs: 1 };
+  assert.match(ctx.wpDetails(s), /Dauer \(Erfahrung\)<\/div>ca\. 7 Std\. · wie 1 ähnlicher Einsatz/);
 });

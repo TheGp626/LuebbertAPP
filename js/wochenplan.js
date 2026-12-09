@@ -11,7 +11,7 @@ var WP_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 var WP_WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 var WP_AGENCY = ['Zenjob', 'ROCKiT'];
 var wpBadges = {};       // user id → plan_badges row { pay_levels, shifts }: Stufe + „Neu“ (empty before the migration)
-var wpDurations = {};    // plan shift id → plan_duration_estimate row { crew, hours_from, hours_to, jobs } (empty before the migration)
+var wpDurations = {};    // plan shift id → plan_duration_estimate row { hours_from, hours_to, jobs } (empty before the migration)
 var wpUsers = [];        // app_users (also inactive, for names of old assignments)
 var wpAliases = {};      // alias (lowercase) → user id
 var wpWeeks = [];        // plan_weeks, newest first
@@ -161,17 +161,12 @@ function wpLegendHtml(levels) {
     return '<span><i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(l) + '"></i>' + escapeHtml(l) + '</span>'; }).join('') + '</div>' : '';
 }
 
-// How long an upcoming entry probably takes, from similar past material lists (plan_duration_estimate). Over 14 h for
-// the planned crew is not a day anyone works: say it is big instead of a silly number; under 2 h comes from a small past
-// job spread over a big crew (18 people, 0.5 h): nothing
+// How long an upcoming entry probably takes: the logged day length of similar past material lists (plan_duration_estimate)
 function wpDurationText(d) {
-  if (!d || !(d.crew > 0) || !(d.jobs > 0) || +d.hours_to < 2) return '';
+  if (!d || !(d.jobs > 0)) return '';
   var h = function(x) { return String(+x).replace('.', ','); };
-  var who = d.crew === 1 ? '1 Person' : d.crew + ' Leuten';
-  var like = d.jobs === 1 ? 'wie 1 ähnlicher Einsatz' : 'wie ' + d.jobs + ' ähnliche Einsätze';
-  if (+d.hours_from > 14) return 'Großer Einsatz, mit ' + who + ' über 14 Std. · ' + like;
-  var to = +d.hours_to > 14 ? '14+' : h(d.hours_to);
-  return 'ca. ' + (+d.hours_from === +d.hours_to ? h(d.hours_from) : h(d.hours_from) + '–' + to) + ' Std. bei ' + who + ' · ' + like;
+  return 'ca. ' + (+d.hours_from === +d.hours_to ? h(d.hours_from) : h(d.hours_from) + '–' + h(d.hours_to)) + ' Std. · ' +
+    (d.jobs === 1 ? 'wie 1 ähnlicher Einsatz' : 'wie ' + d.jobs + ' ähnliche Einsätze');
 }
 
 // Estimates for the upcoming entries not asked about yet; a failure (offline, before the migration) just shows none
