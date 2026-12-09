@@ -885,7 +885,7 @@ function planMaterialLines(s) {
 }
 
 // Order of a person's upcoming shifts: by date, same day timed shifts by time, then untimed ones by sort.
-// Shifts from earlier days are dropped, and so are today's whose start is more than 2 h behind `now`
+// Shifts from earlier days are dropped, and so are those started more than 12 h ago (or once a later one has started)
 // (keepStarted: keep all of today, for the "Meine Schichten" list with its "Protokoll starten" button).
 // Times before 4:00 ("Abbau: 0.30 Uhr") are the night after the listed day.
 function planShiftOrder(shifts, now, keepStarted) {
@@ -904,15 +904,23 @@ function planShiftOrder(shifts, now, keepStarted) {
     }).filter(function(m) { return m !== null; });
   };
   var minutes = function(s) { var a = allMinutes(s); return a.length ? a[0] : null; };
-  // Still relevant: the day's last time is at most 2 h behind; yesterday's shifts only through their night times
-  // (< 4:00 = today's early hours), so a night shift doesn't vanish at midnight
-  var current = function(s, keepAllOfToday) {
+  // Still relevant (Patryk 09.12.: the plan lists only start times, the crew works on): up to 12 h after the first time,
+  // or 2 h after the last one if that is later, unless another of my shifts has started since. Minutes from today's
+  // midnight, so yesterday's shifts count too (an evening or night shift doesn't vanish at midnight).
+  var span = function(s) {
     var a = allMinutes(s);
-    if (s.date === yesterday) {
-      var night = a.filter(function(m) { return m >= 1440; });
-      return night.length > 0 && nowMin - (Math.max.apply(null, night) - 1440) <= 120;
-    }
-    return keepAllOfToday || !a.length || nowMin - Math.max.apply(null, a) <= 120;
+    if (!a.length) return null;
+    var off = s.date === yesterday ? -1440 : 0;
+    return { start: Math.min.apply(null, a) + off, end: Math.max(Math.min.apply(null, a) + 720, Math.max.apply(null, a) + 120) + off };
+  };
+  var current = function(s, keepAllOfToday) {
+    if (keepAllOfToday) return true;
+    var sp = span(s);
+    if (!sp) return s.date === today;
+    return nowMin <= sp.end && !(shifts || []).some(function(o) {
+      var op = o !== s && (o.date === today || o.date === yesterday) ? span(o) : null;
+      return op && op.start > sp.start && op.start <= nowMin;
+    });
   };
   return (shifts || [])
     .map(function(s) { return { s: s, min: minutes(s) }; })
