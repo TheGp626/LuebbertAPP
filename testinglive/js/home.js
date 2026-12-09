@@ -155,7 +155,8 @@ function homeShowNext(shift) {
   var box = document.getElementById('home-next');
   if (!box) return;
   // A cached shift can be outdated by now: run it through the same filter as the live list
-  var s = shift && homeNextAllowed(userRole, moduleAllowedForRole) ? nextOwnShift([shift], new Date()) : null;
+  var keep = shift && shift._checkedIn && shift.date === localDateStr();
+  var s = shift && homeNextAllowed(userRole, moduleAllowedForRole) ? (keep ? shift : nextOwnShift([shift], new Date())) : null;
   if (s && typeof _wpShiftCache !== 'undefined') _wpShiftCache[s.id] = s; // "Protokoll starten" on the card reads it from there
   box.innerHTML = s ? homeNextHtml(s) : (userRole === 'MA' || userRole === 'AL')
     ? '<div class="w-empty"><b>Kein Einsatz geplant</b><p>Sobald du im Wochenplan stehst, siehst du ihn hier.</p>' +
@@ -183,8 +184,22 @@ async function refreshHomeNextShift(force) {
   // Offline or failed: keep whatever the cache already showed, no error message
   if (res.error || seq !== _homeSeq || !currentUser || currentUser.id !== me) { if (res.error) _homeFetchedAt = 0; return; }
   var seen = {};
-  var next = nextOwnShift((res.data || []).map(function(r) { return r.shift; })
-    .filter(function(s) { if (!s || seen[s.id]) return false; seen[s.id] = true; return true; }), new Date());
+  var shifts = (res.data || []).map(function(r) { return r.shift; })
+    .filter(function(s) { if (!s || seen[s.id]) return false; seen[s.id] = true; return true; });
+  var next = nextOwnShift(shifts, new Date());
+  // Edib 09.12.: the plan lists only start times, so a shift drops off 2 h after them while the crew still works.
+  // Checked in and not gone yet: today's shift stays, so „Ich gehe“ is still there at the end of the day.
+  var today = localDateStr();
+  if (!next || next.date !== today) {
+    var todays = planShiftOrder(shifts.filter(function(s) { return s.date === today; }), new Date(), true);
+    var open = null;
+    if (todays.length) {
+      try { open = await supabaseClient.from('checkins').select('day').eq('user_id', me).eq('day', today)
+        .not('came_at', 'is', null).is('left_at', null).maybeSingle(); } catch (e) { open = null; }
+    }
+    if (seq !== _homeSeq) return;
+    if (open && !open.error && open.data) { next = todays[0]; next._checkedIn = true; }
+  }
   try {
     if (next) localStorage.setItem(NEXT_SHIFT_KEY, nextShiftCacheValue(me, next));
     else localStorage.removeItem(NEXT_SHIFT_KEY);
