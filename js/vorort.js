@@ -22,20 +22,30 @@ function voFolderTree(folders, rootId) {
 // ("Estrel", "Berlin") do not count: checked against the live data, "Estrel · Championsgala" otherwise got the plans
 // of "Estrel Siemens Betriebsräte" just because that was the only Estrel folder with an Einsatz that day.
 // rows = [{folder_id, folder: {name}}], folders = all folders [{name}] → folder id or '' (none or not unique)
-function voWords(t) { return String(t || '').toLowerCase().split(/[^a-zäöüß]+/).filter(function(w) { return w.length >= 3; }); }
+// Two-letter words count in full only in the event line (the last location line after the postcode: "PM" finds
+// "Estrel PM"); elsewhere ("CH II", a room) they only break a tie ("Estrel CTI Messe CH II" vs "Estrel CTI AVA
+// Showtheater"). "Berlin" never counts: with few folders it looked rare and handed "Aedes … Berlin" to every job (live 09.12.).
+var VO_IGNORE = ['berlin'];
+function voWords(t, min) { return String(t || '').toLowerCase().split(/[^a-zäöüß]+/).filter(function(w) { return w.length >= (min || 3); }); }
 function voPickFolder(rows, shift, folders) {
   var df = {};
   (folders || []).forEach(function(f) {
-    voWords(f.name).filter(function(w, i, a) { return a.indexOf(w) === i; }).forEach(function(w) { df[w] = (df[w] || 0) + 1; });
+    voWords(f.name, 2).filter(function(w, i, a) { return a.indexOf(w) === i; }).forEach(function(w) { df[w] = (df[w] || 0) + 1; });
   });
-  var have = voWords([shift.venue, shift.title].concat(shift.location || []).join(' ')), score = {}, best = 0;
+  var loc = shift.location || [], pc = loc.findIndex(function(l) { return /^\d{5}\b/.test(String(l).trim()); });
+  var event = pc >= 0 && pc < loc.length - 1 ? voWords(loc[loc.length - 1], 2) : [];
+  var have = voWords([shift.venue, shift.title].concat(loc).join(' '), 2), score = {}, best = 0;
   (rows || []).forEach(function(r) {
     if (!r.folder_id || !r.folder) return;
-    var n = voWords(r.folder.name).filter(function(w, i, a) { return a.indexOf(w) === i && (df[w] || 0) < 3 && have.indexOf(w) !== -1; }).length;
+    var n = 0;
+    voWords(r.folder.name, 2).forEach(function(w, i, a) {
+      if (a.indexOf(w) !== i || (df[w] || 0) >= 3 || VO_IGNORE.indexOf(w) !== -1 || have.indexOf(w) === -1) return;
+      n += w.length >= 3 || event.indexOf(w) !== -1 ? 10 : 1;
+    });
     score[r.folder_id] = n;
     if (n > best) best = n;
   });
-  var top = Object.keys(score).filter(function(id) { return best > 0 && score[id] === best; });
+  var top = Object.keys(score).filter(function(id) { return best >= 10 && score[id] === best; });
   return top.length === 1 ? top[0] : '';
 }
 
