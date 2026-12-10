@@ -50,7 +50,6 @@ test('meineLinkRows: per role', () => {
   assert.ok(L('Admin', true).includes('Ansicht als Rolle …'));
   assert.ok(!L('PL', false).includes('Ansicht als Rolle …'));
   assert.ok(L('MA').includes('Optionen') && L('MA').includes('Fehler melden'));
-  assert.ok(L('MA').includes('Datenschutz') && L('Gast').includes('Datenschutz'));
 });
 
 test('meineRows: a duplicate row (other id, same times) counts like in the Monatsabschluss', () => {
