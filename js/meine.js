@@ -188,6 +188,7 @@ function meineLinkRows(role, isAdmin) {
   if (['Admin', 'PL', 'AL'].indexOf(role) !== -1) rows.push({ label: 'PIN von jemandem zurücksetzen', icon: 'user', call: 'openPinReset()' });
   if (isAdmin) rows.push({ label: 'Ansicht als Rolle …', sub: 'die App als MA, AL, PL … sehen', icon: 'user', call: 'openViewAsMenu()' });
   rows.push({ label: 'Fehler melden', icon: 'help', call: 'openProblemForm()' });
+  rows.push({ label: 'Datenschutz', sub: 'welche Daten die App speichert', icon: 'shield', call: 'openDatenschutz()' });
   return rows;
 }
 
