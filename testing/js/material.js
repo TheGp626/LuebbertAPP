@@ -98,6 +98,34 @@ function mcJobLabel(jobNos) {
   return (jobNos || []).map(function(j, i) { return i ? '.' + j.split('.')[1] : j; }).join(', ');
 }
 
+// Whole Bestätigung (Patryk 11.12.2026): job = { jobNo, name, setupStart, teardownStart } → day of the phase's start
+function mcPhaseDay(job, phase) { return String((job && (phase === 'abbau' ? job.teardownStart : job.setupStart)) || '').slice(0, 10); }
+
+// Opens on the shift's day; when no job starts that day (wrong dates in the Bestätigung) on everything
+function mcDefaultView(jobs, phase, day) {
+  return (jobs || []).some(function(j) { return mcPhaseDay(j, phase) === day; }) ? 'tag' : 'alle';
+}
+
+var MC_DOW = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function _mcDayTitle(d) { var p = d.split('-').map(Number); return MC_DOW[new Date(p[0], p[1] - 1, p[2]).getDay()] + ' ' + p[2] + '.' + p[1] + '.'; }
+
+// Positions (item.list = 'job:<nr>') → [{ key, title, items, folded }] for view 'tag' | 'raum' | 'alle'.
+// Tag: the shift's day open and first, other days folded by date, jobs without a date last ("ohne Datum").
+function mcSections(items, jobs, view, phase, day) {
+  items = items || [];
+  if (view === 'alle') return [{ key: 'alle', title: '', items: items, folded: false }];
+  var byJob = {};
+  (jobs || []).forEach(function(j) { byJob['job:' + j.jobNo] = j; });
+  var keyOf = view === 'raum' ? function(it) { return String(it.list || '').slice(4); }
+    : function(it) { return mcPhaseDay(byJob[it.list], phase); };
+  var secs = {};
+  items.forEach(function(it) { var k = keyOf(it); (secs[k] = secs[k] || []).push(it); });
+  var keys = Object.keys(secs).sort();
+  if (view === 'raum') return keys.map(function(k) { return { key: k, title: String((byJob['job:' + k] || {}).name || k).replace(/\s*\/\/\s*/g, ' / '), items: secs[k], folded: false }; });
+  keys.sort(function(a, b) { return (a === day ? -1 : b === day ? 1 : 0) || (!a) - (!b) || (a < b ? -1 : a > b ? 1 : 0); });
+  return keys.map(function(k) { return { key: k, title: k ? _mcDayTitle(k) : 'ohne Datum', items: secs[k], folded: k !== day }; });
+}
+
 // rows (order_checks of one list) → { 'aufbau|key': row, 'abbau|key': row }
 function mcIndexRows(rows) {
   var by = {};
@@ -296,14 +324,19 @@ async function openMaterialCheck(opts) {
   var planKey = shift ? mcPlanKey(shift.date, planEventKey(parsed)) : null;
   var planItems = shift ? mcPlanItems(planMaterialLines(parsed)).map(function(it) { return Object.assign(it, { list: planKey }); }) : [];
   // The other rooms of the same Bestätigung on that day (RPC order_check_group); without it (offline) the known jobs only
-  var group = {};
+  // The whole Bestätigung (RPC order_check_event, Patryk 11.12.2026); a database without it: the rooms of the same day
+  var group = {}, jobs = [];
   if (jobNos.length) {
     try {
-      var gr = await supabaseClient.rpc('order_check_group', { p_job: jobNos[0], p_phase: (opts.phase || 'aufbau') === 'abbau' ? 'teardown' : 'setup' });
+      var gr = await supabaseClient.rpc('order_check_event', { p_job: jobNos[0] });
+      if (gr.error && (gr.error.code === 'PGRST202' || gr.error.code === '42883')) {
+        gr = await supabaseClient.rpc('order_check_group', { p_job: jobNos[0], p_phase: (opts.phase || 'aufbau') === 'abbau' ? 'teardown' : 'setup' });
+      }
       if (gr.error) throw gr.error;
       (Array.isArray(gr.data) ? gr.data : []).forEach(function(j) {
         if (!mcIsJobNo(j.jobNo)) return;
         group[j.jobNo] = j;
+        jobs.push({ jobNo: j.jobNo, name: j.name || j.jobNo, setupStart: j.setupStart || '', teardownStart: j.teardownStart || '' });
         if (jobNos.indexOf(j.jobNo) === -1) jobNos.push(j.jobNo);
       });
       jobNos.sort();
@@ -344,15 +377,18 @@ async function openMaterialCheck(opts) {
       : 'Für diesen Einsatz gibt es weder eine Auftragsbestätigung noch Material im Wochenplan.') + '</div>';
     return;
   }
-  var useJob = pick.use === 'job', jobSource = 'aus Auftragsbestätigung ' + mcJobLabel(jobNos) + (jobNames.length ? ' (' + jobNames.join(', ') + ')' : '');
+  var useJob = pick.use === 'job', jobSource = 'aus Auftragsbestätigung ' + (jobs.length > 1 ? jobNos[0].split('.')[0] + ', ' + jobs.length + ' Räume'
+    : mcJobLabel(jobNos) + (jobNames.length ? ' (' + jobNames.join(', ') + ')' : ''));
   _mc = {
     listKeys: useJob ? jobKeys : [planKey], items: useJob ? jobItems : planItems,
     source: useJob ? jobSource : 'aus dem Wochenplan',
     alt: pick.switchToJob ? { listKeys: jobKeys, items: jobItems, source: jobSource } : null,
     phase: opts.phase || 'aufbau', date: (shift && shift.date) || opts.date,
     planKeys: shift ? ((shift.keys && shift.keys.length) ? shift.keys : [shift.key]).filter(Boolean) : [],
-    rows: rows, live: false, lastSync: offline ? null : new Date(), onClose: opts.onClose || null, openNote: {}
+    rows: rows, live: false, lastSync: offline ? null : new Date(), onClose: opts.onClose || null, openNote: {},
+    jobs: jobs, unfolded: {}
   };
+  _mc.view = mcDefaultView(jobs, _mc.phase, _mc.date);
   _mcSubscribe();
   _mcRender();
   _mcLoadPictures(); // pictures are optional: the list is already there
@@ -420,12 +456,12 @@ function _mcRender() {
   var lines = _mcLines(), sum = mcSummary(lines), write = _mcCanWrite();
   var focus = document.activeElement && document.activeElement.id; // keep the field being typed in
   var group = null, body = '';
-  lines.forEach(function(l) {
-    var it = l.item;
-    if (it.group !== group) { group = it.group; if (group) body += '<div class="mc-group">' + escapeHtml(group) + '</div>'; }
+  var rowHtml = function(l) {
+    var it = l.item, h = '';
+    if (it.group !== group) { group = it.group; if (group) h += '<div class="mc-group">' + escapeHtml(group) + '</div>'; }
     var who = l.by ? _mcUserName(l.by) : '', at = l.at ? new Date(l.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
     var idx = _mc.items.indexOf(it);
-    body += '<div class="mc-row' + (l.ist != null ? (l.fehlt > 0 ? ' mc-short' : ' mc-done') : '') + '">' +
+    return h + '<div class="mc-row' + (l.ist != null ? (l.fehlt > 0 ? ' mc-short' : ' mc-done') : '') + '">' +
       '<button type="button" class="mc-check" aria-label="' + escapeHtml(it.name + (l.ist != null && l.fehlt === 0 ? ' zurücknehmen' : ' vollständig')) + '"' + (write ? ' onclick="mcTick(' + idx + ')"' : ' disabled') + '>' +
         (l.ist != null && l.fehlt === 0 ? '✓' : '') + '</button>' +
       '<div class="mc-main"><div class="mc-name">' + escapeHtml(it.name) + '</div>' +
@@ -439,16 +475,37 @@ function _mcRender() {
       '<input type="number" min="0" step="1" inputmode="numeric" class="meta-input mc-ist" id="mc-ist-' + idx + '" aria-label="' + escapeHtml('Ist-Menge ' + it.name) + '" placeholder="Ist" value="' + (l.ist == null ? '' : l.ist) + '"' +
         (write ? ' onchange="mcSetQty(' + idx + ', this.value)"' : ' disabled') + '>' +
     '</div>';
-  });
-  m.firstChild.innerHTML = _mcHead('Material abhaken') +
+  };
+  // A Bestätigung with dated jobs: sections by day / room / one list, each with its own progress (Patryk 11.12.2026)
+  var sectioned = _mc.listKeys[0] && _mc.listKeys[0].indexOf('job:') === 0 && (_mc.jobs || []).some(function(j) { return j.setupStart || j.teardownStart; });
+  if (!sectioned) lines.forEach(function(l) { body += rowHtml(l); });
+  else {
+    var lineOf = new Map(lines.map(function(l) { return [l.item, l]; }));
+    mcSections(_mc.items, _mc.jobs, _mc.view, _mc.phase, _mc.date).forEach(function(sec) {
+      var sl = sec.items.map(function(it) { return lineOf.get(it); }), ss = mcSummary(sl);
+      var folded = sec.folded !== !!_mc.unfolded[sec.key], pct = ss.total ? Math.round(ss.done / ss.total * 100) : 0;
+      group = null;
+      if (sec.title) {
+        body += '<button type="button" class="mc-sec' + (ss.done === ss.total ? ' mc-sec-done' : '') + (ss.short ? ' mc-sec-short' : '') + '" aria-expanded="' + !folded + '"' +
+          ' onclick="mcToggleSection(\'' + escapeHtml(sec.key) + '\')"><span class="mc-sec-title">' + escapeHtml(sec.title) + '</span>' +
+          '<span class="mc-sec-count">' + ss.done + ' von ' + ss.total + (ss.short ? ', ' + ss.short + ' mit Fehlmenge' : '') + '</span>' +
+          '<span class="mc-sec-bar" style="--p:' + pct + '%"></span></button>';
+      }
+      if (!folded) body += '<div class="mc-sec-body">' + sl.map(rowHtml).join('') + '</div>';
+    });
+  }
+  m.firstChild.innerHTML = _mcHead('Material abhaken') + '<div class="mc-stick">' +
     '<div class="mc-top"><div class="ui-sub">' + escapeHtml(_mc.source) + '</div>' +
       '<div class="mc-status" id="mc-status">' + _mcStatusHtml() + '</div></div>' +
     (_mc.alt ? '<div class="mc-hint">Auftragsbestätigung ist jetzt da. <button type="button" class="ord-textbtn" onclick="mcSwitchToJob()">Zur Liste wechseln</button></div>' : '') +
     '<div class="ui-seg mc-phase">' + ['aufbau', 'abbau'].map(function(p) {
       return '<button type="button" class="' + (_mc.phase === p ? 'active' : '') + '" onclick="mcSetPhase(\'' + p + '\')">' + (p === 'aufbau' ? 'Aufbau' : 'Abbau (zurück)') + '</button>';
     }).join('') + '</div>' +
-    '<div class="mc-sum"><b>' + escapeHtml(sum.text) + '</b></div>' +
-    (write ? '' : '<div class="ui-sub">Nur lesen.</div>') +
+    (sectioned ? '<div class="ui-seg mc-view">' + [['tag', 'Tag'], ['raum', 'Raum'], ['alle', 'Alle']].map(function(v) {
+      return '<button type="button" class="' + (_mc.view === v[0] ? 'active' : '') + '" aria-pressed="' + (_mc.view === v[0]) + '" onclick="mcSetView(\'' + v[0] + '\')">' + v[1] + '</button>';
+    }).join('') + '</div>' : '') +
+    '<div class="mc-sum"><b>' + escapeHtml(sum.text) + '</b><span class="mc-sec-bar" style="--p:' + (sum.total ? Math.round(sum.done / sum.total * 100) : 0) + '%"></span></div>' +
+    (write ? '' : '<div class="ui-sub">Nur lesen.</div>') + '</div>' +
     '<div class="mc-list">' + body + '</div>';
   if (focus) { var f = document.getElementById(focus); if (f) f.focus(); }
 }
@@ -552,7 +609,9 @@ async function mcUnlinkPicture(idx) {
   closePinSheet(); _mcRender();
 }
 
-function mcSetPhase(p) { if (_mc) { _mc.phase = p; _mcRender(); } }
+function mcSetPhase(p) { if (_mc) { _mc.phase = p; _mc.unfolded = {}; _mcRender(); } }
+function mcSetView(v) { if (_mc) { _mc.view = v; _mc.unfolded = {}; _mcRender(); } }
+function mcToggleSection(key) { if (_mc) { _mc.unfolded[key] = !_mc.unfolded[key]; _mcRender(); } }
 function mcOpenNote(idx) { if (!_mc) return; _mc.openNote[_mc.items[idx].key] = true; _mcRender(); var f = document.getElementById('mc-note-' + idx); if (f) f.focus(); }
 
 function mcTick(idx) {
@@ -704,5 +763,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { mcDeferRender: mcDeferRender, mcRankProducts: mcRankProducts, mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
-    mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel };
+    mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel,
+    mcPhaseDay: mcPhaseDay, mcDefaultView: mcDefaultView, mcSections: mcSections };
 }
