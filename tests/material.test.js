@@ -174,6 +174,7 @@ test('mcRankProducts: products sharing most words first; nothing shared gives th
 
 test('mcDeferRender: a late picture load must not rebuild the list while a quantity or note is being typed', () => {
   assert.equal(M.mcDeferRender('mc-ist-3'), true);
+  assert.equal(M.mcDeferRender('mc-cist-0'), true);
   assert.equal(M.mcDeferRender('mc-note-0'), true);
   assert.equal(M.mcDeferRender('mc-pick-q'), false);
   assert.equal(M.mcDeferRender(''), false);
@@ -252,4 +253,40 @@ test('mcFolderJob: the first job number of the folder’s Einsätze, cancelled a
   assert.equal(M.mcFolderJob([{ job_no: null }, { job_no: '25-0483.01', cancelled: true }, { job_no: '25-0483.04' }, { job_no: '25-0483.06' }]), '25-0483.04');
   assert.equal(M.mcFolderJob([{ job_no: 'kaputt' }, {}]), '');
   assert.equal(M.mcFolderJob(null), '');
+});
+
+// ── Alle: gleiche Artikel aller Räume zusammen (Patryk 11.12.2026) ──
+const L = (name, base, ist, list) => ({ item: { name, list }, base, ist, fehlt: ist != null && base != null && ist < base ? base - ist : 0, note: '' });
+
+test('mcCombine: same name across rooms adds up, A to Z, done only when every room is complete', () => {
+  const c = M.mcCombine([L('STB weiß', 10, 10, 'job:1'), L('Bar', 4, null, 'job:1'), L('STB  Weiß', 10, 8, 'job:2')]);
+  assert.deepEqual(c.map(x => x.name), ['Bar', 'STB weiß']);
+  const stb = c[1];
+  assert.equal(stb.lines.length, 2);
+  assert.equal(stb.base, 20);
+  assert.equal(stb.ist, 18);
+  assert.equal(stb.fehlt, 2);
+  assert.equal(stb.done, false);
+  assert.equal(c[0].ist, null);
+  assert.equal(M.mcCombine([L('A', 1, 1, 'job:1'), L('A', 2, 2, 'job:2')])[0].done, true);
+  assert.equal(M.mcCombine([L('A', null, null, 'job:1'), L('A', 2, null, 'job:2')])[0].base, null);
+});
+
+test('mcComboTick: completes every open room, a complete total is taken back', () => {
+  const open = M.mcCombine([L('STB', 10, 10, 'job:1'), L('STB', 10, null, 'job:2')])[0];
+  assert.deepEqual(M.mcComboTick(open).write.map(w => [w[0].item.list, w[1]]), [['job:2', 10]]);
+  const done = M.mcCombine([L('STB', 10, 10, 'job:1'), L('STB', 10, 10, 'job:2')])[0];
+  assert.deepEqual(M.mcComboTick(done).write.map(w => [w[0].item.list, w[1]]), [['job:1', null], ['job:2', null]]);
+  const noSoll = M.mcCombine([L('STB', null, null, 'job:1'), L('STB', 10, null, 'job:2')])[0];
+  assert.deepEqual(M.mcComboTick(noSoll), { open: true });
+});
+
+test('mcComboQty: the full total ticks all, empty takes back, anything else opens the rooms', () => {
+  const c = M.mcCombine([L('STB', 10, null, 'job:1'), L('STB', 10, 10, 'job:2')])[0];
+  assert.deepEqual(M.mcComboQty(c, '20').write.map(w => w[1]), [10, 10]);
+  assert.deepEqual(M.mcComboQty(c, '').write.map(w => [w[0].item.list, w[1]]), [['job:2', null]]);
+  assert.deepEqual(M.mcComboQty(c, '18'), { open: true });
+  assert.deepEqual(M.mcComboQty(c, 'x'), { open: false });
+  const one = M.mcCombine([L('Bar', 4, null, 'job:1')])[0];
+  assert.deepEqual(M.mcComboQty(one, '3').write.map(w => w[1]), [3]);
 });
