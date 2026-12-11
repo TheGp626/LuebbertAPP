@@ -601,3 +601,25 @@ test('ordParseUploaded: PL/Admin store the read Bestätigung at once, others and
   await ctx.ordParseUploaded('f2', file); // must not throw
   assert.equal(saved.length, 1);
 });
+
+test('ordHidePrices: white boxes over the amounts, a PDF without prices comes back as it was', async () => {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../vendor/pdf-lib-1.17.1.min.js'), 'utf8'), ctx);
+  ctx.loadLib = async () => ctx.PDFLib;
+  const doc = await ctx.PDFLib.PDFDocument.create();
+  doc.addPage(); // default A4, 841.89 high (an array from this realm fails pdf-lib's Array check)
+  const bytes = await doc.save();
+  const file = { name: 'Auftragsbestätigung 26-0001.pdf', arrayBuffer: async () => bytes.slice().buffer };
+  ctx.readPlanPdf = async () => [{ width: 595, height: 842, items: [{ s: '1 24 Stehtisch', x: 60, y: 200, w: 80, h: 8 }] }];
+  assert.equal(await ctx.ordHidePrices(file), file);
+  ctx.readPlanPdf = async () => [{ width: 595, height: 842, items: [{ s: '2.880,00', x: 532, y: 220, w: 39, h: 8 }] }];
+  ctx.File = class { constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts.type; } };
+  const out = await ctx.ordHidePrices(file);
+  assert.equal(out.name, file.name);
+  assert.equal(out.type, 'application/pdf');
+  const back = await ctx.PDFLib.PDFDocument.load(out.parts[0]);
+  const c = back.getPages()[0].node.Contents(), refs = c.asArray ? c.asArray() : [c];
+  const text = refs.map(r => new TextDecoder().decode(ctx.PDFLib.decodePDFRawStream(back.context.lookup(r)).decode())).join('\n');
+  // box at x 530, from y 841.89-221.2-8.8 up, 43 x 8.8, white
+  assert.match(text, /1 1 1 rg/);
+  assert.match(text, /1 0 0 1 530 611\.89\d* cm[^]*43 8\.8\d* l/);
+});
