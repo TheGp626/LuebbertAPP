@@ -9,6 +9,7 @@ die IP-adresse, die app geht offline besser, und ein update kommt nur, wenn wir 
 | `jspdf-2.5.1.umd.min.js` | jspdf (`dist/jspdf.umd.min.js`) | 2.5.1 | MIT |
 | `pdfjs-3.11.174/pdf.min.js`, `pdf.worker.min.js` | pdfjs-dist (`build/`) | 3.11.174 | Apache-2.0 |
 | `chart-4.6.1.umd.min.js` | chart.js (`dist/chart.umd.min.js`) | 4.6.1 | MIT |
+| `pdf-lib-1.17.1.min.js` | pdf-lib (`dist/pdf-lib.min.js`), Preise in Auftragsbestätigungen abdecken | 1.17.1 | MIT |
 
 lizenzen in `licenses/`, prüfsummen in `SHA256SUMS` (`cd vendor && sha256sum -c SHA256SUMS`).
 

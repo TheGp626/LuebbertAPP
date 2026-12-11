@@ -439,3 +439,25 @@ test('orderParse: Bestätigung without prices („für App“) reads the article
     { group: 'CH II // Party Lounge', items: [{ qty: 4, name: 'Clubsofa, grau' }] },
   ]);
 });
+
+// Preise abdecken (Patryk 11.12.2026): rows as pdf.js gives them on a priced easyjob Bestätigung (x from the left edge)
+test('orderPriceBoxes: covers every amount in the price columns, keeps names, sizes and the header', () => {
+  const it = (s, x, y, w) => ({ s, x, y, w: w || 30, h: 8 });
+  const pages = [{ width: 595, height: 842, items: [
+    it('26-0394', 440, 47), it('08.10.2026', 440, 61),                      // header right column: no amount
+    it('Tafel rechteckig 2,35 m', 122, 220, 100),                            // size in the name stays
+    it('sichtbares Maß: 176 x 87,5 cm', 122, 237, 235),                       // ends at 357, starts left
+    it('90,00', 389, 220, 26), it('1,00', 438, 220, 19), it('2.880,00', 532, 220, 39),
+    it('Zwischensumme CH II:', 406, 256, 94), it('2.880,00', 535, 256, 36),
+    it('€', 497, 201, 5), it('-502,40', 542, 201, 28),
+    it('Alle Preise sind Nettopreise 3,00', 60, 407, 400),                     // prose at the left stays
+  ] }, { width: 595, height: 842, items: [it('Seite 2 von 8', 440, 74)] }];
+  const boxes = plain(ctx.orderPriceBoxes(pages));
+  assert.deepEqual(boxes.map(b => b.page + ':' + (b.x + 2)), ['0:389', '0:438', '0:532', '0:535', '0:542']);
+  assert.ok(boxes.every(b => b.w > 0 && b.h > 8));
+});
+
+test('orderPriceBoxes: nothing on a Bestätigung without prices', () => {
+  const pages = [{ width: 595, height: 842, items: [{ s: '1 24 Stehtischdekoration', x: 60, y: 200, w: 150, h: 8 }] }];
+  assert.equal(ctx.orderPriceBoxes(pages).length, 0);
+});
