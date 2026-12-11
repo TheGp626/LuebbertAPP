@@ -488,11 +488,15 @@ async function runOrdnerUploads(folderId, files) {
 
   var ok = 0, fail = 0;
   for (var i = 0; i < files.length; i++) {
-    var success = false;
-    try { success = await uploadOrdnerFile(folderId, files[i]); } catch (e) { console.error('Upload:', e); } // a network throw must not leave the button locked
+    var success = false, isAb = orderIsAb(files[i].name) && /pdf/i.test((files[i].type || '') + files[i].name);
+    try {
+      // prices of an Auftragsbestätigung are covered before it goes up; if that fails it is not uploaded at all
+      if (isAb && typeof ordHidePrices === 'function') files[i] = await ordHidePrices(files[i]);
+      success = await uploadOrdnerFile(folderId, files[i]);
+    } catch (e) { console.error('Upload:', e); } // a network throw must not leave the button locked
     if (success) ok++; else fail++;
     // An Auftragsbestätigung / Lieferschein is read at once, so Wochenplan and Material have it without opening Planen
-    if (success && typeof ordParseUploaded === 'function' && orderIsAb(files[i].name) && /pdf/i.test((files[i].type || '') + files[i].name)) ordParseUploaded(success, files[i]);
+    if (success && isAb && typeof ordParseUploaded === 'function') ordParseUploaded(success, files[i]);
   }
 
   if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = '+ Datei hochladen'; }
@@ -948,7 +952,11 @@ async function saveOrdnerRun() {
   }
   // The picked Bestätigung goes into the folder, with its parse result so "Aufträge" and "Ich kann" see it at once
   if (_ordnerAb) {
-    var ab = _ordnerAb, fileId = await uploadOrdnerFile(folderId, ab.file, orderIsAb(ab.file.name) ? ab.file.name : 'Auftragsbestätigung ' + ab.file.name);
+    var ab = _ordnerAb, fileId = false;
+    try {
+      ab.file = await ordHidePrices(ab.file); // prices covered before it goes up, as in runOrdnerUploads
+      fileId = await uploadOrdnerFile(folderId, ab.file, orderIsAb(ab.file.name) ? ab.file.name : 'Auftragsbestätigung ' + ab.file.name);
+    } catch (e) { console.error('Auftragsbestätigung hochladen:', e); }
     if (!fileId) { showToast('Ordner gespeichert, aber die PDF nicht hochgeladen. Bitte nochmal speichern.', 'danger'); return; }
     _ordnerAb = null; // a retry must not upload it twice
     var pr = await supabaseClient.from('order_parsed').upsert({ file_id: fileId, parser_version: ORDER_PARSER_VERSION, result: ab.parsed }, { onConflict: 'file_id' });

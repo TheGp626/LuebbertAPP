@@ -113,6 +113,22 @@ async function ordParseUploaded(fileId, file) {
   } catch (e) { console.warn('Auftrag nach dem Hochladen nicht gelesen:', file && file.name, e); }
 }
 
+// Preise abdecken (Patryk 11.12.2026): a Bestätigung with prices goes into the folder with white boxes over every
+// amount (orderPriceBoxes); the text stays, so it is still searchable. Without prices → the same file back.
+async function ordHidePrices(file) {
+  var buf = await file.arrayBuffer();
+  var boxes = orderPriceBoxes(await readPlanPdf(buf.slice(0), { textOnly: true })); // pdf.js takes over the buffer it gets
+  if (!boxes.length) return file;
+  var PDFLib = await loadLib('pdflib');
+  var doc = await PDFLib.PDFDocument.load(buf), pages = doc.getPages(), white = PDFLib.rgb(1, 1, 1);
+  boxes.forEach(function(b) {
+    // shortcut: assumes unrotated pages (easyjob never rotates); pdf.js y runs down from the crop box top
+    var pg = pages[b.page], cb = pg.getCropBox();
+    pg.drawRectangle({ x: cb.x + b.x, y: cb.y + cb.height - b.y - b.h, width: b.w, height: b.h, color: white });
+  });
+  return new File([await doc.save()], file.name, { type: 'application/pdf' });
+}
+
 async function ordSaveCache(row) {
   var r = await supabaseClient.from('order_parsed').upsert(row, { onConflict: 'file_id' }).select('file_id');
   if (r.error) throw r.error;

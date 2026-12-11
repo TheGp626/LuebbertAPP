@@ -269,3 +269,19 @@ function orderPhaseAction(job, phase) {
   if (phase === 'teardown') return /teilabbau/i.test(n) ? 'Teilabbau' : 'Abbau';
   return /umbau/i.test(n) ? 'Umbau' : /teilaufbau/i.test(n) ? 'Teilaufbau' : 'Aufbau';
 }
+
+// Preise abdecken (Patryk 11.12.2026): where to put white boxes on a priced Bestätigung before it goes into a folder.
+// easyjob sets Einzelpreis, Faktor, Gesamt and every sum right of x≈370 (A4 is 595 wide); names and sizes end before,
+// the header column at 440 has no amounts. → [{ page, x, y, w, h }] in pdf.js page coordinates (top-left, y down).
+// shortcut: only hides, the text stays under the box (wanted: still searchable); upgrade to real redaction if needed.
+var ORDER_AMOUNT_RE = /^-?[\d.]+,\d{2}$/;
+function orderPriceBoxes(pages) {
+  var boxes = [];
+  (pages || []).forEach(function(p, n) {
+    (p.items || []).forEach(function(it) {
+      if (it.x < p.width * 0.6 || !ORDER_AMOUNT_RE.test((it.s || '').trim())) return;
+      boxes.push({ page: n, x: it.x - 2, y: it.y + it.h * 0.15, w: it.w + 4, h: it.h * 1.1 }); // digit top to comma tail: the rules just above and below stay
+    });
+  });
+  return boxes;
+}

@@ -379,6 +379,7 @@ var LIBS = {
   pdfjs: { src: 'vendor/pdfjs-3.11.174/pdf.min.js', ready: function() { return window.pdfjsLib; },
     after: function() { if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs-3.11.174/pdf.worker.min.js'; } },
   chart: { src: 'vendor/chart-4.6.1.umd.min.js', ready: function() { return window.Chart; } },
+  pdflib: { src: 'vendor/pdf-lib-1.17.1.min.js', ready: function() { return window.PDFLib; } },
 };
 var _libLoads = {};
 function loadLib(name) {
