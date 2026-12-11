@@ -247,3 +247,9 @@ test('mcSections alle: one section with every item', () => {
   assert.equal(s.length, 1);
   assert.equal(s[0].items.length, 4);
 });
+
+test('mcFolderJob: the first job number of the folder’s Einsätze, cancelled and untagged ones skipped', () => {
+  assert.equal(M.mcFolderJob([{ job_no: null }, { job_no: '25-0483.01', cancelled: true }, { job_no: '25-0483.04' }, { job_no: '25-0483.06' }]), '25-0483.04');
+  assert.equal(M.mcFolderJob([{ job_no: 'kaputt' }, {}]), '');
+  assert.equal(M.mcFolderJob(null), '');
+});
