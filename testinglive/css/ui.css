@@ -864,3 +864,10 @@ div.pn-alert { font-weight: 400; cursor: default; }
 #wp-content .pn-strip { position: static; }
 #wp-content .pn-day { scroll-margin-top: 64px; }
 .ordner-mat-btn { width: 100%; margin-top: 10px; }
+/* Alle: one row per article over all rooms; the rooms fold out underneath */
+.mc-rooms-btn { font-size: 12px; padding: 4px 0; }
+.mc-rooms-btn::after { content: '›'; display: inline-block; margin-left: 5px; transition: transform .15s; }
+.mc-rooms-btn[aria-expanded="true"]::after { transform: rotate(90deg); }
+.mc-rooms { margin-left: 22px; padding-left: 10px; border-left: 2px solid var(--bg3); }
+.mc-rooms .mc-row:last-child { border-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .mc-rooms-btn::after { transition: none; } }
