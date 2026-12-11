@@ -98,6 +98,34 @@ function mcJobLabel(jobNos) {
   return (jobNos || []).map(function(j, i) { return i ? '.' + j.split('.')[1] : j; }).join(', ');
 }
 
+// Whole Bestätigung (Patryk 11.12.2026): job = { jobNo, name, setupStart, teardownStart } → day of the phase's start
+function mcPhaseDay(job, phase) { return String((job && (phase === 'abbau' ? job.teardownStart : job.setupStart)) || '').slice(0, 10); }
+
+// Opens on the shift's day; when no job starts that day (wrong dates in the Bestätigung) on everything
+function mcDefaultView(jobs, phase, day) {
+  return (jobs || []).some(function(j) { return mcPhaseDay(j, phase) === day; }) ? 'tag' : 'alle';
+}
+
+var MC_DOW = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function _mcDayTitle(d) { var p = d.split('-').map(Number); return MC_DOW[new Date(p[0], p[1] - 1, p[2]).getDay()] + ' ' + p[2] + '.' + p[1] + '.'; }
+
+// Positions (item.list = 'job:<nr>') → [{ key, title, items, folded }] for view 'tag' | 'raum' | 'alle'.
+// Tag: the shift's day open and first, other days folded by date, jobs without a date last ("ohne Datum").
+function mcSections(items, jobs, view, phase, day) {
+  items = items || [];
+  if (view === 'alle') return [{ key: 'alle', title: '', items: items, folded: false }];
+  var byJob = {};
+  (jobs || []).forEach(function(j) { byJob['job:' + j.jobNo] = j; });
+  var keyOf = view === 'raum' ? function(it) { return String(it.list || '').slice(4); }
+    : function(it) { return mcPhaseDay(byJob[it.list], phase); };
+  var secs = {};
+  items.forEach(function(it) { var k = keyOf(it); (secs[k] = secs[k] || []).push(it); });
+  var keys = Object.keys(secs).sort();
+  if (view === 'raum') return keys.map(function(k) { return { key: k, title: (byJob['job:' + k] || {}).name || k, items: secs[k], folded: false }; });
+  keys.sort(function(a, b) { return (a === day ? -1 : b === day ? 1 : 0) || (!a) - (!b) || (a < b ? -1 : a > b ? 1 : 0); });
+  return keys.map(function(k) { return { key: k, title: k ? _mcDayTitle(k) : 'ohne Datum', items: secs[k], folded: k !== day }; });
+}
+
 // rows (order_checks of one list) → { 'aufbau|key': row, 'abbau|key': row }
 function mcIndexRows(rows) {
   var by = {};
@@ -704,5 +732,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { mcDeferRender: mcDeferRender, mcRankProducts: mcRankProducts, mcNormName: mcNormName, mcPictureFor: mcPictureFor, mcPhaseOf: mcPhaseOf, mcJobKey: mcJobKey, mcPlanKey: mcPlanKey, mcIsJobNo: mcIsJobNo, mcJobItems: mcJobItems,
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
-    mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel };
+    mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel,
+    mcPhaseDay: mcPhaseDay, mcDefaultView: mcDefaultView, mcSections: mcSections };
 }

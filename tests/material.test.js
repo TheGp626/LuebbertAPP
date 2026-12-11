@@ -201,3 +201,49 @@ test('openMaterialCheck: a second open while the first still loads leaves one li
   ctx.closeMaterialCheck();
   assert.equal(made - removed, 0);
 });
+
+// ── Ganze Auftragsbestätigung: Ansichten Tag / Raum / Alle (Patryk 11.12.2026) ──
+const evJobs = [
+  { jobNo: '25-0483.02', name: 'DO // CH I AB // LOE', setupStart: '2026-12-10T08:00', teardownStart: '' },
+  { jobNo: '25-0483.07', name: 'SA // Saal Europa // AVA', setupStart: '2026-12-12T13:00', teardownStart: '2026-12-13T02:00' },
+  { jobNo: '25-0483.08', name: 'SA // CH II // AVA', setupStart: '2026-12-10T18:00', teardownStart: '2026-12-10T02:00' },
+];
+const evItems = [
+  { key: 'a', name: 'Stehtischdeko', group: 'X', list: 'job:25-0483.02' },
+  { key: 'b', name: 'Buffet Rhodos', group: 'Saal Europa', list: 'job:25-0483.07' },
+  { key: 'c', name: 'Stehtisch Berlin', group: 'Saal Europa', list: 'job:25-0483.07' },
+  { key: 'd', name: 'Clubsofa', group: 'Lounge', list: 'job:25-0483.08' },
+];
+
+test('mcDefaultView: tag when a job starts that day, alle otherwise', () => {
+  assert.equal(M.mcPhaseDay(evJobs[1], 'aufbau'), '2026-12-12');
+  assert.equal(M.mcPhaseDay(evJobs[0], 'abbau'), '');
+  assert.equal(M.mcDefaultView(evJobs, 'aufbau', '2026-12-12'), 'tag');
+  assert.equal(M.mcDefaultView(evJobs, 'aufbau', '2026-12-11'), 'alle');
+  assert.equal(M.mcDefaultView(evJobs, 'abbau', '2026-12-12'), 'alle');
+});
+
+test("mcSections tag: the shift's day open first, other days folded, undated last", () => {
+  const up = M.mcSections(evItems, evJobs, 'tag', 'aufbau', '2026-12-12');
+  assert.deepEqual(up.map(s => s.key), ['2026-12-12', '2026-12-10']);
+  assert.deepEqual(up.map(s => s.title), ['Sa 12.12.', 'Do 10.12.']);
+  assert.deepEqual(up.map(s => s.folded), [false, true]);
+  assert.deepEqual(up[1].items.map(i => i.key), ['a', 'd']);
+  const down = M.mcSections(evItems, evJobs, 'tag', 'abbau', '2026-12-13');
+  assert.deepEqual(down.map(s => s.key), ['2026-12-13', '2026-12-10', '']);
+  assert.equal(down[2].title, 'ohne Datum');
+  assert.ok(down[2].folded);
+});
+
+test('mcSections raum: one section per job with items, by job number', () => {
+  const jobs = evJobs.concat([{ jobNo: '25-0483.01', name: 'leer', setupStart: '2026-12-09T11:00' }]);
+  const s = M.mcSections(evItems, jobs, 'raum', 'aufbau', '2026-12-12');
+  assert.deepEqual(s.map(x => x.title), ['DO // CH I AB // LOE', 'SA // Saal Europa // AVA', 'SA // CH II // AVA']);
+  assert.ok(s.every(x => !x.folded));
+});
+
+test('mcSections alle: one section with every item', () => {
+  const s = M.mcSections(evItems, evJobs, 'alle', 'aufbau', '2026-12-12');
+  assert.equal(s.length, 1);
+  assert.equal(s[0].items.length, 4);
+});
