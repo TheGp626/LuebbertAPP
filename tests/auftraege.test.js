@@ -581,3 +581,23 @@ test('ordFoldShared: a phase shared with an earlier job of the same file is drop
   assert.deepEqual(out.f1.jobs[1].sharedWith, { teardown: 'a.01' });
   assert.deepEqual(parsed.f1.jobs[1].teardown, T);
 });
+
+test('ordParseUploaded: PL/Admin store the read Bestätigung at once, others and errors store nothing', async () => {
+  const saved = [];
+  ctx.readPlanPdf = async () => [];
+  ctx.orderLines = () => ['Auftragsbestätigung BER26-0001 / 261212_Estrel_Test', '26-0001.01 / Saal', 'Aufbau: 12.12.2026 09:00 - 16:00'];
+  ctx.supabaseClient = { from: () => ({ upsert: row => { saved.push(row); return { select: async () => ({ error: null }) }; } }) };
+  const file = { name: 'Auftragsbestätigung x.pdf', arrayBuffer: async () => new ArrayBuffer(1) };
+  vm.runInContext("var userRole = 'MA'", ctx);
+  await ctx.ordParseUploaded('f1', file);
+  assert.equal(saved.length, 0);
+  vm.runInContext("userRole = 'PL'", ctx);
+  await ctx.ordParseUploaded('f1', file);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].file_id, 'f1');
+  assert.equal(saved[0].parser_version, ctx.ORDER_PARSER_VERSION);
+  assert.equal(saved[0].result.jobs[0].jobNo, '26-0001.01');
+  ctx.readPlanPdf = async () => { throw new Error('kaputt'); };
+  await ctx.ordParseUploaded('f2', file); // must not throw
+  assert.equal(saved.length, 1);
+});

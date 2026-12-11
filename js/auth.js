@@ -408,6 +408,8 @@ function handleSession(user) {
     if (userChanged && typeof fetchAppUsers === 'function') fetchAppUsers();
     if (userChanged && typeof loadPayLevels === 'function') loadPayLevels() // Stufen (from 2027) and Funktionen: office all, MA own
       .then(function() { if (typeof fahrInitAccess === 'function') return fahrInitAccess(); }); // then the Fahrten tab
+    // New Auftragsbestätigungen are read in the background for PL/Admin (no need to open Planen first)
+    if (userChanged && ['PL', 'Admin'].includes(userRole) && typeof ordParseNew === 'function') setTimeout(ordParseNew, 4000);
     if (userChanged && typeof mitAfterLogin === 'function') mitAfterLogin(); // unter 18, Profilbilder, Foto-Hinweis
     if (userChanged && typeof frageCheck === 'function') setTimeout(function() { frageCheck(true); }, 2500); // „Hast du Zeit?“ Ja/Nein (js/frage.js)
     // A ?open=wochenplan link goes through selectMode(), which already initialises the plan
