@@ -114,11 +114,12 @@ async function ordParseUploaded(fileId, file) {
 }
 
 // Preise abdecken (Patryk 11.12.2026): a Bestätigung with prices goes into the folder with white boxes over every
-// amount (orderPriceBoxes); the text stays, so it is still searchable. Without prices → the same file back.
+// amount (orderPriceBoxes); the text stays, so it is still searchable. Always returns a copy in memory: Android Chrome
+// fails the upload ("Failed to fetch") of a picked file that was read before, so the picked file is read only once.
 async function ordHidePrices(file) {
   var buf = await file.arrayBuffer();
   var boxes = orderPriceBoxes(await readPlanPdf(buf.slice(0), { textOnly: true })); // pdf.js takes over the buffer it gets
-  if (!boxes.length) return file;
+  if (!boxes.length) return new File([buf], file.name, { type: file.type || 'application/pdf' });
   var PDFLib = await loadLib('pdflib');
   var doc = await PDFLib.PDFDocument.load(buf), pages = doc.getPages(), white = PDFLib.rgb(1, 1, 1);
   boxes.forEach(function(b) {

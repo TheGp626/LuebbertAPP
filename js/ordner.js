@@ -493,7 +493,10 @@ async function runOrdnerUploads(folderId, files) {
     var success = false, isAb = orderIsAb(files[i].name) && /pdf/i.test((files[i].type || '') + files[i].name);
     try {
       // prices of an Auftragsbestätigung are covered before it goes up; if that fails it is not uploaded at all
-      if (isAb && typeof ordHidePrices === 'function') files[i] = await ordHidePrices(files[i]);
+      if (isAb && typeof ordHidePrices === 'function') {
+        try { files[i] = await ordHidePrices(files[i]); }
+        catch (e) { e.message = 'Preise abdecken: ' + e.message; throw e; }
+      }
       success = await uploadOrdnerFile(folderId, files[i]);
     } catch (e) { _ordnerUploadErr = (e && e.message) || String(e); console.error('Upload:', e); } // a network throw must not leave the button locked
     if (success) ok++; else fail++;
