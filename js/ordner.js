@@ -989,7 +989,7 @@ async function renderOrdnerEinsaetze(folder) {
   if (!box) return;
   box.style.display = 'none';
   var { data: rows, error } = await supabaseClient.from('einsaetze')
-    .select('id, date, action, al_id, cancelled')
+    .select('id, date, action, al_id, cancelled, job_no')
     .eq('folder_id', folder.id).order('date');
   var stale = function() { return !aktuellerOrdner || aktuellerOrdner.id !== folder.id; };
   if (stale()) return;
@@ -1017,7 +1017,12 @@ async function renderOrdnerEinsaetze(folder) {
       if (!seesProt && (st === 'open' || st === 'done')) p = r.date === today ? ['ui-pill-info', 'heute'] : ['', 'vorbei'];
       return '<div class="ordner-einsatz"><span>' + shortDateDE(r.date) + ' · ' + escapeHtml(r.action) + ' · AL ' + escapeHtml((alUser && alUser.full_name) || '—') + '</span>' +
         '<span class="ui-pill ' + p[0] + '">' + p[1] + '</span></div>';
-    }).join('');
+    }).join('') +
+    // "Material" (Patryk 11.12.2026): the whole Bestätigung, no date; everyone but Gast ticks, Buchhaltung reads
+    (function() {
+      var job = userRole !== 'Gast' && typeof mcFolderJob === 'function' ? mcFolderJob(rows) : '';
+      return job ? '<button type="button" class="btn mc-open-btn ordner-mat-btn" onclick="openMaterialCheckForFolder(\'' + job + '\')">Material</button>' : '';
+    })();
   box.style.display = 'block';
 }
 
