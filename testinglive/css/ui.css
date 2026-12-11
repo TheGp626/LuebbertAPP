@@ -863,3 +863,4 @@ div.pn-alert { font-weight: 400; cursor: default; }
 /* In the Plan tab the Wochenplan's section bar (.wp-sticky) already sticks to the top: the day strip scrolls with the board */
 #wp-content .pn-strip { position: static; }
 #wp-content .pn-day { scroll-margin-top: 64px; }
+.ordner-mat-btn { width: 100%; margin-top: 10px; }

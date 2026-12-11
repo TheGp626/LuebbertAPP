@@ -101,6 +101,12 @@ function mcJobLabel(jobNos) {
 // Whole Bestätigung (Patryk 11.12.2026): job = { jobNo, name, setupStart, teardownStart } → day of the phase's start
 function mcPhaseDay(job, phase) { return String((job && (phase === 'abbau' ? job.teardownStart : job.setupStart)) || '').slice(0, 10); }
 
+// "Material" in the project folder: any tagged Einsatz leads to the whole Bestätigung
+function mcFolderJob(rows) {
+  var r = (rows || []).find(function(e) { return !e.cancelled && mcIsJobNo(e.job_no); });
+  return r ? r.job_no : '';
+}
+
 // Opens on the shift's day; when no job starts that day (wrong dates in the Bestätigung) on everything
 function mcDefaultView(jobs, phase, day) {
   return (jobs || []).some(function(j) { return mcPhaseDay(j, phase) === day; }) ? 'tag' : 'alle';
@@ -248,6 +254,12 @@ function openMaterialCheckForShift(shiftId) {
     phase: order ? mcPhaseOf(order.phase) : mcPhaseOf(typeof planGuessAction === 'function' ? planGuessAction(parsed.wann) : '') });
 }
 
+// From the project folder (Patryk 11.12.2026): no date, the whole Bestätigung as one list; ticks count for today
+function openMaterialCheckForFolder(jobNo) {
+  if (!mcIsJobNo(jobNo)) return;
+  openMaterialCheck({ jobNos: [jobNo], date: typeof localDateStr === 'function' ? localDateStr() : new Date().toISOString().slice(0, 10), phase: 'aufbau', view: 'alle' });
+}
+
 // From the protocol form: Projektnummer + date + action; the plan entry of that day is looked up by event name
 async function openMaterialCheckForProtocol() {
   var val = function(id) { return ((document.getElementById(id) || {}).value || '').trim(); };
@@ -311,7 +323,7 @@ function _mcHead(title) {
     '<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 }
 
-// opts: { shift?, jobNos?, date, eventName?, phase, fromProtocol?, onClose? }
+// opts: { shift?, jobNos?, date, eventName?, phase, view?, fromProtocol?, onClose? }
 async function openMaterialCheck(opts) {
   if (_mc) closeMaterialCheck();
   var seq = ++_mcOpenSeq;
@@ -388,7 +400,7 @@ async function openMaterialCheck(opts) {
     rows: rows, live: false, lastSync: offline ? null : new Date(), onClose: opts.onClose || null, openNote: {},
     jobs: jobs, unfolded: {}
   };
-  _mc.view = mcDefaultView(jobs, _mc.phase, _mc.date);
+  _mc.view = opts.view || mcDefaultView(jobs, _mc.phase, _mc.date);
   _mcSubscribe();
   _mcRender();
   _mcLoadPictures(); // pictures are optional: the list is already there
@@ -764,5 +776,5 @@ if (typeof module !== 'undefined' && module.exports) {
     mcPlanItems: mcPlanItems, mcIndexRows: mcIndexRows, mcBase: mcBase, mcLines: mcLines, mcSummary: mcSummary, mcShortages: mcShortages,
     mcShortageText: mcShortageText, mcQueuePut: mcQueuePut, mcWithPending: mcWithPending, mcPickSource: mcPickSource,
     mcJobsForShift: mcJobsForShift, mcLinesMulti: mcLinesMulti, mcJobLabel: mcJobLabel,
-    mcPhaseDay: mcPhaseDay, mcDefaultView: mcDefaultView, mcSections: mcSections };
+    mcPhaseDay: mcPhaseDay, mcDefaultView: mcDefaultView, mcSections: mcSections, mcFolderJob: mcFolderJob };
 }
