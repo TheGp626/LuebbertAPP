@@ -27,7 +27,7 @@ function orderLines(pages) {
 function orderIsAb(name) { return /auftragsbest|lieferschein/i.test(name || ''); }
 
 // Stored parse results (table order_parsed) older than this are parsed again: bump on every parser change
-var ORDER_PARSER_VERSION = 7;
+var ORDER_PARSER_VERSION = 8;
 
 // A position that only holds discounts or credits ("Personal- & Transportkosten (Rabatt)" with the one item
 // "Rabatt Personal- und Transportkosten") is bookkeeping, not an Einsatz: nobody is planned on it.
@@ -43,6 +43,8 @@ var ORDER_LABEL_RE = /^([A-ZÄÖÜ][A-Za-zÄÖÜäöüß&.\- ]{0,40}):\s*(.*)$/;
 var ORDER_CONTACT_RE = /Projektleitung|Koordination|Ansprechpartner|Ihr Zeichen|Telefon|E-Mail|Endabnahme/i;
 // "12 55 Stuhl "Clara" transparent 16,00 1,00 880,00" → pos, quantity, name, unit price, factor, total
 var ORDER_ITEM_RE = /^\d+ (\d+) (.+?) -?[\d.]+,\d{2} [\d.,]+ -?[\d.]+,\d{2}$/;
+// Bestätigung exported without prices ("Auftragsbestätigung für App"): "1 24 Stehtischdekoration \"S\"" → pos, quantity, name
+var ORDER_ITEM_NOPRICE_RE = /^\d+ (\d+) (\D.*)$/;
 
 // Digit runs that look like phone numbers (7+ digits, with spaces / ( ) . - +) go; dates, times and "16 - 19 Uhr" stay
 function orderStripPhones(s) {
@@ -126,6 +128,9 @@ function orderParse(lines) {
   var res = { project: '', title: '', jobs: [], warnings: [] }, all = [], byNo = {}, job = null, prev = '', note = false, lead = false, foot = false;
   var items = false, group = null, plain = ''; // item section after the first "Job" row: groups and article rows
   var park = function() { if (job) { job._items = items; job._group = group; job._note = note || lead; } };
+  // Only when no row of the whole PDF has prices: then a text line like "2 15 Uhr …" can't be taken for an article elsewhere
+  var noPrice = !(lines || []).some(function(l) { return ORDER_ITEM_RE.test(String(l).trim()); });
+  var itemRe = noPrice ? ORDER_ITEM_NOPRICE_RE : ORDER_ITEM_RE;
   (lines || []).forEach(function(raw) {
     var l = raw.trim(), m;
     if (!res.project && (m = /^(?:Auftragsbest\S*|(?:Zwischenstand\s+)?Angebot)\s+\D*(\d{2}-\d{4})\s*\/\s*(.+)$/.exec(l))) {
@@ -137,7 +142,7 @@ function orderParse(lines) {
     // then the table header, the next job or the first article row ends it (else every following page is lost)
     if (foot) {
       if (/^Datum:/.test(l) || /^Pos\. Anzahl Bezeichnung/.test(l)) { foot = false; return; }
-      if (!ORDER_JOB_RE.test(l) && !ORDER_ITEM_RE.test(l)) return;
+      if (!ORDER_JOB_RE.test(l) && !itemRe.test(l)) return;
       foot = false;
     }
     if (/^Seite: \d+ von \d+$/.test(l) || /^Pos\. Anzahl Bezeichnung/.test(l)) return;
@@ -155,13 +160,14 @@ function orderParse(lines) {
     var newGroup = function(it) { group = { group: plain, items: [it] }; job.materials.push(group); };
     if (items) {
       if (/^Job\.Gruppe$/.test(l)) { group = { group: plain, items: [] }; job.materials.push(group); }
-      else if ((m = ORDER_ITEM_RE.exec(l))) { var it = { qty: +m[1], name: m[2].trim() }; if (group) group.items.push(it); else newGroup(it); }
+      else if (noPrice && / \/\/ /.test(l)) group = null; // "DO // CH I AB // VIP Tafel": the next article starts this group
+      else if ((m = itemRe.exec(l))) { var it = { qty: +m[1], name: m[2].trim() }; if (group) group.items.push(it); else newGroup(it); }
       else if (/^Zwischensumme\b/.test(l)) group = null;
       if (!/^(\d+\s+)?Job/.test(l)) plain = l;
       return;
     }
     if (/^Job(\.|\s|$)/.test(l)) { items = true; return; }
-    if ((m = ORDER_ITEM_RE.exec(l))) {
+    if ((m = itemRe.exec(l))) {
       items = true;
       if (plain && job.notes.slice(-plain.length) === plain) job.notes = job.notes.slice(0, -plain.length).replace(/\n$/, ''); // group name is no note
       newGroup({ qty: +m[1], name: m[2].trim() });
