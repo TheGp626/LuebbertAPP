@@ -103,6 +103,16 @@ async function ordReadFile(f) {
   return orderParse(orderLines(await readPlanPdf(await resp.arrayBuffer(), { textOnly: true })));
 }
 
+// A Bestätigung just uploaded: read from the file in hand (no download) and stored. Only PL/Admin may store (RLS);
+// for everyone else, or on an error, the next start of a PL/Admin reads it (ordParseNew). Never throws.
+async function ordParseUploaded(fileId, file) {
+  if (['PL', 'Admin'].indexOf(typeof userRole !== 'undefined' ? userRole : '') === -1) return;
+  try {
+    var result = orderParse(orderLines(await readPlanPdf(await file.arrayBuffer(), { textOnly: true })));
+    await ordSaveCache({ file_id: fileId, parser_version: ORDER_PARSER_VERSION, result: result, parsed_at: new Date().toISOString() });
+  } catch (e) { console.warn('Auftrag nach dem Hochladen nicht gelesen:', file && file.name, e); }
+}
+
 async function ordSaveCache(row) {
   var r = await supabaseClient.from('order_parsed').upsert(row, { onConflict: 'file_id' }).select('file_id');
   if (r.error) throw r.error;

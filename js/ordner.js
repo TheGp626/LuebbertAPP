@@ -491,6 +491,8 @@ async function runOrdnerUploads(folderId, files) {
     var success = false;
     try { success = await uploadOrdnerFile(folderId, files[i]); } catch (e) { console.error('Upload:', e); } // a network throw must not leave the button locked
     if (success) ok++; else fail++;
+    // An Auftragsbestätigung / Lieferschein is read at once, so Wochenplan and Material have it without opening Planen
+    if (success && typeof ordParseUploaded === 'function' && orderIsAb(files[i].name) && /pdf/i.test((files[i].type || '') + files[i].name)) ordParseUploaded(success, files[i]);
   }
 
   if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = '+ Datei hochladen'; }
