@@ -482,18 +482,20 @@ async function handleOrdnerFileInput(input) {
   await runOrdnerUploads(aktuellerOrdner.id, files);
 }
 
+var _ordnerUploadErr = ''; // reason of the last failed upload, shown in the toast
 async function runOrdnerUploads(folderId, files) {
   var uploadBtn = document.getElementById('ordner-upload-btn');
   if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = 'Lädt hoch...'; }
 
   var ok = 0, fail = 0;
+  _ordnerUploadErr = '';
   for (var i = 0; i < files.length; i++) {
     var success = false, isAb = orderIsAb(files[i].name) && /pdf/i.test((files[i].type || '') + files[i].name);
     try {
       // prices of an Auftragsbestätigung are covered before it goes up; if that fails it is not uploaded at all
       if (isAb && typeof ordHidePrices === 'function') files[i] = await ordHidePrices(files[i]);
       success = await uploadOrdnerFile(folderId, files[i]);
-    } catch (e) { console.error('Upload:', e); } // a network throw must not leave the button locked
+    } catch (e) { _ordnerUploadErr = (e && e.message) || String(e); console.error('Upload:', e); } // a network throw must not leave the button locked
     if (success) ok++; else fail++;
     // An Auftragsbestätigung / Lieferschein is read at once, so Wochenplan and Material have it without opening Planen
     if (success && isAb && typeof ordParseUploaded === 'function') ordParseUploaded(success, files[i]);
@@ -504,7 +506,7 @@ async function runOrdnerUploads(folderId, files) {
   if (fail === 0) {
     showToast('✅ ' + ok + ' Datei(en) hochgeladen!');
   } else {
-    showToast(ok + ' hochgeladen, ' + fail + ' fehlgeschlagen – Details in der Browser-Konsole.', 'danger');
+    showToast(ok + ' hochgeladen, ' + fail + ' fehlgeschlagen' + (_ordnerUploadErr ? ': ' + _ordnerUploadErr : '.'), 'danger');
   }
 }
 
@@ -524,7 +526,8 @@ async function uploadOrdnerFile(folderId, file, name) {
     .upload(filePath, file, { upsert: true, contentType: file.type || 'application/octet-stream' });
 
   if (upErr) {
-    console.error('Storage upload error for "' + file.name + '":', upErr.message || upErr);
+    _ordnerUploadErr = upErr.message || String(upErr);
+    console.error('Datei hochladen (Speicher):', upErr); // the object, so the error report gets it (a plain string is not reported)
     return false;
   }
 
@@ -541,7 +544,8 @@ async function uploadOrdnerFile(folderId, file, name) {
   }).select('id').single();
 
   if (dbErr) {
-    console.error('DB insert error for "' + file.name + '":', dbErr.message || dbErr);
+    _ordnerUploadErr = dbErr.message || String(dbErr);
+    console.error('Datei hochladen (Datenbank):', dbErr);
     // No row points to the uploaded object: remove it again (best effort)
     await ordnerRemoveFiles([filePath]);
     return false;
