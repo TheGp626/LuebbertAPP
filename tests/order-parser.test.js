@@ -421,3 +421,21 @@ test('Lieferschein (easyjob Job Lieferschein): one job with times, Ablauf as not
   assert.doesNotMatch(JSON.stringify(r), /0176|Scholz/);
   assert.equal(ctx.orderIsAb('LI26-0361.01 261127_Estrel_Championsgala Job Lieferschein.pdf'), true);
 });
+
+test('orderParse: Bestätigung without prices („für App“) reads the articles, " // " lines start a group', () => {
+  const r = plain(ctx.orderParse(HEAD.concat([
+    '26-0447.01 / SA // CH II // Party',
+    'Aufbau: 12.11.2026 09:00 - 16:00',
+    'Pos. Anzahl Bezeichnung',
+    'CH II // Party allgemeiner Bereich',
+    '1 24 Stehtischdekoration "S"',
+    'Größe S: kleine Vase (1 Stück)',
+    '2 9 Bar schwarz',
+    'CH II // Party Lounge',
+    '3 4 Clubsofa, grau',
+  ])));
+  assert.deepEqual(r.jobs[0].materials, [
+    { group: 'CH II // Party allgemeiner Bereich', items: [{ qty: 24, name: 'Stehtischdekoration "S"' }, { qty: 9, name: 'Bar schwarz' }] },
+    { group: 'CH II // Party Lounge', items: [{ qty: 4, name: 'Clubsofa, grau' }] },
+  ]);
+});
