@@ -238,7 +238,7 @@ test("mcSections tag: the shift's day open first, other days folded, undated las
 test('mcSections raum: one section per job with items, by job number', () => {
   const jobs = evJobs.concat([{ jobNo: '25-0483.01', name: 'leer', setupStart: '2026-12-09T11:00' }]);
   const s = M.mcSections(evItems, jobs, 'raum', 'aufbau', '2026-12-12');
-  assert.deepEqual(s.map(x => x.title), ['DO // CH I AB // LOE', 'SA // Saal Europa // AVA', 'SA // CH II // AVA']);
+  assert.deepEqual(s.map(x => x.title), ['DO / CH I AB / LOE', 'SA / Saal Europa / AVA', 'SA / CH II / AVA']);
   assert.ok(s.every(x => !x.folded));
 });
 
