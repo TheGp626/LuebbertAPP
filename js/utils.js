@@ -429,18 +429,16 @@ function screenCacheSet(key, data) {
 function screenCacheClear() {
   try { Object.keys(localStorage).forEach(function(k) { if (k.indexOf(SCREEN_CACHE_PREFIX) === 0) localStorage.removeItem(k); }); } catch (e) { /* storage unavailable */ }
 }
-// Saved HTML of a box: shown as it was, but not tappable until the fresh render replaces it (its rows need data not loaded yet)
+// Saved HTML of a box, shown as it was but not tappable (its rows need data not loaded yet). The mark sits on a wrapper
+// inside the box, so whatever writes the box next (fresh render, error text) removes it without any bookkeeping.
 function screenHtmlPaint(el, key) {
   var html = el && screenCacheGet(key);
   if (typeof html !== 'string') return false;
-  el.innerHTML = html;
-  el.classList.add('ui-stale');
+  el.innerHTML = '<div class="ui-stale">' + html + '</div>';
   return true;
 }
 function screenHtmlSave(el, key) {
-  if (!el) return;
-  el.classList.remove('ui-stale');
-  screenCacheSet(key, el.innerHTML);
+  if (el && String(el.innerHTML).indexOf('<div class="ui-stale">') !== 0) screenCacheSet(key, el.innerHTML); // never save a saved copy again
 }
 
 async function sbFetchAll(makeQuery, page) {

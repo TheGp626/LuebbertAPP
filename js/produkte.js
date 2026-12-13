@@ -25,9 +25,14 @@ async function fetchProdukte() {
   var loading = document.getElementById('produkt-loading');
   var grid = document.getElementById('produkt-grid');
   var empty = document.getElementById('produkt-empty');
-  if (loading) loading.style.display = 'flex';
-  if (grid) grid.innerHTML = '';
-  if (empty) empty.style.display = 'none';
+  // The saved list of the last visit at once (real data: taps work); the answer below replaces it
+  var saved = alleProdukte.length ? alleProdukte : screenCacheGet('produkte');
+  if (saved) { alleProdukte = saved; filterProdukte(); }
+  else {
+    if (loading) loading.style.display = 'flex';
+    if (grid) grid.innerHTML = '';
+    if (empty) empty.style.display = 'none';
+  }
 
   if (typeof supabaseClient === 'undefined') {
     if (loading) loading.style.display = 'none';
@@ -50,6 +55,7 @@ async function fetchProdukte() {
   }
 
   alleProdukte = (data || []).map(produktSafeRow);
+  screenCacheSet('produkte', alleProdukte);
   filterProdukte(); // keeps an active search text applied (renders everything when empty)
 }
 
