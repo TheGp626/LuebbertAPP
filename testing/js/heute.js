@@ -109,8 +109,10 @@ async function renderHeuteCrew(seq) {
   var week = document.getElementById('heute-week'), todo = document.getElementById('heute-todo');
   if (!week || !todo) return;
   var me = currentUser.id, today = localDateStr(), mon = heuteMonday(today);
-  week.innerHTML = heuteWeekHtml(heuteWeekStrip(today, []));
-  todo.innerHTML = '';
+  // Saved copy first (the week strip only from today: another day's strip marks the wrong day)
+  var savedWeek = screenCacheGet('heute_week');
+  week.innerHTML = savedWeek && savedWeek.d === today ? savedWeek.html : heuteWeekHtml(heuteWeekStrip(today, []));
+  if (!screenHtmlPaint(todo, 'heute_todo')) todo.innerHTML = '';
   if (typeof supabaseClient === 'undefined') return;
   var res;
   try {
@@ -123,7 +125,7 @@ async function renderHeuteCrew(seq) {
     ]);
   } catch (e) { return; }
   if (seq !== _heuteSeq || !currentUser || currentUser.id !== me) return;
-  if (res[0].error) { todo.innerHTML = ''; return; }
+  if (res[0].error) { todo.innerHTML = ''; todo.classList.remove('ui-stale'); return; }
   var shifts = res[0].data || [];
   var ownDates = shifts.filter(function(s) { return (s.plan_assignments || []).some(function(a) { return a.user_id === me; }); })
     .map(function(s) { return s.date; });
@@ -148,6 +150,8 @@ async function renderHeuteCrew(seq) {
   var open = heuteOpenSlotCount(shifts, me, userRole, !!window.currentUserCanDrive, today, keys);
   if (open > 0) rows += heuteRow('selectMode(\'wochenplan\')', 'Offene Schichten', 'Du kannst dich melden', open);
   todo.innerHTML = rows ? '<div class="w-label">Zu tun</div>' + rows : '';
+  screenHtmlSave(todo, 'heute_todo');
+  screenCacheSet('heute_week', { d: today, html: week.innerHTML });
 }
 
 // "Dein Monat" card: own shifts of the current billing period, pay with the own rates, share of the earnings limit.
@@ -157,6 +161,7 @@ async function renderHeuteMonth(seq) {
   if (!box) return;
   box.innerHTML = '';
   if (typeof supabaseClient === 'undefined' || typeof dashMonthSummary !== 'function' || userRole === 'Gast') return;
+  screenHtmlPaint(box, 'heute_month');
   var me = currentUser.id, cutoff = typeof dashBillingCutoff === 'function' ? dashBillingCutoff() : 20;
   var bk = getBillingKeyForDate(new Date(), cutoff), range = dashBillingRange(bk.key, cutoff);
   // Same fetch as the Monatsabschluss: by work date (a few days margin, dashMonthSummary cuts exactly); shifts without their own date carry the protocol's
@@ -185,6 +190,7 @@ async function renderHeuteMonth(seq) {
     '<div class="w-month-stats"><div><b class="w-num">' + String(m.hours).replace('.', ',') + '</b><span>Stunden</span></div>' +
     '<div><b class="w-num">' + m.shifts + '</b><span>' + (m.shifts === 1 ? 'Schicht' : 'Schichten') + '</span></div>' +
     (m.pay != null ? '<div><b class="w-num">' + payLabel(m.pay) + '</b><span>Verdienst</span></div>' : '') + '</div>' + bar + '</div>';
+  screenHtmlSave(box, 'heute_month');
 }
 
 function heuteCount(res) { return res && !res.error && typeof res.count === 'number' ? res.count : 0; }
@@ -198,6 +204,7 @@ async function renderHeuteOffice(seq) {
   if (week) week.innerHTML = '';
   if (todo) todo.innerHTML = '';
   if (!box || typeof supabaseClient === 'undefined') return;
+  screenHtmlPaint(box, 'heute_office_' + userRole); // Buchhaltung and PL/Admin see different cards
   var me = currentUser.id, today = localDateStr(), head = { count: 'exact', head: true }, html = '', rows = '';
   try {
     if (userRole === 'Buchhaltung') {
@@ -243,6 +250,7 @@ async function renderHeuteOffice(seq) {
     }
   } catch (e) { return; }
   box.innerHTML = html + (rows ? '<div class="w-label">Braucht dich</div>' + rows : '');
+  screenHtmlSave(box, 'heute_office_' + userRole);
   function allowed(m) { return typeof moduleAllowedForRole === 'function' && moduleAllowedForRole(m, userRole); }
 }
 

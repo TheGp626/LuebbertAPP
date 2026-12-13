@@ -587,6 +587,7 @@ async function handleLogout(expired) {
   ['luebbert_next_shift', 'luebbert_dash_view', 'luebbert_dash_prot_scope', 'luebbert_prot_hist_scope', 'luebbert_mode', 'luebbert_dash_cache'].forEach(function(k) {
     try { localStorage.removeItem(k); } catch (e) { /* storage unavailable */ }
   });
+  if (typeof screenCacheClear === 'function') screenCacheClear(); // saved Heute/Ordner/Schichten screens (utils.js)
   if (typeof protLogoutCleanup === 'function') protLogoutCleanup();
   // Close the open module so the next user doesn't land in e.g. the dashboard of the previous one
   if (typeof exitToMenu === 'function') exitToMenu();
