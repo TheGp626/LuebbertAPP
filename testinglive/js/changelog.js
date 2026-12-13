@@ -1,6 +1,22 @@
 // "Was ist neu" popup. Newest entry first. lastIsHint: render the last item as a highlighted line instead of a list step.
 // bullets: a list of news instead of numbered steps.
+// Test builds (/testing/, /testinglive/) set IS_TEST_BUILD before this file: their own last line about test-only features
+const CHANGELOG_TEST_BUILD = typeof window !== 'undefined' && !!window.IS_TEST_BUILD;
 const CHANGELOG = [{
+  version: '2026-12-material',
+  title: 'Neu bei Material abhaken',
+  bullets: true,
+  lastIsHint: CHANGELOG_TEST_BUILD,
+  items: [
+    'Material abhaken zeigt jetzt die ganze Auftragsbestätigung. Oben wählst du Tag, Raum oder Alle.',
+    'Bei Alle werden gleiche Artikel zusammengezählt, 10 STB in CH I und 10 in CH II sind also 20. Ein Haken hakt alle Räume ab.',
+    'Im Projektordner unter Unterlagen gibt es jetzt den Knopf Material. Da kann jeder außer Gast abhaken, live für alle.',
+    'Die Auftragsbestätigung „für App“ ohne Preise wird jetzt richtig gelesen, gleich beim Hochladen.',
+    'Du kannst jetzt auch die normale Auftragsbestätigung mit Preisen hochladen. Die App deckt beim Hochladen alle Preise und Summen weiß ab, die Crew sieht sie also nicht. Die PDF bleibt trotzdem durchsuchbar.'
+  ].concat(CHANGELOG_TEST_BUILD ? ['Nur in der Testversion: im Wochenplan steht bei kommenden Einsätzen eine Zeitschätzung, z.B. „ca. 6–9 Std.“. ' +
+    'Die App nimmt dafür die 5 ähnlichsten alten Einsätze (gleiche Phase, ähnliches Material) und schaut, wie lange die laut Stunden echt gedauert haben. ' +
+    'Wie viele Leute da sind, zählt nicht mit. Liegt im Schnitt ca. 2 Std. daneben, also nur ein grober Richtwert. Wird mit der Zeit aber besser'] : [])
+}, {
   version: '2026-12-neue-app',
   title: 'Die App hat ein neues Gesicht',
   bullets: true,
