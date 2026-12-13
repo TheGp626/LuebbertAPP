@@ -584,7 +584,7 @@ async function handleLogout(expired) {
   localStorage.removeItem(OWN_PROFILE_KEY);
   // Shared phones: nothing personal of the last person stays readable. Unsent protocols and the own Stundenzettel
   // weeks (stored per person, only unsent ones matter) stay, so no work is lost.
-  ['luebbert_next_shift', 'luebbert_dash_view', 'luebbert_dash_prot_scope', 'luebbert_prot_hist_scope', 'luebbert_mode'].forEach(function(k) {
+  ['luebbert_next_shift', 'luebbert_dash_view', 'luebbert_dash_prot_scope', 'luebbert_prot_hist_scope', 'luebbert_mode', 'luebbert_dash_cache'].forEach(function(k) {
     try { localStorage.removeItem(k); } catch (e) { /* storage unavailable */ }
   });
   if (typeof protLogoutCleanup === 'function') protLogoutCleanup();

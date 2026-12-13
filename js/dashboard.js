@@ -699,9 +699,34 @@ function refreshDashboard() {
   return _dashboardRefreshPromise;
 }
 
-async function refreshDashboardOnce() {
+// Last loaded dashboard of this login, painted at once on the next open while the fresh copy loads (stale-while-revalidate).
+// Removed on logout (auth.js); only used for the same user id.
+var DASH_CACHE_KEY = 'luebbert_dash_cache';
+function dashCacheRead() {
   try {
-    await ensureRateUsers();
+    var c = JSON.parse(localStorage.getItem(DASH_CACHE_KEY) || 'null');
+    return c && typeof currentUser !== 'undefined' && currentUser && c.uid === currentUser.id ? c : null;
+  } catch (e) { return null; }
+}
+function dashCacheWrite() {
+  if (typeof currentUser === 'undefined' || !currentUser) return;
+  try {
+    localStorage.setItem(DASH_CACHE_KEY, JSON.stringify({ uid: currentUser.id, protocols: dashboardProtocols, staffing: _dashStaffing, rates: _dashRateUsers }));
+  } catch (e) { try { localStorage.removeItem(DASH_CACHE_KEY); } catch (e2) { /* storage unavailable */ } } // full: no cache, no harm
+}
+
+async function refreshDashboardOnce() {
+  // First load of this page: show the saved copy now, the network answer replaces it below
+  if (!dashboardProtocols.length) {
+    var cached = dashCacheRead();
+    if (cached && Array.isArray(cached.protocols)) {
+      dashboardProtocols = cached.protocols;
+      _dashStaffing = cached.staffing || {};
+      if (!_dashRateUsersLoaded && cached.rates) _dashRateUsers = cached.rates;
+      try { renderDashboardTable(); } catch (e) { console.warn('Dashboard aus dem Speicher:', e); }
+    }
+  }
+  try {
     // Explicit columns: '*' would also load every signature image (signature_text, ~11 KB each)
     const protSelect = `
         id, date, action, is_holiday, total_cost, al_id, pl_id, job_no, created_by, edited_by, edited_at, photos, side_of, changed_after_mail_at,
@@ -716,17 +741,20 @@ async function refreshDashboardOnce() {
         protocol_equipments(*),
         worker_ratings(temp_worker_name, rating, is_star), staff_ratings(user_id, rating, comment, rated_by), protocol_attendance(user_id, temp_worker_name, status)
       `;
-    const { data: protocols, error: protError } = await sbFetchAll(() => supabaseClient.from('protocols').select(protSelect).order('date', { ascending: false }).order('id'));
-    if (protError) throw protError;
+    // Rates, protocols and staffing in parallel: one round trip of waiting instead of four in a row
+    const [, prot, st] = await Promise.all([
+      ensureRateUsers(),
+      sbFetchAll(() => supabaseClient.from('protocols').select(protSelect).order('date', { ascending: false }).order('id')),
+      // MA geplant per Auftrag for the Nachkalkulation; only Admin/PL may read it, for everyone else it just stays empty
+      sbFetchAll(() => supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown').order('job_no')).catch(function() { return {}; })
+    ]);
+    if (prot.error) throw prot.error;
 
-    dashboardProtocols = protocols;
-    // MA geplant per Auftrag for the Nachkalkulation; only Admin/PL may read it, for everyone else it just stays empty
-    try {
-      const st = await sbFetchAll(() => supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown').order('job_no'));
-      _dashStaffing = {};
-      (st.data || []).forEach(function(r) { _dashStaffing[r.job_no] = r; });
-    } catch (stErr) { _dashStaffing = {}; }
+    dashboardProtocols = prot.data;
+    _dashStaffing = {};
+    ((st && st.data) || []).forEach(function(r) { _dashStaffing[r.job_no] = r; });
     renderDashboardTable();
+    dashCacheWrite();
     loadDashMissing().catch(function(e) { console.error('Einsätze ohne Protokoll:', e); });
   } catch (err) {
     console.error('Dash Load Error:', err);
@@ -1858,8 +1886,9 @@ async function dashRefreshRateUsers() {
   if (typeof supabaseClient === 'undefined') return;
   try {
     // appUsers drives the pickers and the rates of new work: reload it as well (rates may just have changed)
-    if (typeof fetchAppUsers === 'function') await fetchAppUsers();
-    var { data, error } = await supabaseClient.from('app_users').select('id, role, role_rates, hourly_rate_internal, is_active');
+    var r = await Promise.all([typeof fetchAppUsers === 'function' ? fetchAppUsers() : null,
+      supabaseClient.from('app_users').select('id, role, role_rates, hourly_rate_internal, is_active')]);
+    var { data, error } = r[1];
     if (error) throw error;
     var map = {};
     (data || []).forEach(function(u) { map[u.id] = u; });
@@ -1991,10 +2020,11 @@ function dashProtToEntry(p, signature) {
 
 // Employee rates live in appUsers (protokoll.js); load them when the dashboard opens first
 async function ensureRateUsers() {
+  // dashRefreshRateUsers loads appUsers too: don't load it twice in a row
+  if (!_dashRateUsersLoaded && typeof supabaseClient !== 'undefined') return dashRefreshRateUsers();
   if (typeof appUsers !== 'undefined' && appUsers.length === 0 && typeof fetchAppUsers === 'function') {
     try { await fetchAppUsers(); } catch (e) { console.warn('app_users für Stundensätze nicht geladen:', e); }
   }
-  if (!_dashRateUsersLoaded && typeof supabaseClient !== 'undefined') await dashRefreshRateUsers();
 }
 
 var _recalcRunning = false; // the menu item has no button to disable → guard against a second tap
