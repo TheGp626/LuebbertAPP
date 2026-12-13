@@ -80,6 +80,7 @@ test('crew render never keeps the previous user\'s strip and rows (shared phone)
   const ctx = { document: { getElementById: id => els[id] || null }, currentUser: { id: 'lena' }, userRole: 'MA',
     localDateStr: () => '2026-11-25', window: {}, module: undefined };
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/utils.js'), 'utf8'), ctx); // screen cache helpers (index.html order)
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/heute.js'), 'utf8'), ctx);
   await vm.runInContext('renderHeute()', ctx); // offline: no supabaseClient
   assert.ok(!els['heute-week'].innerHTML.includes('OLD-STRIP'));

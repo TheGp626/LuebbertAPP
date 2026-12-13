@@ -271,3 +271,24 @@ test('showToast: onTap makes the toast tappable once; a plain toast clears it', 
   timers.at(-1)[0]();
   assert.ok(!cls.has('show'));
 });
+
+test('screen cache: only the same login sees its saved screen, logout clears it', () => {
+  const vm = require('node:vm'), store = {};
+  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+  const ctx = { localStorage, Object: { keys: o => (o === localStorage ? Object.keys(store) : Object.keys(o)) }, currentUser: { id: 'lena' } };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  ctx.screenCacheSet('heute_todo', '<b>Lena</b>');
+  assert.equal(ctx.screenCacheGet('heute_todo'), '<b>Lena</b>');
+  ctx.currentUser = { id: 'max' };
+  assert.equal(ctx.screenCacheGet('heute_todo'), null);
+  const el = { innerHTML: 'fresh', classList: { add() { el.stale = true; }, remove() { el.stale = false; } } };
+  assert.equal(ctx.screenHtmlPaint(el, 'heute_todo'), false);
+  assert.equal(el.innerHTML, 'fresh');
+  ctx.currentUser = { id: 'lena' };
+  assert.equal(ctx.screenHtmlPaint(el, 'heute_todo'), true);
+  assert.equal(el.innerHTML, '<b>Lena</b>'); assert.equal(el.stale, true);
+  store.other = 'x';
+  ctx.screenCacheClear();
+  assert.deepEqual(Object.keys(store), ['other']);
+});
