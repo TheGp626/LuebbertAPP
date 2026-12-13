@@ -610,7 +610,7 @@ async function plRender() {
   var b = plBounds();
   if (!plMondayIso || plMondayIso < b.min || plMondayIso > b.max) plMondayIso = b.min;
   var week = plWeekOf(plMondayIso), seq = ++plSeq, nav = plNavHtml(week, b);
-  if (!plState || plState.week.weekStart !== week.weekStart) box.innerHTML = nav + '<div class="wp-empty">Lädt…</div>';
+  if ((!plState || plState.week.weekStart !== week.weekStart) && !screenHtmlPaint(box, 'pl_' + week.weekStart)) box.innerHTML = nav + '<div class="wp-empty">Lädt…</div>';
   var res;
   if (!wpUsers.length) { // the people list comes from the Wochenplan, which may not have been opened yet
     try {
@@ -658,24 +658,24 @@ async function plRender() {
   plState = { week: week, draft: res[0].data || null, rows: res[1].data || [], planWeek: res[2].data || null, slots: res[3], avail: avail, apps: apps,
     tracked: tracked, minors: minors, paused: paused, vb: vb, interest: {}, keys: {}, stale: [], cancels: null, replace: null, hasKind: !!(res[7] && !res[7].error), hasOpen: !!(res[8] && !res[8].error), hasFlow: !!(res[9] && !res[9].error) };
   if (plState.planWeek) {
-    // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
-    var pi;
-    try { pi = await supabaseClient.from('plan_shift_interest').select('*').eq('week_id', plState.planWeek.id); } catch (e) { pi = { error: e }; }
+    // Three extras of the published plan, asked together (each failure only drops its hint)
+    var pwId = plState.planWeek.id, safe = function(q) { return Promise.resolve(q).catch(function(e) { return { error: e }; }); };
+    var extra = await Promise.all([
+      safe(supabaseClient.from('plan_shift_interest').select('*').eq('week_id', pwId)),
+      safe(supabaseClient.from('plan_shifts').select('key').eq('week_id', pwId)),
+      safe(supabaseClient.from('plan_cancellations').select('shift_key, user_id').eq('week_id', pwId).eq('status', 'offen'))
+    ]);
     if (seq !== plSeq || !plActive()) return;
+    var pi = extra[0], pk = extra[1], pc = extra[2];
+    // "Ich kann" on entries of the published plan (free entries with open places); an extra like the hints above
     ((pi && !pi.error && pi.data) || []).forEach(function(r) {
       (plState.interest[r.shift_key] = plState.interest[r.shift_key] || {})[r.user_id] = r.status || 'offen';
       if (r.vorbehalt) plState.vb['s|' + r.shift_key + '|' + r.user_id] = r.vorbehalt;
     });
     // Keys of the published entries: „Fragen“ only makes sense for an entry the crew can see in the Wochenplan
-    var pk;
-    try { pk = await supabaseClient.from('plan_shifts').select('key').eq('week_id', plState.planWeek.id); } catch (e) { pk = { error: e }; }
-    if (seq !== plSeq || !plActive()) return;
     plState.publishedKeys = {};
     ((pk && !pk.error && pk.data) || []).forEach(function(r) { plState.publishedKeys[r.key] = true; });
     // Absagen: without the table (migration absagen not applied yet) or the right to read it, cancels stays null
-    var pc;
-    try { pc = await supabaseClient.from('plan_cancellations').select('shift_key, user_id').eq('week_id', plState.planWeek.id).eq('status', 'offen'); } catch (e) { pc = { error: e }; }
-    if (seq !== plSeq || !plActive()) return;
     if (pc && !pc.error) {
       plState.cancels = {};
       (pc.data || []).forEach(function(r) { (plState.cancels[r.shift_key] = plState.cancels[r.shift_key] || []).push(r.user_id); });
@@ -713,7 +713,12 @@ async function plSyncSlots(seq) {
 }
 
 // The board is painted by planen.js (PLANEN tab)
-function plPaint() { if (typeof pnPaint === 'function') pnPaint(); }
+function plPaint() {
+  if (typeof pnPaint === 'function') pnPaint();
+  if (!plState || !plActive()) return;
+  screenHtmlSave(plBox(), 'pl_' + plState.week.weekStart); // shown at once on the next visit of this week
+  screenHtmlSave(plBox(), 'wp_plan');                        // and when the plan opens on „Planen“
+}
 
 // Tag for the Art of a row; a confirmed Auftrag is the normal case and gets none
 function plKindTag(r) {

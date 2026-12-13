@@ -707,7 +707,7 @@ async function ordParseNew() {
 async function initAuftraege() {
   var content = document.getElementById('ord-content'), seq = ++_ordSeq;
   if (!content) return;
-  content.innerHTML = '<div class="wp-empty">Lädt…</div>';
+  if (!screenHtmlPaint(content, 'auftraege')) content.innerHTML = '<div class="wp-empty">Lädt…</div>';
   var res = await Promise.all([
     ordAbFiles(),
     supabaseClient.from('order_staffing').select('job_no, staff_setup, staff_teardown'),
@@ -736,6 +736,7 @@ async function initAuftraege() {
   _ordCtx = c;
   _ordView = { jobs: jobs, failed: out.failed };
   ordRenderList();
+  screenHtmlSave(content, 'auftraege');
   ordLoadNachkalk(seq); // after the list is up: it must not wait for the protocols
 }
 

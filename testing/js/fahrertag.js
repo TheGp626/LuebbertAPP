@@ -90,7 +90,8 @@ function fahrDm(iso) { var p = String(iso || '').split('-'); return p.length ===
 async function renderFahrten() {
   var box = document.getElementById('fahrten-body');
   if (!box || typeof supabaseClient === 'undefined' || !currentUser) return;
-  var html = '';
+  screenHtmlPaint(box, 'fahrten');
+  var html = '', failed = false;
   var meta = function(d) { return [fahrHours(d), d.vehicle || ''].filter(Boolean).join(' · '); };
   var dateBlock = function(iso) {
     var p = iso.split('-'); return '<span class="fahr-date"><b>' + p[2] + '.' + p[1] + '.</b><small>' + fahrDm(iso).split(' ')[0] + '</small></span>';
@@ -137,8 +138,9 @@ async function renderFahrten() {
               : '<span class="ui-pill">läuft</span>') + '</div>' + fahrTimelineHtml(d) + '</section>';
         }).join('') : '<div class="ui-sub fahr-none">Alles freigegeben.</div>');
     }
-  } catch (e) { console.warn('Fahrten:', e); html += '<div class="ui-sub">Fahrten konnten nicht geladen werden.</div>'; }
+  } catch (e) { console.warn('Fahrten:', e); html += '<div class="ui-sub">Fahrten konnten nicht geladen werden.</div>'; failed = true; }
   box.innerHTML = html;
+  if (!failed) screenHtmlSave(box, 'fahrten');
 }
 
 // Quick actions on today's card: a stop arriving now, or Feierabend now (the sheet opens to check and save)

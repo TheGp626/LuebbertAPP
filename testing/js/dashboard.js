@@ -1127,6 +1127,9 @@ if (typeof UI_TOPBAR_ITEMS !== 'undefined') {
 // Buchhaltung shifts logic
 
 async function loadDashboardWorkers() {
+  // First open of this page: the saved list of the last visit at once (real data: picking a person works)
+  var saved = !dashboardWorkers.length && screenCacheGet('dash_workers');
+  if (saved && Array.isArray(saved.workers)) { dashboardWorkers = saved.workers; dashPendingMap = saved.pending || {}; dashPaintWorkers(); }
   try {
     var cols = 'id, full_name, role, default_dept, hourly_rate_internal, role_rates, is_active, is_fest, employment_type, plan_interest_viewer, can_drive, availability_enabled, keep_until, photo_path, created_at, app_user_private(hourly_rate_conni, income_limit, email)';
     var loadUsers = function(c) { return supabaseClient.from('app_users').select(c).eq('is_active', true).order('full_name'); };
@@ -1146,23 +1149,28 @@ async function loadDashboardWorkers() {
     });
     dashboardWorkers = (users || []).map(flattenPrivate);
     dashPendingMap = pendingMap;
+    screenCacheSet('dash_workers', { workers: dashboardWorkers, pending: pendingMap });
     loadDashInsights();
-
-    const sel = document.getElementById('dash-worker-select');
-    const prevSelected = sel.value; // the rebuild below would drop the open employee
-    sel.innerHTML = '<option value="">-- Mitarbeiter wählen --</option>';
-    dashboardWorkers.forEach(w => {
-      const indicator = pendingMap[w.id] ? ' 🔴' : '';
-      const opt = document.createElement('option');
-      opt.value = w.id;
-      opt.textContent = (w.full_name || 'Unbekannt') + ' (' + (w.role || '') + ')' + indicator;
-      sel.appendChild(opt);
-    });
-    if (prevSelected) sel.value = prevSelected;
-    renderDashWorkerList();
+    dashPaintWorkers();
   } catch (err) {
     console.error("Worker fetch err:", err);
   }
+}
+
+function dashPaintWorkers() {
+  const pendingMap = dashPendingMap;
+  const sel = document.getElementById('dash-worker-select');
+  const prevSelected = sel.value; // the rebuild below would drop the open employee
+  sel.innerHTML = '<option value="">-- Mitarbeiter wählen --</option>';
+  dashboardWorkers.forEach(w => {
+    const indicator = pendingMap[w.id] ? ' 🔴' : '';
+    const opt = document.createElement('option');
+    opt.value = w.id;
+    opt.textContent = (w.full_name || 'Unbekannt') + ' (' + (w.role || '') + ')' + indicator;
+    sel.appendChild(opt);
+  });
+  if (prevSelected) sel.value = prevSelected;
+  renderDashWorkerList();
 }
 
 async function renderWorkerShifts() {
@@ -1179,7 +1187,9 @@ async function renderWorkerShifts() {
 
   dashboardCurrentWorker = dashboardWorkers.find(w => w.id === userId);
   if (head) head.innerHTML = dashWorkerHeadHtml(dashboardCurrentWorker);
-  cont.innerHTML = '<div class="ui-sub" style="padding:20px 2px;">Schichten werden geladen…</div>';
+  var saved = screenCacheGet('dash_shifts_' + userId);
+  if (saved) { dashboardCurrentShifts = saved; populateDashboardMonthFilter(saved); dashRenderWorkerMonth(); }
+  else cont.innerHTML = '<div class="ui-sub" style="padding:20px 2px;">Schichten werden geladen…</div>';
 
   try {
     const { data: shifts, error } = await sbFetchAll(() => supabaseClient
@@ -1198,6 +1208,7 @@ async function renderWorkerShifts() {
     // Newest first (protocol date → shift_date → created_at), same day by start time
     dashboardCurrentShifts = (shifts || []).slice().sort((a, b) =>
       dashShiftDate(b).localeCompare(dashShiftDate(a)) || String(a.start_time || '').localeCompare(String(b.start_time || '')));
+    screenCacheSet('dash_shifts_' + userId, dashboardCurrentShifts);
     populateDashboardMonthFilter(dashboardCurrentShifts);
     dashRenderWorkerMonth();
   } catch (err) {

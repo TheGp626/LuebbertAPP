@@ -2517,8 +2517,9 @@ async function renderProtHistory() {
   var list = document.getElementById('prot-history-list');
   if (!list) return;
 
-  // Show loading state while fetching
-  list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3);font-size:13px;">Lädt...</div>';
+  // The stored archive right away; the server answer below updates it (loading text only when nothing is stored yet)
+  if (JSON.parse(localStorage.getItem('luebbert_protokoll_history') || '[]').length) renderProtHistoryList();
+  else list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3);font-size:13px;">Lädt...</div>';
 
   // Fetch from Supabase and seed any missing entries into localStorage
   if (typeof supabaseClient !== 'undefined') {

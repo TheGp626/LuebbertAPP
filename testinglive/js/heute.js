@@ -125,7 +125,7 @@ async function renderHeuteCrew(seq) {
     ]);
   } catch (e) { return; }
   if (seq !== _heuteSeq || !currentUser || currentUser.id !== me) return;
-  if (res[0].error) { todo.innerHTML = ''; todo.classList.remove('ui-stale'); return; }
+  if (res[0].error) { todo.innerHTML = ''; return; }
   var shifts = res[0].data || [];
   var ownDates = shifts.filter(function(s) { return (s.plan_assignments || []).some(function(a) { return a.user_id === me; }); })
     .map(function(s) { return s.date; });

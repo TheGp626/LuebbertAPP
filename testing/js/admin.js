@@ -218,7 +218,7 @@ async function loadAdminData(force) {
 async function renderAdminStats(force) {
   var box = document.getElementById('admin-view-stats');
   if (!box) return;
-  if (!_admin.data) box.innerHTML = adminSkeletonHtml();
+  if (!_admin.data && !screenHtmlPaint(box, 'admin_stats')) box.innerHTML = adminSkeletonHtml();
   try {
     await loadAdminData(force);
   } catch (e) {
@@ -233,6 +233,7 @@ async function renderAdminStats(force) {
   if (_admin.tab !== 'stats' || !_admin.data) return;
   var st = _admin.st = adminStats(_admin.data.shifts, _admin.data.protocols, _admin.data.users, new Date());
   box.innerHTML = adminStatsHtml(st, _admin.data);
+  screenHtmlSave(box, 'admin_stats');
   adminBindChart(box);
 }
 

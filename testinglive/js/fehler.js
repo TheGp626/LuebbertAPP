@@ -56,7 +56,7 @@ async function loadErrorsBadge() {
 async function renderErrorsTab() {
   var box = document.getElementById('admin-view-errors');
   if (!box) return;
-  if (!_fehler.loaded) box.innerHTML = '<div class="ui-sub">Lade…</div>';
+  if (!_fehler.loaded && !screenHtmlPaint(box, 'admin_errors')) box.innerHTML = '<div class="ui-sub">Lade…</div>';
   var res = await Promise.all([
     sbFetchAll(function () { return supabaseClient.from('app_errors').select('*').order('last_seen', { ascending: false }); }),
     sbFetchAll(function () { return supabaseClient.from('bug_reports').select('*').order('created_at', { ascending: false }); })
@@ -147,6 +147,7 @@ function drawErrorsTab() {
       ' automatisch auf Behoben gesetzt (seit ' + FEHLER_AUTO_VERSIONS + ' Versionen und ' + FEHLER_AUTO_DAYS + ' Tagen nicht mehr aufgetreten). Kommt einer wieder, steht er wieder auf Neu.</div>' : '') +
     (rows.length ? rows.map(isErr ? _fehlerErrorHtml : _fehlerReportHtml).join('')
       : '<div class="ui-sub fehler-empty">' + (isErr ? 'Keine Fehler.' : 'Keine Meldungen.') + '</div>');
+  screenHtmlSave(box, 'admin_errors');
 }
 
 function fehlerSetList(l) { _fehler.list = l; drawErrorsTab(); }
