@@ -412,6 +412,37 @@ async function needLib(name) {
 
 // All rows of a query, page by page: PostgREST answers at most 1000 rows per request and cuts the rest off without an error.
 // makeQuery() builds a fresh query each time and must order it by a unique column, so pages neither overlap nor skip rows.
+// Last answer of a screen, kept on the device per login: painted at once on the next open while the fresh one loads.
+// Removed on logout (auth.js). shortcut: keys of deleted folders stay until logout, upgrade to a size cap if storage ever fills.
+var SCREEN_CACHE_PREFIX = 'luebbert_sc_';
+function screenCacheGet(key) {
+  try {
+    var c = JSON.parse(localStorage.getItem(SCREEN_CACHE_PREFIX + key) || 'null');
+    return c && typeof currentUser !== 'undefined' && currentUser && c.uid === currentUser.id ? c.data : null;
+  } catch (e) { return null; }
+}
+function screenCacheSet(key, data) {
+  if (typeof currentUser === 'undefined' || !currentUser) return;
+  try { localStorage.setItem(SCREEN_CACHE_PREFIX + key, JSON.stringify({ uid: currentUser.id, data: data })); }
+  catch (e) { try { localStorage.removeItem(SCREEN_CACHE_PREFIX + key); } catch (e2) { /* storage unavailable */ } } // full: no cache, no harm
+}
+function screenCacheClear() {
+  try { Object.keys(localStorage).forEach(function(k) { if (k.indexOf(SCREEN_CACHE_PREFIX) === 0) localStorage.removeItem(k); }); } catch (e) { /* storage unavailable */ }
+}
+// Saved HTML of a box: shown as it was, but not tappable until the fresh render replaces it (its rows need data not loaded yet)
+function screenHtmlPaint(el, key) {
+  var html = el && screenCacheGet(key);
+  if (typeof html !== 'string') return false;
+  el.innerHTML = html;
+  el.classList.add('ui-stale');
+  return true;
+}
+function screenHtmlSave(el, key) {
+  if (!el) return;
+  el.classList.remove('ui-stale');
+  screenCacheSet(key, el.innerHTML);
+}
+
 async function sbFetchAll(makeQuery, page) {
   page = page || 1000;
   var all = [];

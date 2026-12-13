@@ -19,6 +19,8 @@
 .ui-num span { font-size: 15px; font-weight: 500; color: var(--text2); }
 .ui-num b { font-weight: inherit; }
 .ui-sub { font-size: 13px; color: var(--text2); line-height: 1.4; }
+/* Saved copy of a screen shown while the fresh one loads (screenHtmlPaint, utils.js): visible, but taps wait for the real data */
+.ui-stale [onclick], .ui-stale button, .ui-stale a { pointer-events: none; }
 .ui-label { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: none; letter-spacing: 0; margin: 18px 2px 8px; }
 
 /* Surfaces */

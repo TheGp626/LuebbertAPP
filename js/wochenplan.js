@@ -11,7 +11,6 @@ var WP_WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 var WP_WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 var WP_AGENCY = ['Zenjob', 'ROCKiT'];
 var wpBadges = {};       // user id → plan_badges row { pay_levels, shifts }: Stufe + „Neu“ (empty before the migration)
-var wpDurations = {};    // plan shift id → plan_duration_estimate row { hours_from, hours_to, jobs } (empty before the migration)
 var wpUsers = [];        // app_users (also inactive, for names of old assignments)
 var wpAliases = {};      // alias (lowercase) → user id
 var wpWeeks = [];        // plan_weeks, newest first
@@ -161,27 +160,6 @@ function wpLegendHtml(levels) {
     return '<span><i class="wp-dot pn-lvl-' + PAY_LEVELS.indexOf(l) + '"></i>' + escapeHtml(l) + '</span>'; }).join('') + '</div>' : '';
 }
 
-// How long an upcoming entry probably takes: the logged day length of similar past material lists (plan_duration_estimate)
-function wpDurationText(d) {
-  if (!d || !(d.jobs > 0)) return '';
-  var h = function(x) { return String(+x).replace('.', ','); };
-  return 'ca. ' + (+d.hours_from === +d.hours_to ? h(d.hours_from) : h(d.hours_from) + '–' + h(d.hours_to)) + ' Std. · ' +
-    (d.jobs === 1 ? 'wie 1 ähnlicher Einsatz' : 'wie ' + d.jobs + ' ähnliche Einsätze');
-}
-
-// Estimates for the upcoming entries not asked about yet; a failure (offline, before the migration) just shows none
-async function wpLoadDurations(shifts) {
-  var today = localDateStr();
-  var ids = (shifts || []).filter(function(s) { return s && s.id && s.date >= today && !(s.id in wpDurations); }).map(function(s) { return s.id; });
-  if (!ids.length) return;
-  ids.forEach(function(id) { wpDurations[id] = null; });
-  try {
-    var r = await supabaseClient.rpc('plan_duration_estimate', { p_ids: ids });
-    if (r && r.error) { ids.forEach(function(id) { delete wpDurations[id]; }); return; }
-    ((r && r.data) || []).forEach(function(d) { wpDurations[d.shift_id] = d; });
-  } catch (e) { ids.forEach(function(id) { delete wpDurations[id]; }); }
-}
-
 function wpDetails(s) {
   var t = wpPeopleSummary(s), lines = function(x) { return x ? escapeHtml(x).replace(/\n/g, '<br>') : ''; };
   var levels = [];
@@ -193,10 +171,9 @@ function wpDetails(s) {
       (a.role && a.role !== 'MA' ? ' <span class="wp-chip-role">' + escapeHtml(a.role) + '</span>' : '') +
       (a.note ? ' <span class="wp-chip-role">· ' + escapeHtml(a.note) + '</span>' : '') + '</span>';
   }).join('');
-  var rest = wpWannRest(s), mat = planMaterialLines(s), dur = wpDurationText(wpDurations[s.id]);
+  var rest = wpWannRest(s), mat = planMaterialLines(s);
   return '<div class="wp-details">' +
     (rest.length ? '<div class="wp-d-block"><div class="wp-d-label">Zeiten & Hinweise</div>' + rest.map(escapeHtml).join('<br>') + '</div>' : '') +
-    (dur ? '<div class="wp-d-block"><div class="wp-d-label">Dauer (Erfahrung)</div>' + escapeHtml(dur) + '</div>' : '') +
     (people ? '<div class="wp-d-block"><div class="wp-d-label">Team</div>' + people + wpLegendHtml(levels) + '</div>' : '') +
     (s.notes ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.truck + ' Fahrzeuge & Infos</div>' + lines(s.notes) + '</div>' : '') +
     (s.location ? '<div class="wp-d-block"><div class="wp-d-label">' + WP_ICON.pin + ' Ort</div>' + escapeHtml(s.venue || '') + '<br>' + lines(s.location) + '</div>' : '') +
@@ -605,7 +582,8 @@ async function initWochenplan() {
   document.getElementById('wp-main').style.display = '';
   document.getElementById('wp-upload-btn').style.display = wpCanUpload() ? '' : 'none';
   var content = document.getElementById('wp-content');
-  content.innerHTML = '<div class="wp-empty">Lädt…</div>';
+  // Meine Schichten: the saved copy of the last visit at once instead of „Lädt…“ (wpRenderMine replaces it)
+  if (wpView !== 'mine' || !screenHtmlPaint(content, 'wp_mine')) content.innerHTML = '<div class="wp-empty">Lädt…</div>';
   var [u, a, w, sl] = await Promise.all([
     supabaseClient.rpc('user_directory'),
     supabaseClient.from('plan_name_aliases').select('alias, user_id'),
@@ -616,9 +594,10 @@ async function initWochenplan() {
   ]);
   if (u.error || a.error || w.error) {
     console.error('Wochenplan laden:', u.error || a.error || w.error);
-    content.innerHTML = '<div class="wp-empty">Der Wochenplan konnte nicht geladen werden. Prüf deine Verbindung und öffne ihn erneut.</div>';
+    content.classList.remove('ui-stale'); content.innerHTML = '<div class="wp-empty">Der Wochenplan konnte nicht geladen werden. Prüf deine Verbindung und öffne ihn erneut.</div>';
     return;
   }
+  _wpInitSlots = sl; // the first wpRenderMine uses these instead of asking order_slots a second time
   wpUsers = (u.data || []).slice().sort(function(x, y) { return (x.full_name || '').localeCompare(y.full_name || ''); });
   await wpLoadBadges(wpUsers.filter(function(x) { return x.is_active !== false; }).map(function(x) { return x.id; }));
   wpAliases = {};
@@ -693,6 +672,7 @@ function wpSetView(v) {
   });
   document.getElementById('wp-week-nav').style.display = v === 'all' ? 'flex' : 'none';
   document.getElementById('wp-days').style.display = v === 'all' ? 'flex' : 'none';
+  if (v !== 'mine') document.getElementById('wp-content').classList.remove('ui-stale'); // saved Meine Schichten copy: only that view keeps it
   if (v === 'mine') wpRenderMine(); else if (v === 'avail') wpRenderAvail(); else if (v === 'plan') initPlanen(); else wpRenderWeek();
 }
 
@@ -759,6 +739,7 @@ async function wpLoadAcceptedShifts() {
   }
 }
 
+var _wpInitSlots; // order_slots answer of initWochenplan, used once by the following wpRenderMine
 async function wpRenderMine() {
   var content = document.getElementById('wp-content');
   if (!wpMe()) return;
@@ -771,26 +752,26 @@ async function wpRenderMine() {
       .select('shift:plan_shifts!inner(*, plan_assignments(*), plan_weeks(kw))')
       .eq('user_id', wpMe())
       .gte('shift.date', from),
-    wpLoadSlots(),
+    _wpInitSlots !== undefined ? _wpInitSlots : wpLoadSlots(),
     wpLoadAcceptedShifts(),
     wpLoadMyCancels()
   ]);
+  _wpInitSlots = undefined;
   var data = mineRes.data, error = mineRes.error;
   // The user switched tab/week or another render started meanwhile → drop this result
   if (seq !== _wpRenderSeq || wpView !== 'mine') return;
-  if (error) { console.error('Meine Schichten:', error); content.innerHTML = '<div class="wp-empty">Deine Schichten konnten nicht geladen werden.</div>'; return; }
+  if (error) { console.error('Meine Schichten:', error); content.classList.remove('ui-stale'); content.innerHTML = '<div class="wp-empty">Deine Schichten konnten nicht geladen werden.</div>'; return; }
   var seen = {};
   var shifts = planShiftOrder((data || []).map(function(r) { return r.shift; })
     .filter(function(s) { if (!s || seen[s.id]) return false; seen[s.id] = true; return true; }), new Date(), true);
   shifts.forEach(function(s) { _wpShiftCache[s.id] = s; });
-  await wpLoadDurations(shifts);
-  if (seq !== _wpRenderSeq || wpView !== 'mine') return;
   _wpSlots = slots;
   var orderHtml = wpMineOrdersHtml(slots || [], shifts, acceptedShifts);
   if (!shifts.length) {
     content.innerHTML = '<div class="wp-empty"><div class="wp-empty-title">Keine anstehenden Schichten</div>' +
       'Sobald du im Wochenplan eingeteilt bist, steht dein nächster Einsatz hier.' +
       (wpWeeks.length ? '<br><button type="button" class="btn wp-empty-btn" onclick="wpSetView(\'all\')">Ganze Woche ansehen</button>' : '') + '</div>' + orderHtml;
+    screenHtmlSave(content, 'wp_mine');
     return;
   }
   _wpMineShifts = shifts;
@@ -799,6 +780,7 @@ async function wpRenderMine() {
     orderHtml +
     '<button type="button" class="ui-btn wp-cal-btn" onclick="wpCalendarSheet()">' + uiIcon('calendar') + ' In Kalender übernehmen</button>' +
     '<div class="ui-sub wp-cal-hint" id="wp-cal-hint">Nach Planänderungen erneut tippen – vorhandene Einträge werden aktualisiert.</div>';
+  screenHtmlSave(content, 'wp_mine');
   // With a subscription link the calendar updates itself → say so (hint stays as is without a token)
   wpLoadCalendarToken().then(function(token) {
     var hint = document.getElementById('wp-cal-hint');
@@ -944,8 +926,6 @@ async function wpRenderWeek() {
     s._interest = iq.error ? null : (iq.data || []).filter(function(r) { return r.shift_key === s.key; }).map(function(r) { return { user_id: r.user_id, status: r.status || 'offen', vorbehalt: r.vorbehalt || null }; });
   });
   (data || []).forEach(function(s) { _wpShiftCache[s.id] = s; });
-  await wpLoadDurations(data);
-  if (seq !== _wpRenderSeq || wpView !== 'all' || wpWeekId !== week.id) return;
   _wpSlots = slots;
   var att = ordAttachSlots(slots || [], data || []), orderByDay = {};
   (data || []).forEach(function(s) { s._orders = att.bySid[s.id] || []; });

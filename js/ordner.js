@@ -77,7 +77,10 @@ async function initOrdner() {
 
 // Fetch Ordner
 async function fetchOrdner() {
-  showOrdnerLoading(true);
+  // First visit of this page: the saved list of the last visit at once, the answer below replaces it
+  var saved = !_ordnerFoldersLoaded && screenCacheGet('ordner');
+  if (saved) { alleOrdner = saved; _ordnerFoldersLoaded = true; filterOrdner(); }
+  else showOrdnerLoading(true);
   if (typeof supabaseClient === 'undefined') { showOrdnerLoading(false); return; }
 
   var { data, error } = await supabaseClient
@@ -89,6 +92,7 @@ async function fetchOrdner() {
   if (error) { console.error('Ordner fetch:', error); showToast('Fehler beim Laden der Ordner.', 'danger'); return; }
   alleOrdner = data || [];
   _ordnerFoldersLoaded = true;
+  screenCacheSet('ordner', alleOrdner);
   filterOrdner(); // keeps an active search text applied (renders everything when empty)
 }
 
@@ -217,7 +221,9 @@ function setOrdnerView(v, quiet) {
 
 async function fetchOrdnerPlaene() {
   var box = document.getElementById('ordner-plaene');
-  if (box) box.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Pläne werden geladen…</div>';
+  var saved = screenCacheGet('ordner_plaene');
+  if (saved) { ordnerPlaene = saved; if (ordnerView === 'plaene') filterOrdner(); }
+  else if (box) box.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Pläne werden geladen…</div>';
   if (typeof supabaseClient === 'undefined') return;
   var { data, error } = await supabaseClient
     .from('folder_files')
@@ -226,6 +232,7 @@ async function fetchOrdnerPlaene() {
     .limit(1000);
   if (error) { console.error('Pläne fetch:', error); if (box) box.innerHTML = uiEmptyHtml('Pläne konnten nicht geladen werden', 'Bitte später nochmal versuchen.'); return; }
   ordnerPlaene = data || [];
+  screenCacheSet('ordner_plaene', ordnerPlaene);
   if (ordnerView === 'plaene') filterOrdner();
 }
 
@@ -373,7 +380,9 @@ function initOrdnerDragDrop() {
 
 async function fetchOrdnerFiles(folderId) {
   var container = document.getElementById('ordner-files-list');
-  if (container && aktuellerOrdner && aktuellerOrdner.id === folderId) container.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Dateien werden geladen…</div>';
+  var saved = screenCacheGet('ordner_files_' + folderId);
+  if (saved) { ordnerFiles = saved; renderOrdnerFiles(ordnerFiles); }
+  else if (container && aktuellerOrdner && aktuellerOrdner.id === folderId) container.innerHTML = '<div class="ui-sub" style="padding:16px 2px;">Dateien werden geladen…</div>';
 
   // for_guests: tick „Für Gäste freigeben“ (migration gast_freigabe); without the column the list loads without it
   var load = function(cols) { return supabaseClient.from('folder_files').select(cols).eq('folder_id', folderId).order('name', { ascending: true }); };
@@ -384,6 +393,7 @@ async function fetchOrdnerFiles(folderId) {
   if (!aktuellerOrdner || aktuellerOrdner.id !== folderId) return;
   if (error) { console.error('Files fetch:', error); showToast('Fehler beim Laden.', 'danger'); return; }
   ordnerFiles = data || [];
+  screenCacheSet('ordner_files_' + folderId, ordnerFiles);
   renderOrdnerFiles(ordnerFiles);
   ordnerWarmPdfs(folderId, ordnerFiles);
 }
