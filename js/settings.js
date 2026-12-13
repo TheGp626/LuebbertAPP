@@ -210,7 +210,7 @@ var SETTINGS_SWITCHES = [
 async function renderSettingsTab() {
   var box = document.getElementById('admin-view-settings');
   if (!box) return;
-  box.innerHTML = '<div class="wp-empty">Lädt…</div>';
+  if (!screenHtmlPaint(box, 'settings')) box.innerHTML = '<div class="wp-empty">Lädt…</div>';
   await loadAppSettings();
   var html = SETTINGS_SWITCHES.map(function(g) {
     return '<div class="set-group"><div class="set-group-title">' + escapeHtml(g.group) + '</div>' +
@@ -297,6 +297,7 @@ async function renderSettingsTab() {
       : '<button type="button" class="btn" onclick="renderSettingsTab()">Erneut laden</button>') + '</div>' +
     (meta ? '<div class="set-meta">' + meta + '</div>' : '');
   box.innerHTML = html;
+  if (_appSettingsFresh) screenHtmlSave(box, 'settings');
   _settingsRendered = _appSettingsFresh ? _readSettingsForm() : null;
 }
 

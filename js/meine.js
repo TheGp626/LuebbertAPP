@@ -102,7 +102,7 @@ async function renderMeine() {
   if (head) head.innerHTML = '<button type="button" class="ui-icon-btn" onclick="meineStep(-1)" aria-label="Vorige Abrechnung">' + uiIcon('chevron-left') + '</button>' +
     '<div class="meine-period-mid"><b>' + label.split(' ')[0] + '</b><span>' + range.from.slice(8, 10) + '.' + range.from.slice(5, 7) + '.–' + range.to.slice(8, 10) + '.' + range.to.slice(5, 7) + '.' + (key === cur.key ? ' · läuft' : '') + '</span></div>' +
     '<button type="button" class="ui-icon-btn" onclick="meineStep(1)" aria-label="Nächste Abrechnung"' + (key >= cur.key ? ' disabled' : '') + '>' + uiIcon('chevron-right') + '</button>';
-  box.innerHTML = '<div class="ui-sub" style="padding:24px 4px;">Stunden werden geladen…</div>';
+  if (!screenHtmlPaint(box, 'meine_' + key)) box.innerHTML = '<div class="ui-sub" style="padding:24px 4px;">Stunden werden geladen…</div>';
   if (typeof supabaseClient === 'undefined') return;
   var me = currentUser.id, seq = ++_meineSeq;
   var f = heuteAddDays(range.from, -3), t = heuteAddDays(range.to, 3);
@@ -152,6 +152,7 @@ async function renderMeine() {
   html += '<p class="meine-help">Deine Stunden kommen automatisch aus dem Protokoll. Stimmt etwas nicht, sag deinem AL Bescheid. ' +
     'Nur für einen Einsatz ohne Protokoll: <button type="button" class="stunden-link" onclick="navigate(\'home\')">selbst eintragen</button>.</p>';
   box.innerHTML = html;
+  screenHtmlSave(box, 'meine_' + key);
 }
 
 // Same PDF as the live app's monthly export (stundenzettel.js exportMonthlyPDF): overview page + one Stundennachweis

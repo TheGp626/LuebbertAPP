@@ -282,12 +282,14 @@ test('screen cache: only the same login sees its saved screen, logout clears it'
   assert.equal(ctx.screenCacheGet('heute_todo'), '<b>Lena</b>');
   ctx.currentUser = { id: 'max' };
   assert.equal(ctx.screenCacheGet('heute_todo'), null);
-  const el = { innerHTML: 'fresh', classList: { add() { el.stale = true; }, remove() { el.stale = false; } } };
+  const el = { innerHTML: 'fresh' };
   assert.equal(ctx.screenHtmlPaint(el, 'heute_todo'), false);
   assert.equal(el.innerHTML, 'fresh');
   ctx.currentUser = { id: 'lena' };
   assert.equal(ctx.screenHtmlPaint(el, 'heute_todo'), true);
-  assert.equal(el.innerHTML, '<b>Lena</b>'); assert.equal(el.stale, true);
+  assert.equal(el.innerHTML, '<div class="ui-stale"><b>Lena</b></div>');
+  ctx.screenHtmlSave(el, 'heute_todo'); // a saved copy is never saved again (it would nest)
+  assert.equal(ctx.screenCacheGet('heute_todo'), '<b>Lena</b>');
   store.other = 'x';
   ctx.screenCacheClear();
   assert.deepEqual(Object.keys(store), ['other']);
